@@ -9,7 +9,7 @@ import { routeName, shiftRemittance } from "./reports";
 import { sells, setsUnits } from "./roles";
 import { getLayout, parseBlockedSeats, prioritySeats } from "./seat-layouts";
 import { addDays, SAMPLE_DAYS, seedDb } from "./seed";
-import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, feeRules } from "./terminal-fees";
+import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, VEHICLE_TYPES, feeRules, type VehicleType } from "./terminal-fees";
 import { withUserSamples } from "./user-samples";
 import type {
   ApprovalMode,
@@ -908,23 +908,28 @@ export function topUpWallet(amount: number, method: WalletMethod): { ref?: strin
   return { ref };
 }
 
-/** PITX Admin sets the terminal fee per dispatch and the gateway charge PITX carries. */
-export function saveFeeRules(fee: number, percent: number): string | null {
+/** PITX Admin sets the terminal fee per vehicle type and the gateway charge PITX carries. */
+export function saveFeeRules(rates: Record<VehicleType, number>, percent: number): string | null {
   const current = load();
   if (current.session?.role !== "PITX Admin") return "Only the PITX Admin can change the terminal fee.";
-  if (!Number.isFinite(fee) || fee < FEE_RANGE[0] || fee > FEE_RANGE[1]) return `Fee must be ${FEE_RANGE[0]} to ${FEE_RANGE[1]} pesos.`;
+  for (const type of VEHICLE_TYPES) {
+    const fee = rates[type];
+    if (!Number.isFinite(fee) || fee < FEE_RANGE[0] || fee > FEE_RANGE[1]) {
+      return `${type} fee must be ${FEE_RANGE[0]} to ${FEE_RANGE[1]} pesos.`;
+    }
+  }
   if (!Number.isFinite(percent) || percent < GATEWAY_PERCENT_RANGE[0] || percent > GATEWAY_PERCENT_RANGE[1]) {
     return `Gateway charge must be ${GATEWAY_PERCENT_RANGE[0]} to ${GATEWAY_PERCENT_RANGE[1]} percent.`;
   }
   const before = feeRules(current);
-  if (before.fee === fee && before.percent === percent) return null;
+  const changes = VEHICLE_TYPES.filter((t) => before.rates[t] !== rates[t]).map((t) => `${t} ₱${before.rates[t]} to ₱${rates[t]}`);
+  if (before.percent !== percent) changes.push(`gateway ${before.percent}% to ${percent}%`);
+  if (!changes.length) return null;
+  const terminalRates = Object.fromEntries(VEHICLE_TYPES.map((t) => [t, rates[t]]));
   commit({
     ...current,
-    settings: { ...current.settings, terminalFee: fee, gatewayPercent: percent },
-    audit: [
-      ...current.audit,
-      entry(current, "Terminal fee changed", `Fee ₱${before.fee} to ₱${fee}, gateway ${before.percent}% to ${percent}%`),
-    ],
+    settings: { ...current.settings, terminalRates, gatewayPercent: percent },
+    audit: [...current.audit, entry(current, "Terminal fee changed", changes.join(", "))],
   });
   return null;
 }

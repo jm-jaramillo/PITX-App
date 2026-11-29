@@ -1,3 +1,4 @@
+import { provinceOf } from "./places";
 import type { Db, Trip, WalletTopUp } from "./types";
 
 // Terminal Fee Collection (entry 47).
@@ -9,17 +10,39 @@ import type { Db, Trip, WalletTopUp } from "./types";
 //   5 Audit     each fee is tied to one plate read and one payment
 // A fee the wallet can't cover is owed, and is paid from the next top-up, oldest first.
 
-export const DEFAULT_TERMINAL_FEE = 100; // Sample amount. Set the real fee on Terminal Fees.
+// PITX terminal fee per dispatch, by vehicle type (entry 48).
+export const VEHICLE_TYPES = ["Modern Jeep", "Cavite Bus", "Provincial Bus", "City Bus", "PUJ", "Taxi"] as const;
+export type VehicleType = (typeof VEHICLE_TYPES)[number];
+export const DEFAULT_RATES: Record<VehicleType, number> = {
+  "Modern Jeep": 11,
+  "Cavite Bus": 20,
+  "Provincial Bus": 100,
+  "City Bus": 20,
+  PUJ: 10,
+  Taxi: 10,
+};
 export const DEFAULT_GATEWAY_PERCENT = 2;
 export const FEE_RANGE = [1, 10_000] as const;
 export const GATEWAY_PERCENT_RANGE = [0, 10] as const;
 export const TOP_UP_RANGE = [100, 500_000] as const;
 
-export function feeRules(db: Db): { fee: number; percent: number } {
-  return {
-    fee: db.settings.terminalFee ?? DEFAULT_TERMINAL_FEE,
-    percent: db.settings.gatewayPercent ?? DEFAULT_GATEWAY_PERCENT,
-  };
+export function feeRules(db: Db): { rates: Record<VehicleType, number>; percent: number } {
+  const saved = db.settings.terminalRates ?? {};
+  const rates = { ...DEFAULT_RATES };
+  for (const type of VEHICLE_TYPES) if (typeof saved[type] === "number") rates[type] = saved[type];
+  return { rates, percent: db.settings.gatewayPercent ?? DEFAULT_GATEWAY_PERCENT };
+}
+
+/**
+ * The vehicle type of a ticketed trip, from its destination: Cavite is a Cavite bus, Metro
+ * Manila a city bus, the rest provincial. Modern jeeps, PUJs and taxis aren't ticketed trips:
+ * their dispatches come from the TOS commuter lanes once that feed is connected.
+ */
+export function vehicleTypeOf(routeDescription: string): VehicleType {
+  const province = provinceOf(routeDescription.replace(/^PITX to /, ""));
+  if (province === "Cavite") return "Cavite Bus";
+  if (province === "Metro Manila") return "City Bus";
+  return "Provincial Bus";
 }
 
 export interface DispatchFee {
@@ -29,6 +52,7 @@ export interface DispatchFee {
   tripNo: string;
   routeId: string;
   companyId: string;
+  vehicleType: VehicleType;
   plate: string;
   bodyNo: string;
   bay: string;
@@ -74,7 +98,7 @@ export function manilaDate(ms: number): string {
  * unit set have no plate to read, so no fee: they are listed for follow-up instead.
  */
 export function terminalFees(db: Db, now: number): { fees: DispatchFee[]; wallets: Map<string, Wallet>; noPlate: Trip[] } {
-  const { fee, percent } = feeRules(db);
+  const { rates, percent } = feeRules(db);
   const routes = new Map(db.routes.map((r) => [r.id, r]));
   const buses = new Map(db.buses.map((b) => [b.id, b]));
   const byCompany = new Map<string, DispatchFee[]>();
@@ -92,6 +116,8 @@ export function terminalFees(db: Db, now: number): { fees: DispatchFee[]; wallet
       continue;
     }
     const readAt = Math.min(plateReadAt(trip), Math.max(now, departs));
+    const vehicleType = vehicleTypeOf(route.description);
+    const fee = rates[vehicleType];
     const list = byCompany.get(route.companyId) ?? [];
     list.push({
       readId: `PR-${six(trip.id, "read")}`,
@@ -99,6 +125,7 @@ export function terminalFees(db: Db, now: number): { fees: DispatchFee[]; wallet
       tripNo: trip.tripNo,
       routeId: route.id,
       companyId: route.companyId,
+      vehicleType,
       plate: bus.plateNo,
       bodyNo: bus.bodyNo ?? "",
       bay: trip.bay,

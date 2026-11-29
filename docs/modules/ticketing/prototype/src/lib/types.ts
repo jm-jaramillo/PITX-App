@@ -250,7 +250,7 @@ export interface SystemParams {
   seatHoldMinutes: number; // How long a picked, unpaid seat stays held
   reserveHours?: number; // Cash reservations (entry 45): held this long at most (default 24)
   reservePayByMinutes?: number; // and paid at the booth at least this long before departure (default 60)
-  terminalFee?: number; // Terminal fee per dispatch, paid from the operator's wallet (entry 47, sample default)
+  terminalRates?: Record<string, number>; // Terminal fee per dispatch by vehicle type (entries 47, 48)
   gatewayPercent?: number; // Payment gateway charge on each fee, carried by PITX, not the operator (default 2)
   issueTargetSeconds: number; // KPI 11: one counter sale should take at most this long
   openingChecks: string[]; // Booth activation checks a Teller ticks before the first sale of the day

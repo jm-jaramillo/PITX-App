@@ -37,6 +37,28 @@ sections 2 and 3).
 
 ---
 
+## 48 · Terminal fee rates per vehicle type (30 Nov)
+
+The PITX rates replace the ₱100 sample fee.
+
+| Vehicle type | Fee per dispatch |
+|---|---|
+| Modern Jeep | ₱11.00 |
+| Cavite Bus | ₱20.00 |
+| Provincial Bus | ₱100.00 |
+| City Bus | ₱20.00 |
+| PUJ | ₱10.00 |
+| Taxi | ₱10.00 |
+
+- Each dispatch gets its type from the trip's destination: Cavite is a Cavite bus, Metro Manila a city bus, the rest provincial. Ticketed trips are provincial today.
+- Modern jeeps, PUJs and taxis aren't ticketed trips. Their dispatches come in once the TOS commuter lanes feed Terminal Fees.
+- PITX Admin edits all six rates and the gateway charge on Terminal Fees. Each change is in the audit log.
+- Operator Admin sees the rate card next to the wallet.
+- The vehicle type shows in the dispatch list and the CSV.
+- Checks: fee test now 23 checks, all pass. Seen in the local demo as PITX Admin (rates in the form) and Operator Admin (rate card, no gateway charge). The list was empty there because the sample data starts today.
+
+---
+
 ## 47 · Terminal Fee Collection: fee per dispatch, paid from the operator's wallet (30 Nov)
 
 New page **Terminal Fees** for the Operator Admin (own company) and the PITX Admin (all operators). Follows the "Terminal Fee Collection" slide.
@@ -57,7 +79,7 @@ New page **Terminal Fees** for the Operator Admin (own company) and the PITX Adm
 
 **PITX Admin**
 - All operators or one, same list and totals.
-- **Fee setting**: fee per dispatch (sample ₱100, set the real amount) and gateway charge (2%).
+- **Fee setting**: fee per dispatch (sample ₱100, set the real amount) and gateway charge (2%). Rates per vehicle type in entry 48.
 - Extra tiles: gateway charge and net to PITX. The gateway charge is carried by PITX, since it may not be charged to operators (for Legal to confirm).
 
 - Trips that left with no unit set have no plate to read, so no fee. They are listed for follow-up in Trip Scheduling.

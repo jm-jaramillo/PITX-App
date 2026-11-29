@@ -12,7 +12,9 @@ import {
   manilaDate,
   terminalFees,
   TOP_UP_RANGE,
+  VEHICLE_TYPES,
   type DispatchFee,
+  type VehicleType,
 } from "@/lib/terminal-fees";
 import { WALLET_METHODS, type WalletMethod } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
@@ -93,13 +95,14 @@ export default function TerminalFeesPage() {
     .sort((a, b) => b.at.localeCompare(a.at));
 
   function download() {
-    const head = ["Plate read", "Read ID", "Operator", "Plate", "Bus no", "Bay", "Trip", "Route", "Fee", "Status", "Payment", "Paid at", "From top-up"];
+    const head = ["Plate read", "Read ID", "Operator", "Vehicle type", "Plate", "Bus no", "Bay", "Trip", "Route", "Fee", "Status", "Payment", "Paid at", "From top-up"];
     if (admin) head.push("Gateway charge (PITX)");
     const rows = shown.map((f) => {
       const row: (string | number)[] = [
         dateTimeManila(new Date(f.readAt).toISOString()),
         f.readId,
         companyName(f.companyId),
+        f.vehicleType,
         f.plate,
         f.bodyNo,
         f.bay,
@@ -203,7 +206,7 @@ export default function TerminalFeesPage() {
 
       <div className={`grid grid-cols-2 gap-3 ${admin ? "lg:grid-cols-6" : "lg:grid-cols-4"}`}>
         <Tile label="Dispatches (plate reads)" value={String(scoped.length)} note={`${from} to ${to}`} />
-        <Tile label="Fees charged" value={peso(total(scoped))} note={`${peso(rules.fee)} per dispatch`} />
+        <Tile label="Fees charged" value={peso(total(scoped))} note="Rate per dispatch by vehicle type" />
         <Tile label="Paid from wallet" value={peso(total(paid))} note={`${paid.length} dispatches`} />
         <Tile
           label="Owed"
@@ -256,7 +259,10 @@ export default function TerminalFeesPage() {
                     {admin && !companyId && <td className="px-3 py-2">{companyName(f.companyId)}</td>}
                     <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">
                       {f.plate}
-                      {f.bodyNo && <div className="font-sans text-[11px] text-slate-500">Bus {f.bodyNo}</div>}
+                      <div className="font-sans text-[11px] text-slate-500">
+                        {f.vehicleType}
+                        {f.bodyNo ? ` · Bus ${f.bodyNo}` : ""}
+                      </div>
                     </td>
                     <td className="px-3 py-2">{f.bay || "-"}</td>
                     <td className="px-3 py-2">
@@ -324,7 +330,23 @@ export default function TerminalFeesPage() {
             {role === "Operator Admin" && <TopUpForm />}
           </section>
 
-          {admin && <FeeRulesForm fee={rules.fee} percent={rules.percent} />}
+          {admin ? (
+            <FeeRulesForm rates={rules.rates} percent={rules.percent} />
+          ) : (
+            <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+              <h2 className="text-sm font-semibold">Terminal fee per dispatch</h2>
+              <table className="w-full text-sm">
+                <tbody>
+                  {VEHICLE_TYPES.map((t) => (
+                    <tr key={t} className="border-t border-slate-100 first:border-0">
+                      <td className="py-1">{t}</td>
+                      <td className="py-1 text-right tabular-nums">{peso(rules.rates[t])}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
 
           <section className="space-y-2">
             <p className="section-head">Top-ups · {topUps.length}</p>
@@ -403,37 +425,45 @@ function TopUpForm() {
   );
 }
 
-function FeeRulesForm({ fee, percent }: { fee: number; percent: number }) {
-  const [feeText, setFeeText] = useState(String(fee));
+function FeeRulesForm({ rates, percent }: { rates: Record<VehicleType, number>; percent: number }) {
+  const [rateText, setRateText] = useState<Record<VehicleType, string>>(
+    () => Object.fromEntries(VEHICLE_TYPES.map((t) => [t, String(rates[t])])) as Record<VehicleType, string>,
+  );
   const [percentText, setPercentText] = useState(String(percent));
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const changed = Number(feeText) !== fee || Number(percentText) !== percent;
+  const changed = VEHICLE_TYPES.some((t) => Number(rateText[t]) !== rates[t]) || Number(percentText) !== percent;
   return (
     <form
       noValidate
       className="space-y-2 rounded-lg border border-slate-200 bg-white p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        const problem = saveFeeRules(Number(feeText), Number(percentText));
+        const next = Object.fromEntries(VEHICLE_TYPES.map((t) => [t, Number(rateText[t])])) as Record<VehicleType, number>;
+        const problem = saveFeeRules(next, Number(percentText));
         setNote(problem ? { ok: false, text: problem } : { ok: true, text: "Saved." });
       }}
     >
-      <h2 className="text-sm font-semibold">Fee setting</h2>
+      <h2 className="text-sm font-semibold">Terminal fee per dispatch (₱)</h2>
+      <div className="grid grid-cols-2 gap-2">
+        {VEHICLE_TYPES.map((t) => (
+          <label key={t}>
+            {t}
+            <input
+              type="number"
+              inputMode="decimal"
+              step={0.01}
+              min={FEE_RANGE[0]}
+              max={FEE_RANGE[1]}
+              value={rateText[t]}
+              onChange={(e) => {
+                setRateText({ ...rateText, [t]: e.target.value });
+                setNote(null);
+              }}
+            />
+          </label>
+        ))}
+      </div>
       <div className="flex gap-2">
-        <label className="flex-1">
-          Fee per dispatch (₱)
-          <input
-            type="number"
-            inputMode="decimal"
-            min={FEE_RANGE[0]}
-            max={FEE_RANGE[1]}
-            value={feeText}
-            onChange={(e) => {
-              setFeeText(e.target.value);
-              setNote(null);
-            }}
-          />
-        </label>
         <label className="flex-1">
           Gateway charge (%)
           <input
