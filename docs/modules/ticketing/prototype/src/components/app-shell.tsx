@@ -7,12 +7,23 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { DemoNotice } from "@/components/page-title";
 import { dateTimeManila } from "@/lib/format";
-import { companyIdForOperator, loadLive } from "@/lib/live";
+import { companyIdForOperator, loadLive, loadOperatorLogos } from "@/lib/live";
 import { asset } from "@/lib/paths";
 import { SAMPLE_OPERATORS } from "@/lib/operator-routes";
 import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } from "@/lib/portal";
 import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
-import { getDb, replaceData, resetDemoData, restoreSampleData, saveRecord, signIn, signOut, useDb, useHydrated } from "@/lib/store";
+import {
+  applyCompanyLogos,
+  getDb,
+  replaceData,
+  resetDemoData,
+  restoreSampleData,
+  saveRecord,
+  signIn,
+  signOut,
+  useDb,
+  useHydrated,
+} from "@/lib/store";
 import { ROLES, type Db, type Role, type Session } from "@/lib/types";
 import PITX_ICONS from "@/lib/pitx-icons.json";
 
@@ -59,6 +70,9 @@ function setDataChoice(choice: "sample" | "pitx") {
     // Storage blocked: the choice lasts this page only.
   }
 }
+
+// Operator logos from Trip Scheduling, read once per page load (entry 50).
+let logosRead = false;
 
 async function refreshLive(setState: (state: LiveState) => void) {
   liveState = "loading";
@@ -286,6 +300,11 @@ function Shell({ children }: { children: ReactNode }) {
   const [navCollapsed, setNavCollapsed] = useState(() => window.innerWidth < 860);
   const signedIn = !!session && !!user;
   const passengerView = session?.role === "Passenger";
+  useEffect(() => {
+    if (!onSite || !signedIn || logosRead) return;
+    logosRead = true;
+    loadOperatorLogos().then(({ byName }) => applyCompanyLogos(byName));
+  }, [onSite, signedIn]);
   useEffect(() => {
     if (!onSite || !signedIn) return;
     // Passengers always, and staff by default (entry 43), use the sample month, so there are

@@ -85,8 +85,8 @@ const SAMPLE_CLASSES: Record<string, [string, string]> = {
 };
 
 /** Ticket rules a sample operator sets (entry 39), like Cagsawa's manual ticket. Others use the PITX defaults. */
-const SAMPLE_RULES: Record<string, Partial<Company>> = {
-  CAGSA: { refundPercent: 0, transferable: false, checkInMinutes: 30, vatRegistered: true },
+export const SAMPLE_RULES: Record<string, Partial<Company>> = {
+  CAGSA: { refundPercent: 0, transferable: false, checkInMinutes: 30, vatRegistered: true, ticketColor: "#16803a" },
 };
 
 const codeOf = (destination: string) => tripCode(destination) ?? destination.replace(/[^A-Z]/g, "").slice(0, 3);

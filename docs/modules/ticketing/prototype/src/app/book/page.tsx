@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
 import { CompanyLogo } from "@/components/company-logo";
+import { BusIcon, CalendarIcon, PassengerIcon, PASSENGER_TONE, PinIcon } from "@/components/icons";
 import { PageTitle } from "@/components/page-title";
 import { InfoTip } from "@/components/info-tip";
 import { peso, properCase, todayManila } from "@/lib/format";
@@ -62,11 +63,11 @@ const WALLETS: { id: Wallet; label: string; note: string }[] = [
   { id: "Cash", label: "Cash", note: "Reserve now, pay the teller at PITX" },
 ];
 
-const FARE_INFO: Record<FareType, { label: string; idLabel?: string; law?: string }> = {
-  Adult: { label: "Regular" },
-  Student: { label: "Student", idLabel: "School ID no.", law: "RA 11314" },
-  Senior: { label: "Senior citizen", idLabel: "Senior citizen or OSCA ID no.", law: "RA 9994" },
-  PWD: { label: "PWD", idLabel: "PWD ID no.", law: "RA 10754" },
+const FARE_INFO: Record<FareType, { label: string; note: string; idLabel?: string; law?: string }> = {
+  Adult: { label: "Regular", note: "Full fare" },
+  Student: { label: "Student", note: "School ID", idLabel: "School ID no.", law: "RA 11314" },
+  Senior: { label: "Senior citizen", note: "Senior or OSCA ID", idLabel: "Senior citizen or OSCA ID no.", law: "RA 9994" },
+  PWD: { label: "PWD", note: "PWD ID", idLabel: "PWD ID no.", law: "RA 10754" },
 };
 
 const TIMES = ["Any time", "Morning", "Afternoon", "Evening"] as const;
@@ -203,10 +204,6 @@ export default function BookPage() {
     .map((name) => places.find((p) => p.place === name))
     .filter((p): p is PlaceCard => Boolean(p))
     .slice(0, 4);
-  const popular = places
-    .filter((p) => !recent.includes(p))
-    .sort((a, b) => b.trips - a.trips)
-    .slice(0, 6);
 
   // Step 2: departures to the destination.
   const toPlace = dayTrips.filter((t) => placeOf(routeOf(t.routeId)?.description) === destination);
@@ -424,8 +421,9 @@ export default function BookPage() {
           {/* Step 1: route */}
           {step === 0 && (
             <section className="space-y-4">
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <p className="section-head normal-case mb-2">When are you leaving?</p>
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <BlueHead icon={<CalendarIcon className="h-5 w-5" />} title="When are you leaving?" note="Pick a day with trips from PITX" />
+                <div className="p-4">
                 <MonthCalendar today={today} last={addDays(today, DAYS_AHEAD - 1)} value={date} tripsOn={(d) => openTrips(db, d).length} onPick={pickDate} />
                 <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
                   <p className="section-head normal-case">
@@ -437,9 +435,20 @@ export default function BookPage() {
                   </p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {FARE_TYPES.map((f) => (
-                      <div key={f} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
-                        <span className="text-sm font-semibold">{FARE_INFO[f].label}</span>
-                        <span className="flex items-center rounded-lg border border-slate-300">
+                      <div
+                        key={f}
+                        className={`flex flex-col gap-2 rounded-xl border p-3 ${counts[f] > 0 ? PASSENGER_TONE[f].tile : "border-slate-200 bg-white"}`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${PASSENGER_TONE[f].icon}`}>
+                            <PassengerIcon type={f} />
+                          </span>
+                          <span className="min-w-0 leading-tight">
+                            <span className="block text-sm font-semibold">{FARE_INFO[f].label}</span>
+                            <span className="block text-[11px] text-slate-500">{FARE_INFO[f].note}</span>
+                          </span>
+                        </span>
+                        <span className="flex items-center justify-between self-stretch rounded-lg border border-slate-300 bg-white">
                           <button
                             type="button"
                             aria-label={`One ${FARE_INFO[f].label} passenger less`}
@@ -469,19 +478,33 @@ export default function BookPage() {
                     {count} passenger{count === 1 ? "" : "s"}, up to {MAX_SEATS} per booking.
                   </p>
                 </div>
+                </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <p className="section-head normal-case">Where to?</p>
-                    <p className="text-sm text-slate-600">From PITX, Parañaque · {dayLabel(date, { weekday: "long", month: "long", day: "numeric" })}</p>
-                  </div>
-                  <label className="w-full sm:w-64">
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15">
+                      <PinIcon className="h-5 w-5" />
+                    </span>
+                    <span>
+                      <span className="block font-semibold">Where to?</span>
+                      <span className="block text-xs opacity-80">
+                        From PITX, Parañaque · {dayLabel(date, { weekday: "long", month: "long", day: "numeric" })}
+                      </span>
+                    </span>
+                  </span>
+                  <label className="w-full sm:w-72">
                     <span className="sr-only">Search destination</span>
-                    <input placeholder="Search a town, city or province" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    <input
+                      className="!mt-0 !border-white/0 !bg-white !text-slate-900"
+                      placeholder="Search a town, city or province"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
                   </label>
                 </div>
+                <div className="p-4">
 
                 {query ? (
                   // Searching skips the provinces and lists the matching towns.
@@ -512,10 +535,9 @@ export default function BookPage() {
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {(recent.length > 0 || popular.length > 0) && (
-                      <div className="space-y-2 rounded-lg bg-slate-50 p-3">
-                        {recent.length > 0 && <QuickRow label="Book again" places={recent} onPick={pickPlace} />}
-                        {popular.length > 0 && <QuickRow label="Popular from PITX" places={popular} onPick={pickPlace} />}
+                    {recent.length > 0 && (
+                      <div className="space-y-2 rounded-lg bg-brand-tint p-3">
+                        <QuickRow label="Book again" places={recent} onPick={pickPlace} />
                       </div>
                     )}
                     {regions.length > 1 && (
@@ -531,7 +553,10 @@ export default function BookPage() {
                       .filter((r) => region === "All" || region === r)
                       .map((r) => (
                         <div key={r} className="space-y-2">
-                          <p className="text-xs font-semibold tracking-wide text-slate-500">{r}</p>
+                          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-brand">
+                            <span className="h-3.5 w-1 rounded-full bg-brand" aria-hidden />
+                            {r}
+                          </p>
                           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                             {provinces
                               .filter((p) => p.region === r)
@@ -540,14 +565,19 @@ export default function BookPage() {
                                   key={p.name}
                                   type="button"
                                   onClick={() => (p.places.length === 1 ? pickPlace(p.places[0].place) : setProvince(p.name))}
-                                  className="flex min-w-0 flex-col rounded-lg border border-slate-200 p-3 text-left hover:border-brand hover:bg-brand-tint"
+                                  className="group flex min-w-0 items-start gap-2.5 rounded-xl border border-brand/15 bg-gradient-to-br from-brand-tint to-white p-3 text-left transition hover:border-brand hover:shadow-sm"
                                 >
+                                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white">
+                                    <PinIcon />
+                                  </span>
+                                  <span className="flex min-w-0 flex-col">
                                   <span className="truncate font-semibold text-slate-900">{p.name}</span>
                                   <span className="truncate text-xs text-slate-600">
                                     {p.places.length === 1
                                       ? p.places[0].place
                                       : `${p.places.length} destinations`}{" "}
                                     · {p.trips} trip{p.trips === 1 ? "" : "s"}
+                                  </span>
                                   </span>
                                 </button>
                               ))}
@@ -557,6 +587,7 @@ export default function BookPage() {
                     {provinces.length === 0 && <p className="text-sm text-slate-500">No trips open for booking on this date. Try another day.</p>}
                   </div>
                 )}
+                </div>
               </div>
             </section>
           )}
@@ -638,7 +669,9 @@ export default function BookPage() {
                       </span>
                       <span className="min-w-0 flex-1 space-y-1">
                         <span className="flex items-center gap-2">
-                          <CompanyLogo company={c} className="h-6 max-w-[3rem] text-xs font-bold text-slate-500" />
+                          <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white p-1">
+                            <CompanyLogo company={c} className="h-full w-full text-xs font-bold text-slate-500" />
+                          </span>
                           <span className="truncate text-sm font-semibold">{properCase(c?.name)}</span>
                         </span>
                         <span className="block text-xs text-slate-600">
@@ -742,8 +775,13 @@ export default function BookPage() {
                               onClick={() => changeType(p, f)}
                               className={`rounded-lg border p-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${p.fareType === f ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-200 hover:border-brand"}`}
                             >
-                              <span className="block text-sm font-semibold">{FARE_INFO[f].label}</span>
-                              <span className="block text-sm">{peso(amount)}</span>
+                              <span className="flex items-center gap-1.5 text-sm font-semibold">
+                                <span className={`flex h-6 w-6 items-center justify-center rounded-full ${PASSENGER_TONE[f].icon}`}>
+                                  <PassengerIcon type={f} className="h-4 w-4" />
+                                </span>
+                                {FARE_INFO[f].label}
+                              </span>
+                              <span className="mt-1 block text-sm">{peso(amount)}</span>
                               <span className={`block text-[11px] ${off > 0 ? "font-semibold text-green-700" : "text-slate-500"}`}>
                                 {off > 0 ? `Save ${peso(off)}` : "Full fare"}
                               </span>
@@ -1001,9 +1039,12 @@ function PlaceGrid({ places, showProvince = false, onPick }: { places: PlaceCard
           key={p.place}
           type="button"
           onClick={() => onPick(p.place)}
-          className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-left hover:border-brand hover:bg-brand-tint"
+          className="flex min-w-0 items-center gap-3 rounded-xl border border-brand/15 bg-gradient-to-br from-brand-tint to-white p-3 text-left transition hover:border-brand hover:shadow-sm"
         >
-          <span className="min-w-0">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-white">
+            <BusIcon className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold text-slate-900">{p.place}</span>
             {showProvince && <span className="block text-xs text-slate-500">{p.province}</span>}
             <span className="block text-xs text-slate-600">
@@ -1016,10 +1057,23 @@ function PlaceGrid({ places, showProvince = false, onPick }: { places: PlaceCard
   );
 }
 
+/** Blue card heading, like the trip step's (entry 50). */
+function BlueHead({ icon, title, note }: { icon: ReactNode; title: string; note?: string }) {
+  return (
+    <div className="flex items-center gap-3 bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
+      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15">{icon}</span>
+      <span>
+        <span className="block font-semibold">{title}</span>
+        {note && <span className="block text-xs opacity-80">{note}</span>}
+      </span>
+    </div>
+  );
+}
+
 function QuickRow({ label, places, onPick }: { label: string; places: PlaceCard[]; onPick: (place: string) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="w-full text-xs font-semibold tracking-wide text-slate-500 sm:w-32">{label}</span>
+      <span className="w-full text-xs font-bold uppercase tracking-wide text-brand sm:w-32">{label}</span>
       {places.map((p) => (
         <button
           key={p.place}
@@ -1049,7 +1103,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 function TripHeader({ destination, date, count, onChange }: { destination: string; date: string; count: number; onChange: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand px-4 py-3 text-white">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
       <p className="font-semibold">
         PITX <span aria-hidden>→</span> {destination}
         <span className="ml-2 font-normal opacity-80">
@@ -1069,9 +1123,9 @@ function TripSummary({ db, trip, onChange }: { db: Db; trip: Trip; onChange?: ()
   const bus = db.buses.find((b) => b.id === trip.busId);
   const busType = db.busTypes.find((b) => b.id === bus?.busTypeId);
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand px-4 py-3 text-white">
-      <span className="rounded bg-white p-1">
-        <CompanyLogo company={company} className="h-7 max-w-[3.5rem] text-xs font-bold text-brand" />
+    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
+      <span className="flex h-11 w-[4.5rem] items-center justify-center rounded-md bg-white p-1">
+        <CompanyLogo company={company} className="h-full w-full text-xs font-bold text-brand" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold">

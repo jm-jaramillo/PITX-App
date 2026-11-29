@@ -37,6 +37,34 @@ sections 2 and 3).
 
 ---
 
+## 50 · Operator logos from Trip Scheduling, passenger booking look, Cagsawa-style ticket (30 Nov)
+
+**Bus logos**
+- Logos come from Trip Scheduling's dashboard (operator profile photo), read once per page load for any signed-in portal user: approved bookings give the operator ids, `list_operator_logos()` gives the photo, signed for 12 hours.
+- Matched by operator or trade name, so the sample companies get the real logos too, not only PITX data.
+- A logo that fails to load shows the company code. Locally (not signed in) the 5 bundled logos stay.
+
+**Book a Trip (passenger)**
+
+| Point | Now |
+|---|---|
+| Popular from PITX | Removed. "Book again" stays |
+| Route step | Blue headings like the trip step: "When are you leaving?" and "Where to?" with the search box in the blue bar |
+| Passenger types | Icon per type (regular, student, senior, PWD), tinted tile when picked, ID needed under the name |
+| Provinces and towns | Tinted cards with a pin or bus icon, region headings in blue |
+| Trip list and summary | Larger operator logo on a white tile |
+| Passenger details | Same icons on the fare buttons |
+
+**Ticket / boarding pass / invoice**
+- Laid out like Cagsawa's manual ticket (no. 130233 C): operator header with logo, address and TIN, ticket no. in red, ruled boxes (passenger name, bus no., from, date, time, seat no., to, class options with this bus ticked, boarding time and bay, place and date of issue, issued by, fare, remarks), restrictions line, check-in notice, notice to passenger with the QR, BIR invoice part, "Passenger's copy".
+- Lines and headings take the operator's ticket color (new: Cagsawa green in the sample). Others use PITX blue.
+- Fits a phone (375 px): header wraps, invoice stacks.
+
+- Checked in the local demo: booking route step as a passenger, a Cagsawa senior ticket at desktop and phone width.
+- Not checked: logos on the portal (needs sign-in), printing.
+
+---
+
 ## 49 · Ticket Availability: heading stays on top, logo keeps its size (30 Nov)
 
 | Point | Now |

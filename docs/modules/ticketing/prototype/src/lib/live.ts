@@ -58,39 +58,75 @@ async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise
   }
 }
 
+export interface OperatorLogos {
+  byId: Map<string, string>; // Trip Scheduling operator id to a signed URL
+  byName: Map<string, string>; // Operator or trade name (upper case) to a signed URL
+}
+
 /**
- * Operator logos uploaded in Trip Scheduling (operator_profiles.logo_path, private
- * operator-docs bucket, PITX staff can read). Returns operator id to a signed URL.
+ * Operator logos as Trip Scheduling's dashboard shows them (operator profile photo,
+ * operator-docs bucket), for any signed-in portal user (entry 50):
+ *   1. operator ids and names from approved bookings (confirmed trips are public to signed-in users)
+ *   2. list_operator_logos(ids) gives each one's photo path, nothing else of the profile
+ *   3. the storage policy lets signed-in users sign files named logo*
+ * PITX staff also read operator_profiles directly, which covers operators with no booking yet.
+ * Anything that fails leaves the map short: the company code shows instead.
  */
-async function operatorLogos(): Promise<Map<string, string>> {
+export async function loadOperatorLogos(): Promise<OperatorLogos> {
+  const byId = new Map<string, string>();
+  const byName = new Map<string, string>();
   const token = portalAccessToken();
-  const logos = new Map<string, string>();
-  if (!token) return logos;
+  if (!token) return { byId, byName };
   const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const get = async <T,>(path: string): Promise<T[]> => {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers });
+      return res.ok ? ((await res.json()) as T[]) : [];
+    } catch {
+      return [];
+    }
+  };
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/operator_profiles?select=operator_id,logo_path&logo_path=not.is.null`, {
-      headers,
-    });
-    if (!res.ok) return logos;
-    const profiles = (await res.json()) as { operator_id: string; logo_path: string | null }[];
-    const paths = [...new Set(profiles.map((p) => p.logo_path).filter((p): p is string => Boolean(p)))];
-    if (paths.length === 0) return logos;
+    const since = addDays(todayManila(), -60);
+    const [bookings, staffProfiles] = await Promise.all([
+      get<{ operator_id: string | null; operator_name: string | null; trade_name: string | null }>(
+        `bookings?select=operator_id,operator_name,trade_name&status=eq.approved&booking_date=gte.${since}&limit=5000`,
+      ),
+      get<{ operator_id: string; logo_path: string | null }>("operator_profiles?select=operator_id,logo_path&logo_path=not.is.null"),
+    ]);
+    const namesOf = new Map<string, Set<string>>();
+    for (const b of bookings) {
+      if (!b.operator_id) continue;
+      const names = namesOf.get(b.operator_id) ?? new Set<string>();
+      for (const n of [b.operator_name, b.trade_name]) if (n?.trim()) names.add(n.trim().toUpperCase());
+      namesOf.set(b.operator_id, names);
+    }
+    const pathOf = new Map(staffProfiles.filter((p) => p.logo_path).map((p) => [p.operator_id, p.logo_path as string]));
+    const missing = [...namesOf.keys()].filter((id) => !pathOf.has(id));
+    if (missing.length) {
+      const rows = (await rpc<{ operator_id: string; logo_path: string | null }>("list_operator_logos", { p_operator_ids: missing })) ?? [];
+      for (const r of rows) if (r.logo_path) pathOf.set(r.operator_id, r.logo_path);
+    }
+    const paths = [...new Set(pathOf.values())];
+    if (paths.length === 0) return { byId, byName };
     const signed = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/operator-docs`, {
       method: "POST",
       headers,
       body: JSON.stringify({ paths, expiresIn: 12 * 3600 }),
     });
-    if (!signed.ok) return logos;
+    if (!signed.ok) return { byId, byName };
     const urls = (await signed.json()) as { path: string; signedURL?: string | null; error?: string | null }[];
     const byPath = new Map(urls.filter((u) => u.signedURL && !u.error).map((u) => [u.path, `${SUPABASE_URL}/storage/v1${u.signedURL}`]));
-    for (const p of profiles) {
-      const url = p.logo_path ? byPath.get(p.logo_path) : undefined;
-      if (url) logos.set(p.operator_id, url);
+    for (const [id, path] of pathOf) {
+      const url = byPath.get(path);
+      if (!url) continue;
+      byId.set(id, url);
+      for (const name of namesOf.get(id) ?? []) byName.set(name, url);
     }
   } catch {
-    // No logos: the board shows the company code instead.
+    // No logos: the company code shows instead.
   }
-  return logos;
+  return { byId, byName };
 }
 
 function addDays(date: string, days: number): string {
@@ -132,7 +168,7 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
     Promise.all(dates.map((d) => rpc<FeedTrip>("tos_trip_feed", { p_date: d }))),
     Promise.all(dates.map((d) => rpc<FeedTrip>("list_seat_trips", { p_date: d }))),
     rpc<FeedVehicle>("tos_vehicle_masterfile"),
-    operatorLogos(),
+    loadOperatorLogos(),
   ]);
   const staffFeed = feeds.some((f) => f && f.length > 0);
   const seatRows = seatTrips.flatMap((r) => r ?? []);
@@ -159,7 +195,11 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
         code,
         name,
         description: operatorName && operatorName !== name ? operatorName : undefined,
-        logo: (operatorId ? logos.get(operatorId) : undefined) ?? sample?.logo,
+        logo:
+          (operatorId ? logos.byId.get(operatorId) : undefined) ??
+          logos.byName.get(name.toUpperCase()) ??
+          (operatorName ? logos.byName.get(operatorName.toUpperCase()) : undefined) ??
+          sample?.logo,
         registrationNo: "Not set",
         ptuNo: "Not set",
         tin: "Not set",

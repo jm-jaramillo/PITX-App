@@ -8,7 +8,7 @@ import { routeGroupOf, type RouteGroup } from "./places";
 import { routeName, shiftRemittance } from "./reports";
 import { sells, setsUnits } from "./roles";
 import { getLayout, parseBlockedSeats, prioritySeats } from "./seat-layouts";
-import { addDays, SAMPLE_DAYS, seedDb } from "./seed";
+import { addDays, SAMPLE_DAYS, SAMPLE_RULES, seedDb } from "./seed";
 import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, VEHICLE_TYPES, feeRules, type VehicleType } from "./terminal-fees";
 import { withUserSamples } from "./user-samples";
 import type {
@@ -48,11 +48,23 @@ function load(): Db {
   if (db) return db;
   try {
     const raw = localStorage.getItem(KEY);
-    db = raw ? freshSample(withPitxBooths(renamedStatus(JSON.parse(raw) as Db))) : seedDb();
+    db = raw ? withSampleRules(freshSample(withPitxBooths(renamedStatus(JSON.parse(raw) as Db)))) : seedDb();
   } catch {
     db = seedDb();
   }
   return db;
+}
+
+/** Sample operators saved before a rule was added (e.g. the ticket color, entry 50) get it now. */
+function withSampleRules(stored: Db): Db {
+  let changed = false;
+  const companies = stored.companies.map((c) => {
+    const rules = SAMPLE_RULES[c.code];
+    if (!rules || Object.keys(rules).every((k) => (c as unknown as Record<string, unknown>)[k] !== undefined)) return c;
+    changed = true;
+    return { ...rules, ...c, ticketColor: c.ticketColor ?? rules.ticketColor };
+  });
+  return changed ? { ...stored, companies } : stored;
 }
 
 /** Tickets saved before entry 35 say "Reserved", now "Ticketed". */
@@ -132,16 +144,41 @@ export function getDb(): Db {
   return load();
 }
 
+// Operator logos from Trip Scheduling's dashboard, by operator or trade name in upper case
+// (entry 50). Read once per page load on the site and put on every matching company, the
+// sample ones too, so the booking, board and tickets show the real logos.
+let operatorLogoMap = new Map<string, string>();
+
+function withLogos(data: Db): Db {
+  if (operatorLogoMap.size === 0) return data;
+  let changed = false;
+  const companies = data.companies.map((c) => {
+    const url = operatorLogoMap.get(c.name.trim().toUpperCase()) ?? (c.description ? operatorLogoMap.get(c.description.trim().toUpperCase()) : undefined);
+    if (!url || url === c.logo) return c;
+    changed = true;
+    return { ...c, logo: url };
+  });
+  return changed ? { ...data, companies } : data;
+}
+
+/** Puts the Trip Scheduling logos on the companies (see loadOperatorLogos in live.ts). */
+export function applyCompanyLogos(byName: Map<string, string>) {
+  operatorLogoMap = byName;
+  const current = load();
+  const next = withLogos(current);
+  if (next !== current) commit(next);
+}
+
 /** Swaps in data read from PITX (live.ts), keeping whoever is signed in. */
 export function replaceData(next: Db) {
-  commit({ ...next, session: load().session });
+  commit(withLogos({ ...next, session: load().session }));
 }
 
 /** Back to the sample week, with the signed-in user's own samples (e.g. a passenger's trips). */
 export function restoreSampleData() {
   const session = load().session;
   const base = seedDb();
-  commit({ ...(session ? withUserSamples(base, session) : base), session });
+  commit(withLogos({ ...(session ? withUserSamples(base, session) : base), session }));
 }
 
 function entry(data: Db, action: string, detail: string, ids: { ticketId?: string; tripId?: string } = {}): AuditEntry {

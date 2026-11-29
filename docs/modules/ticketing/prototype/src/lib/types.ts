@@ -38,6 +38,8 @@ export interface Company {
   transferable?: boolean;
   /** Check-in this many minutes before departure (boarding time on the ticket). */
   checkInMinutes?: number;
+  /** Line and heading color of the printed ticket, like the operator's own coupon (entry 50). Not set: PITX blue. */
+  ticketColor?: string;
   // BIR details: placeholders until Finance confirms (entry 39).
   vatRegistered?: boolean;
   atpNo?: string;
