@@ -9,6 +9,7 @@ import { routeName, shiftRemittance } from "./reports";
 import { sells, setsUnits } from "./roles";
 import { getLayout, parseBlockedSeats, prioritySeats } from "./seat-layouts";
 import { addDays, SAMPLE_DAYS, seedDb } from "./seed";
+import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, feeRules } from "./terminal-fees";
 import { withUserSamples } from "./user-samples";
 import type {
   ApprovalMode,
@@ -31,7 +32,10 @@ import type {
   TicketReprint,
   Trip,
   TripStatus,
+  WalletMethod,
+  WalletTopUp,
 } from "./types";
+import { WALLET_METHODS } from "./types";
 
 // Prototype data layer: browser localStorage. All reads and writes go through this
 // file so it can be swapped for a real backend without touching the screens.
@@ -873,6 +877,53 @@ export function saveReservationRules(hours: number, minutes: number): string | n
         "Reservation rules changed",
         `Hold ${before.hours} h to ${hours} h, pay by ${before.minutes} min to ${minutes} min before departure`,
       ),
+    ],
+  });
+  return null;
+}
+
+/** Operator Admin loads its company's terminal fee wallet (entry 47). Demo: no real payment. */
+export function topUpWallet(amount: number, method: WalletMethod): { ref?: string; error?: string } {
+  const current = load();
+  const session = current.session;
+  if (session?.role !== "Operator Admin" || !session.companyId) return { error: "Only the operator's admin can top up the wallet." };
+  const [min, max] = TOP_UP_RANGE;
+  if (!Number.isFinite(amount) || amount < min || amount > max) return { error: `Top up ${min} to ${max.toLocaleString()} pesos.` };
+  if (!WALLET_METHODS.includes(method)) return { error: "Pick how you're paying." };
+  const ref = `WT-${String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000))}`;
+  const topUp: WalletTopUp = {
+    id: crypto.randomUUID(),
+    ref,
+    companyId: session.companyId,
+    amount: Math.round(amount * 100) / 100,
+    method,
+    at: new Date().toISOString(),
+    by: session.name,
+  };
+  commit({
+    ...current,
+    walletTopUps: [...(current.walletTopUps ?? []), topUp],
+    audit: [...current.audit, entry(current, "Wallet top-up", `${ref} · ${method} · ₱${topUp.amount.toFixed(2)}`)],
+  });
+  return { ref };
+}
+
+/** PITX Admin sets the terminal fee per dispatch and the gateway charge PITX carries. */
+export function saveFeeRules(fee: number, percent: number): string | null {
+  const current = load();
+  if (current.session?.role !== "PITX Admin") return "Only the PITX Admin can change the terminal fee.";
+  if (!Number.isFinite(fee) || fee < FEE_RANGE[0] || fee > FEE_RANGE[1]) return `Fee must be ${FEE_RANGE[0]} to ${FEE_RANGE[1]} pesos.`;
+  if (!Number.isFinite(percent) || percent < GATEWAY_PERCENT_RANGE[0] || percent > GATEWAY_PERCENT_RANGE[1]) {
+    return `Gateway charge must be ${GATEWAY_PERCENT_RANGE[0]} to ${GATEWAY_PERCENT_RANGE[1]} percent.`;
+  }
+  const before = feeRules(current);
+  if (before.fee === fee && before.percent === percent) return null;
+  commit({
+    ...current,
+    settings: { ...current.settings, terminalFee: fee, gatewayPercent: percent },
+    audit: [
+      ...current.audit,
+      entry(current, "Terminal fee changed", `Fee ₱${before.fee} to ₱${fee}, gateway ${before.percent}% to ${percent}%`),
     ],
   });
   return null;

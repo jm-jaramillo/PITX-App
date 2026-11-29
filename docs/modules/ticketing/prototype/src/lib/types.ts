@@ -250,6 +250,8 @@ export interface SystemParams {
   seatHoldMinutes: number; // How long a picked, unpaid seat stays held
   reserveHours?: number; // Cash reservations (entry 45): held this long at most (default 24)
   reservePayByMinutes?: number; // and paid at the booth at least this long before departure (default 60)
+  terminalFee?: number; // Terminal fee per dispatch, paid from the operator's wallet (entry 47, sample default)
+  gatewayPercent?: number; // Payment gateway charge on each fee, carried by PITX, not the operator (default 2)
   issueTargetSeconds: number; // KPI 11: one counter sale should take at most this long
   openingChecks: string[]; // Booth activation checks a Teller ticks before the first sale of the day
   approvalPassword: string; // Demo only: real accounts must replace this
@@ -349,6 +351,21 @@ export interface AuditEntry {
 }
 
 /** A seat reserved online, paid in cash to the teller at the booth (entry 45). */
+/** How an operator loads its terminal fee wallet (entry 47). Demo only: no real payment. */
+export const WALLET_METHODS = ["GCash", "Maya", "Bank transfer", "Card"] as const;
+export type WalletMethod = (typeof WALLET_METHODS)[number];
+
+/** Money an operator puts in its terminal fee wallet. Fees are taken from it at each dispatch. */
+export interface WalletTopUp {
+  id: string;
+  ref: string; // WT-######
+  companyId: string;
+  amount: number;
+  method: WalletMethod;
+  at: string; // ISO timestamp
+  by: string;
+}
+
 export interface Reservation {
   id: string;
   ref: string; // Shown to the passenger and typed in at POS, e.g. PX-R123456
@@ -389,6 +406,7 @@ export interface Db {
   openings: CounterOpening[];
   queueCounts: QueueCount[];
   reservations?: Reservation[]; // Missing in data saved before entry 45
+  walletTopUps?: WalletTopUp[]; // Terminal fee wallets (entry 47)
   source?: "sample" | "pitx"; // pitx: masterfiles and trips read from the other modules (live.ts)
   loadedAt?: string; // ISO timestamp of the last read from PITX
   seededOn?: string; // Manila date the sample week was made: a new day makes a new week

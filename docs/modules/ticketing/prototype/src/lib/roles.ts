@@ -22,6 +22,8 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/manifest", label: "Manifest", roles: [...OPS, "PITX Admin"] },
   { href: "/approvals", label: "Approvals", roles: ["PITX Admin"] },
   { href: "/reports", label: "Reports", roles: [...OPS, "PITX Admin"] },
+  // Terminal Fee Collection (entry 47): the operator's own wallet and dispatch fees.
+  { href: "/fees", label: "Terminal Fees", roles: ["Operator Admin", "PITX Admin"] },
 ];
 
 /** Old pages merged into others, and where they open now. */

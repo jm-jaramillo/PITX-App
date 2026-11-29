@@ -27,6 +27,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/approvals": "check",
   "/availability": "calendar",
   "/reports": "chart",
+  "/fees": "building",
 };
 
 function Icon({ name }: { name: IconName }) {

@@ -37,6 +37,38 @@ sections 2 and 3).
 
 ---
 
+## 47 · Terminal Fee Collection: fee per dispatch, paid from the operator's wallet (30 Nov)
+
+New page **Terminal Fees** for the Operator Admin (own company) and the PITX Admin (all operators). Follows the "Terminal Fee Collection" slide.
+
+| Step | Today (manual) | Now in the app |
+|---|---|---|
+| 1 Dispatch | Bus dispatched, fee due | Plate read at the exit when the trip leaves |
+| 2 Record | Dispatcher lists vehicles by hand | Plate, time and bay logged per dispatch (read no. PR-######) |
+| 3 Payment | Cash at the cashier spot | Fee taken from the operator's wallet at once (payment no. TF-######) |
+| 4 Report | Totals from the list | Dispatches, fees, paid and owed match the plate reads. CSV download |
+| 5 Audit | Paper forms and cash, no trail | Each fee tied to one plate read, one payment and the top-up that funded it |
+
+**Operator Admin**
+- Wallet balance and anything owed.
+- **Top up wallet**: amount and GCash, Maya, bank transfer or card. Demo only, no real payment.
+- A fee the wallet can't cover is **Owed** and is paid from the next top-up, oldest first.
+- Never sees the gateway charge.
+
+**PITX Admin**
+- All operators or one, same list and totals.
+- **Fee setting**: fee per dispatch (sample ₱100, set the real amount) and gateway charge (2%).
+- Extra tiles: gateway charge and net to PITX. The gateway charge is carried by PITX, since it may not be charged to operators (for Legal to confirm).
+
+- Trips that left with no unit set have no plate to read, so no fee. They are listed for follow-up in Trip Scheduling.
+- Dispatches are taken from trips that have left. The live version reads the TOS exit camera.
+- Sample data starts today, so the list fills as today's trips leave. Real PITX data shows the past days too.
+- Checks: new fee test (21 checks) passes. Other ticketing checks pass. The 4 older seed-test failures are still there.
+- Not checked on screen: the local browser pane refused localhost again.
+- Open: the real fee amount, the payment partner and wallet setup (BSP license), and Legal's view on the gateway charge.
+
+---
+
 ## 46 · Cash reservation pay-by rules editable (29 Nov)
 
 System Parameters was removed in entry 35, so the rules sit on **Approvals** (PITX Admin only) in a new "Cash reservation rules" box.
