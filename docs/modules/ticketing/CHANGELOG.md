@@ -37,6 +37,24 @@ sections 2 and 3).
 
 ---
 
+## 46 · Cash reservation pay-by rules editable (29 Nov)
+
+System Parameters was removed in entry 35, so the rules sit on **Approvals** (PITX Admin only) in a new "Cash reservation rules" box.
+
+| Setting | Default | Allowed |
+|---|---|---|
+| Hold for up to | 24 hours | 1 to 72 hours |
+| Pay at least, before departure | 60 minutes | 30 to 240 minutes |
+
+- The pay-by time is still whichever comes first.
+- Applies to new reservations only. Reservations already made keep their pay-by time.
+- Each change is in the audit log, old and new values ("Reservation rules changed").
+- Fixed in code: no reservation when less than 30 minutes would be left to pay, and 2 unpaid reservations per passenger.
+- Checks: reservation test now 25 checks, all pass (teller refused, out of range refused, admin save, new hold time used, audited). Other ticketing checks pass. The 4 older seed-test failures are still there.
+- Not checked on screen: the local browser pane refused localhost this time. Logic covered by the tests.
+
+---
+
 ## 45 · Cash reservations: reserve online, pay the teller (27 Nov)
 
 **Passenger (Book a Trip)**
@@ -66,7 +84,7 @@ sections 2 and 3).
 
 - Checked in the local demo: passenger reserved seat 12 on a Baliwag trip (TB4 shown), teller at TB4 found it, took ₱600 cash, ticket issued, reservation Paid, hold gone.
 - Checks: new reservation test (19 checks) passes. All other ticketing checks pass. The 4 older seed-test failures are still there.
-- Open: the counter fare applies at the booth, which can differ from the online fare shown when reserving. Pay-by rules (24 h, 60 min) are fixed in code for now, not in System Parameters.
+- Open: the counter fare applies at the booth, which can differ from the online fare shown when reserving. Pay-by rules (24 h, 60 min) are fixed in code for now (editable from entry 46).
 
 ---
 

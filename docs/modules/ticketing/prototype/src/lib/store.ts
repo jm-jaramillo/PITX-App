@@ -840,16 +840,53 @@ export function reservationState(r: Reservation, now = Date.now()): ReservationS
   return r.status;
 }
 
+/** The pay-by rules in force (entry 46: the PITX Admin sets them on Approvals). */
+export function reservationRules(data: Db): { hours: number; minutes: number } {
+  return {
+    hours: data.settings.reserveHours ?? DEFAULT_RESERVE_HOURS,
+    minutes: data.settings.reservePayByMinutes ?? DEFAULT_PAY_BY_MINUTES,
+  };
+}
+
+export const RESERVE_HOURS_RANGE = [1, 72] as const;
+export const PAY_BY_MINUTES_RANGE = [30, 240] as const;
+
+/** PITX Admin changes the cash reservation pay-by rules. New reservations only. */
+export function saveReservationRules(hours: number, minutes: number): string | null {
+  const current = load();
+  if (current.session?.role !== "PITX Admin") return "Only the PITX Admin can change the reservation rules.";
+  const [hMin, hMax] = RESERVE_HOURS_RANGE;
+  const [mMin, mMax] = PAY_BY_MINUTES_RANGE;
+  if (!Number.isInteger(hours) || hours < hMin || hours > hMax) return `Hold time must be ${hMin} to ${hMax} hours.`;
+  if (!Number.isInteger(minutes) || minutes < mMin || minutes > mMax) {
+    return `Booth cutoff must be ${mMin} to ${mMax} minutes before departure.`;
+  }
+  const before = reservationRules(current);
+  if (before.hours === hours && before.minutes === minutes) return null;
+  commit({
+    ...current,
+    settings: { ...current.settings, reserveHours: hours, reservePayByMinutes: minutes },
+    audit: [
+      ...current.audit,
+      entry(
+        current,
+        "Reservation rules changed",
+        `Hold ${before.hours} h to ${hours} h, pay by ${before.minutes} min to ${minutes} min before departure`,
+      ),
+    ],
+  });
+  return null;
+}
+
 /** When a reservation made now must be paid: within the hold time, and before the booth cutoff. */
 export function reservePayBy(data: Db, trip: Trip, now = Date.now()): number {
-  const hours = data.settings.reserveHours ?? DEFAULT_RESERVE_HOURS;
-  const before = data.settings.reservePayByMinutes ?? DEFAULT_PAY_BY_MINUTES;
-  return Math.min(now + hours * 3_600_000, departureTime(trip) - before * 60_000);
+  const { hours, minutes } = reservationRules(data);
+  return Math.min(now + hours * 3_600_000, departureTime(trip) - minutes * 60_000);
 }
 
 /** Why a passenger can't reserve this trip with cash now, or null. */
 export function reserveBlock(data: Db, trip: Trip, now = Date.now()): string | null {
-  const before = data.settings.reservePayByMinutes ?? DEFAULT_PAY_BY_MINUTES;
+  const before = reservationRules(data).minutes;
   if (reservePayBy(data, trip, now) - now < MIN_RESERVE_MINUTES * 60_000) {
     return `Too close to departure to reserve. Cash reservations are paid at least ${before} minutes before the trip. Pay online now or buy at the booth.`;
   }
