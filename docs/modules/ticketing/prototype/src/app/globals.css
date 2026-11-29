@@ -130,6 +130,7 @@
   .pids:fullscreen {
     width: 100vw;
     height: 100vh;
+    max-height: none !important;
     overflow-y: auto;
   }
 }

@@ -37,6 +37,20 @@ sections 2 and 3).
 
 ---
 
+## 49 · Ticket Availability: heading stays on top, logo keeps its size (30 Nov)
+
+| Point | Now |
+|---|---|
+| Scrolling | The board scrolls inside its own box, sized to the window. The page title, group tabs, booth picker and the red "Tickets Availability" heading stay in view while the trips scroll under it |
+| Full screen | Same: the red heading stays on top while the board scrolls |
+| PITX logo | Keeps its shape and size (was squeezed by its column when the window wasn't full screen) |
+| Title | "Tickets Availability" stays on one line. The legend wraps instead when space is tight |
+
+- Checked in the local demo at 1440 x 900 as PITX Admin: board scrolled 700 to 800 px with the heading fixed at the top, logo at its true proportions, no sideways scroll.
+- Not checked on a real wall screen or in full screen mode.
+
+---
+
 ## 48 · Terminal fee rates per vehicle type (30 Nov)
 
 The PITX rates replace the ₱100 sample fee.

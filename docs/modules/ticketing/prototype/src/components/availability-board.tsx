@@ -66,6 +66,23 @@ export function AvailabilityBoard({ db }: { db: Db }) {
   const [group, setGroup] = useState<RouteGroup>("Bicol");
   const [booth, setBooth] = useState("");
   const screen = useRef<HTMLDivElement>(null);
+  // The board scrolls inside its own box, sized to the window, so the page title, the group
+  // tabs and the board's red heading stay in view while the trips scroll (entry 49).
+  useEffect(() => {
+    const fit = () => {
+      const el = screen.current;
+      if (!el || document.fullscreenElement === el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.maxHeight = `${Math.max(420, window.innerHeight - top - 64)}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    document.addEventListener("fullscreenchange", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      document.removeEventListener("fullscreenchange", fit);
+    };
+  }, [booth, group]);
   const today = todayManila();
 
   const counter = db.counters.find((c) => c.id === booth);
@@ -142,20 +159,24 @@ export function AvailabilityBoard({ db }: { db: Db }) {
       )}
 
       {/* Sizes grow with the screen width (vw), so a wall screen shows it large. */}
-      <div ref={screen} className="pids overflow-x-auto" style={{ background: RED }}>
-        <div className="min-w-[900px] p-[clamp(0.5rem,0.8vw,1.25rem)] text-white">
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-1 pb-2">
+      <div ref={screen} className="pids overflow-auto" style={{ background: RED }}>
+        <div className="min-w-[900px] px-[clamp(0.5rem,0.8vw,1.25rem)] pb-[clamp(0.5rem,0.8vw,1.25rem)] text-white">
+          {/* Stays at the top of the board while the trips scroll under it. */}
+          <div
+            className="sticky top-0 z-10 grid grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-1 pt-[clamp(0.5rem,0.8vw,1.25rem)] pb-2"
+            style={{ background: RED }}
+          >
             <div>
               {/* White logo: the red PITX letters don't show on the red board. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={asset("/brand/pitx-horizontal-on-dark.png")}
                 alt="PITX, Parañaque Integrated Terminal Exchange"
-                className="h-[clamp(2.25rem,3vw,4rem)] w-auto brightness-0 invert"
+                className="h-[clamp(2.75rem,3vw,4rem)] w-auto max-w-none shrink-0 brightness-0 invert"
               />
             </div>
             <div className="text-center">
-              <div className="text-[clamp(1.6rem,2.4vw,3.25rem)] font-black uppercase leading-none tracking-tight">Tickets Availability</div>
+              <div className="text-[clamp(1.6rem,2.4vw,3.25rem)] font-black uppercase leading-none tracking-tight whitespace-nowrap">Tickets Availability</div>
               <div className="mt-1 text-[clamp(0.85rem,1vw,1.4rem)] font-semibold uppercase tracking-wider">
                 {shown}
                 {counter ? ` · ${counter.code}` : ""}
