@@ -81,7 +81,7 @@ export default function OverviewPage() {
             <div key={s.label} className="kpi">
               <div className="kpi-label">{s.label}</div>
               <div className="kpi-value">
-                <strong>{s.value}</strong>
+                <strong className={String(s.value).length > 9 ? "kpi-long" : undefined}>{s.value}</strong>
                 {s.unit && <span>{s.unit}</span>}
               </div>
             </div>

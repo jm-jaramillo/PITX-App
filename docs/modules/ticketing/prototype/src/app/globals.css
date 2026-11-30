@@ -165,3 +165,23 @@
     overflow-y: auto;
   }
 }
+
+/* KPI tiles (entry 53): the number scales with the tile's width, so a long amount such as
+   ₱1,591,192.00 fits its card. Short counts keep the full 30px. The unit drops below when tight. */
+@layer utilities {
+  .kpi {
+    container-type: inline-size;
+    min-width: 0;
+  }
+  .kpi-value {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .kpi-value strong {
+    font-size: min(30px, 14cqi);
+    white-space: nowrap;
+  }
+  .kpi-value strong.kpi-long {
+    font-size: min(30px, 11.5cqi);
+  }
+}

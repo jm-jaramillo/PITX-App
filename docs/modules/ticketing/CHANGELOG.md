@@ -37,6 +37,14 @@ sections 2 and 3).
 
 ---
 
+## 53 · KPI numbers fit their cards (30 Nov)
+
+- The number in each KPI tile scales with the tile width, up to the usual 30px. Long amounts (e.g. Farebox revenue ₱1,589,572.00) go a little smaller so they stay inside the card.
+- Applies to every KPI tile (Overview and the rest). The unit (tickets, passengers) drops below when space is tight.
+- Checked in the local demo on Overview: all 7 tiles fit at 1920 px (revenue 24px, counts 29px) and at phone width 375 px (revenue 16px, counts 19px).
+
+---
+
 ## 52 · Page titles stay on top while scrolling (30 Nov)
 
 - Every page's title (Overview, Reports, Terminal Fees, Manifest and the rest) sticks under the top bar, with the "?" and "Demo data" tag.
