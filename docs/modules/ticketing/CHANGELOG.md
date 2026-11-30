@@ -37,6 +37,15 @@ sections 2 and 3).
 
 ---
 
+## 52 · Page titles stay on top while scrolling (30 Nov)
+
+- Every page's title (Overview, Reports, Terminal Fees, Manifest and the rest) sticks under the top bar, with the "?" and "Demo data" tag.
+- The title band spans the page width on the page background, so the content scrolls under it.
+- Follows the top bar's height on any screen. Not sticky when printing.
+- Checked in the local demo on Overview at 1366 x 700: scrolled 500 px, title stayed under the top bar.
+
+---
+
 ## 51 · Ticket is an e-boarding pass, like an airline's (30 Nov)
 
 The Cagsawa ticket is a manual form, so the form look (ruled boxes, class checkboxes) from entry 50 is replaced. Now like PAL and Cebu Pacific boarding passes, with the same data.

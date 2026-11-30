@@ -111,6 +111,37 @@
   }
 }
 
+/* Page titles stay under the top bar while the page scrolls (entry 52). The band reaches the
+   page edges, on the page background, so content scrolls under it. */
+@layer utilities {
+  .wrap .page-sticky {
+    position: sticky;
+    top: var(--topbar-h, 69px);
+    z-index: 15;
+    background: var(--ground);
+    margin: -12px -32px 0;
+    padding: 12px 32px 12px;
+  }
+  .wrap .page-sticky .page-head {
+    margin-bottom: 0;
+  }
+  .wrap.wrap-full .page-sticky {
+    margin: -12px -20px 0;
+    padding: 12px 20px 12px;
+  }
+  @media (max-width: 640px) {
+    .wrap .page-sticky {
+      margin: -12px -16px 0;
+      padding: 12px 16px 12px;
+    }
+  }
+  @media print {
+    .wrap .page-sticky {
+      position: static;
+    }
+  }
+}
+
 /* Ticket Availability (entries 38 and 40): the board fills the screen width, and its PIDS table heads
    keep their own size and colour instead of the small grey table heads. */
 @layer utilities {

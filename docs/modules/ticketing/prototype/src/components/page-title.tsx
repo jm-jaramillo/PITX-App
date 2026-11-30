@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { NAV } from "@/lib/roles";
 
 /** The demo-data notice from the shell, shown under each page title. */
@@ -19,8 +19,18 @@ export function PageTitle({ children, sub, className = "" }: { children: ReactNo
   const [help, setHelp] = useState(false);
   const path = pathname.replace(/\/$/, "") || "/";
   const section = NAV.find((n) => (n.href === "/" ? path === "/" : path.startsWith(n.href)))?.label;
+  // The title sticks under the top bar (entry 52): keep --topbar-h at the bar's height.
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>(".topbar");
+    if (!bar) return;
+    const set = () => document.documentElement.style.setProperty("--topbar-h", `${bar.offsetHeight}px`);
+    set();
+    const watch = new ResizeObserver(set);
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, []);
   return (
-    <div className={className}>
+    <div className={`page-sticky ${className}`}>
       <div className="page-head">
         <div>
           <p className="eyebrow">Ticketing &amp; Boarding{section ? ` · ${section}` : ""}</p>
