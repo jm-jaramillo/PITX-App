@@ -200,6 +200,7 @@ export interface Ticket {
   // Personal details: keep these and idNo off printed passes, manifests and exports.
   contactNo?: string;
   email?: string;
+  address?: string; // Optional, online bookings (entry 54)
   fareType: FareType;
   fare: number;
   idNo?: string; // Discount ID
@@ -379,6 +380,7 @@ export interface Reservation {
     email: string;
     fareType: FareType;
     idNo: string;
+    address?: string;
   }[];
   bookedBy: string; // Passenger account name
   createdAt: string;

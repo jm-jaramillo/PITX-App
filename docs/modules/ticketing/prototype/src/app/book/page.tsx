@@ -112,7 +112,14 @@ export default function BookPage() {
   const today = todayManila();
   const [tab, setTab] = useState<"book" | "mine">("book");
   const [step, setStep] = useState(0);
-  const [date, setDate] = useState(today);
+  // Opens on the first day with trips still open (entry 54): late at night today may have none left.
+  const [date, setDate] = useState(() => {
+    for (let i = 0; i < DAYS_AHEAD; i++) {
+      const day = addDays(today, i);
+      if (openTrips(db, day).length) return day;
+    }
+    return today;
+  });
   const [search, setSearch] = useState("");
   const [destination, setDestination] = useState("");
   const [province, setProvince] = useState("");
@@ -129,8 +136,15 @@ export default function BookPage() {
   // Contact details from the passenger's last booking, like a saved profile.
   const [contact, setContact] = useState(() => {
     const last = db.tickets.filter((t) => t.bookedBy === db.session?.name && t.contactNo).at(-1);
-    return { mobile: last?.contactNo ?? "", email: last?.email ?? "" };
+    const email = last?.email ?? "";
+    // Shown after the +63 prefix (entry 54): "0917..." becomes "917...".
+    return { mobile: nationalMobile(last?.contactNo ?? ""), email, email2: email, address: last?.address ?? "" };
   });
+  // Names split like an ID (entry 54): first, middle, last per seat.
+  const [names, setNames] = useState<Record<number, Name>>({});
+  // Search bar pickers (entry 54): the calendar or the passenger counts, opened under the bar.
+  const [panel, setPanel] = useState<"" | "date" | "pax">("");
+  const [searchNote, setSearchNote] = useState("");
   const [wallet, setWallet] = useState<Wallet>("GCash");
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -245,6 +259,8 @@ export default function BookPage() {
   const priority = prioritySeats(seating?.layout ?? undefined);
   const leftOf = (f: FareType) => counts[f] - passengers.filter((p) => p.fareType === f).length;
   const priorityLeft = PRIORITY_TYPES.reduce((n, f) => n + Math.max(0, leftOf(f)), 0);
+  // What still stops the passengers step (entry 54): the next button stays grey until it's null.
+  const passengerProblem = step === 3 ? checkPassengers() : null;
 
   function go(next: number) {
     setError(null);
@@ -258,6 +274,33 @@ export default function BookPage() {
     setOperator("");
     setBusClass("");
     go(1);
+  }
+
+  /** The search bar's Search: the place typed, or the only match. */
+  function searchTrips() {
+    if (!query) return setSearchNote("Type where you're going, or browse the provinces below.");
+    const exact = places.find((p) => p.place.toLowerCase() === query);
+    const pick = exact ?? (found.length === 1 ? found[0] : undefined);
+    if (!pick) {
+      return setSearchNote(
+        found.length ? `${found.length} places match "${search.trim()}". Pick one below.` : `No trips to "${search.trim()}" on this date. Try another day.`,
+      );
+    }
+    setSearchNote("");
+    setPanel("");
+    pickPlace(pick.place);
+  }
+
+  /** Closes the seat pop-up and lets go of the seats picked in it. */
+  function closeSeats() {
+    changeTrip("");
+    setStep(1);
+  }
+
+  function setName(seatNo: number, part: keyof Name, value: string) {
+    const next = { ...(names[seatNo] ?? { first: "", middle: "", last: "" }), [part]: value };
+    setNames((current) => ({ ...current, [seatNo]: next }));
+    edit(seatNo, { passengerName: fullName(next) });
   }
 
   function pickDate(next: string) {
@@ -293,8 +336,9 @@ export default function BookPage() {
     }
     const problem = holdSeat(tripId, seatNo);
     if (problem) return setError(problem);
-    const first = passengers.length === 0 ? (db.session?.name ?? "") : "";
-    setPassengers((current) => [...current, { seatNo, passengerName: first, contactNo: "", email: "", fareType, idNo: "" }]);
+    const name = passengers.length === 0 ? splitName(db.session?.name ?? "") : { first: "", middle: "", last: "" };
+    setNames((current) => ({ ...current, [seatNo]: name }));
+    setPassengers((current) => [...current, { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType, idNo: "" }]);
   }
 
   /** Changes a passenger's type, keeping the counts in step 1 in line. Front rows stay senior or PWD. */
@@ -310,11 +354,15 @@ export default function BookPage() {
 
   function checkPassengers(): string | null {
     for (const p of passengers) {
-      if (!p.passengerName.trim()) return `Enter the passenger name for seat ${p.seatNo}.`;
+      const n = names[p.seatNo];
+      if (!n?.first.trim() || !n?.last.trim()) return `Enter the first and last name for seat ${p.seatNo}.`;
       if (p.fareType !== "Adult" && !p.idNo.trim()) return `Enter the ${FARE_INFO[p.fareType].idLabel} for seat ${p.seatNo}.`;
     }
-    if (!/^(09|\+639)\d{9}$/.test(contact.mobile.replace(/[\s-]/g, ""))) return "Enter a mobile number like 0917 123 4567, for trip updates.";
-    if (contact.email && !/^\S+@\S+\.\S+$/.test(contact.email)) return "That email address doesn't look right.";
+    if (!/^9\d{9}$/.test(nationalMobile(contact.mobile))) return "Enter a mobile number like 917 123 4567, for trip updates.";
+    if (contact.email && !/^\S+@\S+\.\S+$/.test(contact.email.trim())) return "That email address doesn't look right.";
+    if (contact.email.trim() && contact.email.trim().toLowerCase() !== contact.email2.trim().toLowerCase()) {
+      return "The two email addresses don't match.";
+    }
     return null;
   }
 
@@ -332,7 +380,7 @@ export default function BookPage() {
           passengers: passengers
             .slice()
             .sort((a, b) => a.seatNo - b.seatNo)
-            .map((p) => ({ ...p, contactNo: contact.mobile, email: contact.email })),
+            .map((p) => ({ ...p, contactNo: `0${nationalMobile(contact.mobile)}`, email: contact.email.trim(), address: contact.address.trim() })),
           paymentMethod: wallet === "Card" ? "Card" : wallet === "Cash" ? "Cash" : "E-Wallet",
           paymentRef: ref,
         },
@@ -355,7 +403,7 @@ export default function BookPage() {
         passengers: passengers
           .slice()
           .sort((a, b) => a.seatNo - b.seatNo)
-          .map((p) => ({ ...p, contactNo: contact.mobile, email: contact.email })),
+          .map((p) => ({ ...p, contactNo: `0${nationalMobile(contact.mobile)}`, email: contact.email.trim(), address: contact.address.trim() })),
       },
       today,
     );
@@ -422,10 +470,81 @@ export default function BookPage() {
           {step === 0 && (
             <section className="space-y-4">
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <BlueHead icon={<CalendarIcon className="h-5 w-5" />} title="When are you leaving?" note="Pick a day with trips from PITX" />
-                <div className="p-4">
-                <MonthCalendar today={today} last={addDays(today, DAYS_AHEAD - 1)} value={date} tripsOn={(d) => openTrips(db, d).length} onPick={pickDate} />
-                <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
+                <BlueHead icon={<BusIcon className="h-5 w-5" />} title="Book your bus from PITX" note="Where to, when, and who's travelling" />
+                <form
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    searchTrips();
+                  }}
+                  className="grid gap-3 p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                >
+                  <label className="min-w-0">
+                    To
+                    <input
+                      list="book-places"
+                      placeholder="Town, city or province"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setSearchNote("");
+                      }}
+                    />
+                    <datalist id="book-places">
+                      {places.map((p) => (
+                        <option key={p.place} value={p.place}>
+                          {p.province}
+                        </option>
+                      ))}
+                    </datalist>
+                  </label>
+                  <label className="min-w-0">
+                    Departure
+                    <button
+                      type="button"
+                      aria-expanded={panel === "date"}
+                      onClick={() => setPanel(panel === "date" ? "" : "date")}
+                      className={`mt-1 flex w-full items-center gap-2 rounded-lg border bg-white px-3 py-2 text-left text-sm ${panel === "date" ? "border-brand ring-1 ring-brand" : "border-slate-300"}`}
+                    >
+                      <CalendarIcon className="h-4 w-4 shrink-0 text-brand" />
+                      <span className="truncate">{dayLabel(date, { weekday: "short", month: "short", day: "numeric" })}</span>
+                    </button>
+                  </label>
+                  <label className="min-w-0">
+                    Passengers
+                    <button
+                      type="button"
+                      aria-expanded={panel === "pax"}
+                      onClick={() => setPanel(panel === "pax" ? "" : "pax")}
+                      className={`mt-1 flex w-full items-center gap-2 rounded-lg border bg-white px-3 py-2 text-left text-sm ${panel === "pax" ? "border-brand ring-1 ring-brand" : "border-slate-300"}`}
+                    >
+                      <PassengerIcon type="Adult" className="h-4 w-4 shrink-0 text-brand" />
+                      <span className="truncate">
+                        {count} passenger{count === 1 ? "" : "s"}
+                      </span>
+                    </button>
+                  </label>
+                  <button type="submit" className="rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
+                    Search
+                  </button>
+                  {searchNote && <p className="text-sm text-red-700 sm:col-span-4">{searchNote}</p>}
+                </form>
+                {panel === "date" && (
+                  <div className="border-t border-slate-100 p-4">
+                    <MonthCalendar
+                      today={today}
+                      last={addDays(today, DAYS_AHEAD - 1)}
+                      value={date}
+                      tripsOn={(d) => openTrips(db, d).length}
+                      onPick={(d) => {
+                        pickDate(d);
+                        setPanel("");
+                      }}
+                    />
+                  </div>
+                )}
+                {panel === "pax" && (
+                <div className="space-y-2 border-t border-slate-100 p-4">
                   <p className="section-head normal-case">
                     Who&apos;s travelling?{" "}
                     <InfoTip
@@ -474,11 +593,16 @@ export default function BookPage() {
                       </div>
                     ))}
                   </div>
-                  <p className="text-xs text-slate-500">
-                    {count} passenger{count === 1 ? "" : "s"}, up to {MAX_SEATS} per booking.
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-slate-500">
+                      {count} passenger{count === 1 ? "" : "s"}, up to {MAX_SEATS} per booking.
+                    </p>
+                    <button type="button" onClick={() => setPanel("")} className="rounded-lg border border-brand px-3 py-1 text-sm font-semibold text-brand">
+                      Done
+                    </button>
+                  </div>
                 </div>
-                </div>
+                )}
               </div>
 
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -488,21 +612,12 @@ export default function BookPage() {
                       <PinIcon className="h-5 w-5" />
                     </span>
                     <span>
-                      <span className="block font-semibold">Where to?</span>
+                      <span className="block font-semibold">Browse destinations</span>
                       <span className="block text-xs opacity-80">
                         From PITX, Parañaque · {dayLabel(date, { weekday: "long", month: "long", day: "numeric" })}
                       </span>
                     </span>
                   </span>
-                  <label className="w-full sm:w-72">
-                    <span className="sr-only">Search destination</span>
-                    <input
-                      className="!mt-0 !border-white/0 !bg-white !text-slate-900"
-                      placeholder="Search a town, city or province"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </label>
                 </div>
                 <div className="p-4">
 
@@ -593,7 +708,7 @@ export default function BookPage() {
           )}
 
           {/* Step 2: trip */}
-          {step === 1 && (
+          {(step === 1 || step === 2) && (
             <section className="space-y-3">
               <TripHeader destination={destination} date={date} count={count} onChange={() => go(0)} />
               <div className="flex flex-wrap items-center gap-2">
@@ -658,7 +773,8 @@ export default function BookPage() {
                       disabled={soldOut || short}
                       onClick={() => {
                         changeTrip(t.id);
-                        go(2);
+                        setError(null);
+                        setStep(2);
                       }}
                       className="flex w-full min-w-0 gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-brand disabled:cursor-not-allowed disabled:opacity-50"
                     >
@@ -705,40 +821,106 @@ export default function BookPage() {
             </section>
           )}
 
-          {/* Step 3: seats */}
+          {/* Step 3: seats, in a pop-up over the trip list (entry 54) */}
           {step === 2 && trip && (
-            <section className="space-y-3">
-              <TripSummary db={db} trip={trip} onChange={() => { changeTrip(""); go(1); }} />
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <p className="section-head normal-case mb-1 text-center">
-                  Pick {count} seat{count === 1 ? "" : "s"}
-                  <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${passengers.length === count ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"}`}>
-                    {passengers.length} of {count} picked
+            <div
+              className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pick seats"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeSeats();
+              }}
+            >
+              <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
+                <div className="flex items-start gap-3 bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
+                  <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-white p-1">
+                    <CompanyLogo company={companyOf(trip)} className="h-full w-full text-xs font-bold text-brand" />
                   </span>
-                </p>
-                <p className="mb-3 text-center text-xs text-slate-500">
-                  Tap a seat to pick it, tap again to let it go. Rows 1 and 2 are for senior citizens and PWDs.
-                </p>
-                {block && <p className="mb-3 text-center text-sm text-red-700">{block}</p>}
-                {seating?.layout ? (
-                  <BusSeatPlan
-                    layout={seating.layout}
-                    taken={takenSeats(db, trip.id)}
-                    blocked={seating.blocked}
-                    held={heldByOthers(db, trip)}
-                    selected={passengers.map((p) => p.seatNo)}
-                    priority={priority}
-                    priorityOpen={priorityLeft > 0}
-                    onSelect={toggleSeat}
-                  />
-                ) : (
-                  <p className="text-sm text-slate-500">This bus&apos;s seat plan isn&apos;t set up yet.</p>
-                )}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      PITX <span aria-hidden>→</span> {placeOf(route?.description)} · {time12(trip.time)}
+                    </p>
+                    <p className="truncate text-xs opacity-80">
+                      {dayLabel(trip.date, { weekday: "short", month: "short", day: "numeric" })} · {properCase(companyOf(trip)?.name)} ·{" "}
+                      {classOf(trip)} · {trip.bay || "Bay to follow"}
+                    </p>
+                  </div>
+                  <button type="button" aria-label="Close" onClick={closeSeats} className="px-1 text-2xl leading-none text-white/80 hover:text-white">
+                    ×
+                  </button>
+                </div>
+                {holdUntil && passengers.length > 0 && <HoldBanner seconds={secondsLeft} />}
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <p className="mb-1 text-center text-sm font-semibold">
+                    <span className={passengers.length === count ? "text-green-700" : "text-slate-700"}>
+                      {passengers.length} / {count} seat{count === 1 ? "" : "s"} picked
+                    </span>
+                  </p>
+                  <p className="mb-3 text-center text-xs text-slate-500">
+                    Tap a seat to pick it, tap again to let it go. Rows 1 and 2 are for senior citizens and PWDs.
+                  </p>
+                  {block && <p className="mb-3 text-center text-sm text-red-700">{block}</p>}
+                  {error && (
+                    <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                      {error}
+                    </p>
+                  )}
+                  {seating?.layout ? (
+                    <BusSeatPlan
+                      layout={seating.layout}
+                      taken={takenSeats(db, trip.id)}
+                      blocked={seating.blocked}
+                      held={heldByOthers(db, trip)}
+                      selected={passengers.map((p) => p.seatNo)}
+                      priority={priority}
+                      priorityOpen={priorityLeft > 0}
+                      onSelect={toggleSeat}
+                    />
+                  ) : (
+                    <p className="text-sm text-slate-500">This bus&apos;s seat plan isn&apos;t set up yet.</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    {seatList.length ? (
+                      seatList.map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-label={`Let go of seat ${n}`}
+                          onClick={() => toggleSeat(n)}
+                          className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-dark"
+                        >
+                          Seat {n} <span aria-hidden>×</span>
+                        </button>
+                      ))
+                    ) : (
+                      <span className="text-xs text-slate-500">No seats picked yet</span>
+                    )}
+                    {passengers.length > 0 && <span className="ml-auto text-sm font-semibold text-brand">{peso(total)}</span>}
+                  </div>
+                  <button type="button" onClick={closeSeats} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={passengers.length < count || Boolean(block)}
+                    onClick={() => go(3)}
+                    className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
+                  >
+                    {passengers.length < count
+                      ? `Pick ${count - passengers.length} more seat${count - passengers.length === 1 ? "" : "s"}`
+                      : "Confirm seats →"}
+                  </button>
+                </div>
               </div>
-            </section>
+            </div>
           )}
 
           {/* Step 4: passengers and discounts */}
+          {step >= 3 && holdUntil && passengers.length > 0 && <HoldBanner seconds={secondsLeft} rounded />}
+
           {step === 3 && trip && route && (
             <section className="space-y-3">
               <TripSummary db={db} trip={trip} />
@@ -753,12 +935,24 @@ export default function BookPage() {
                   <fieldset key={p.seatNo} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                     <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">
                       Passenger {index + 1} · Seat {p.seatNo}
+                      {index === 0 ? " · Primary booker" : ""}
                       {seatSide(seating?.layout, p.seatNo) ? ` (${seatSide(seating?.layout, p.seatNo)})` : ""}
                     </legend>
-                    <label>
-                      Full name (as on the ID)
-                      <input value={p.passengerName} onChange={(e) => edit(p.seatNo, { passengerName: e.target.value })} />
-                    </label>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <label>
+                        First name <span className="text-red-600">*</span>
+                        <input value={names[p.seatNo]?.first ?? ""} onChange={(e) => setName(p.seatNo, "first", e.target.value)} />
+                      </label>
+                      <label>
+                        Middle name <span className="text-xs text-slate-500">(optional)</span>
+                        <input value={names[p.seatNo]?.middle ?? ""} onChange={(e) => setName(p.seatNo, "middle", e.target.value)} />
+                      </label>
+                      <label>
+                        Last name <span className="text-red-600">*</span>
+                        <input value={names[p.seatNo]?.last ?? ""} onChange={(e) => setName(p.seatNo, "last", e.target.value)} />
+                      </label>
+                      <p className="-mt-1 text-xs text-slate-500 sm:col-span-3">As on the ID. It prints on the ticket and the manifest.</p>
+                    </div>
                     <div>
                       <p className="mb-1.5 text-sm">Fare</p>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -800,16 +994,21 @@ export default function BookPage() {
                   </fieldset>
                 ))}
               <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
-                <legend className="px-1 text-sm font-semibold">Contact details</legend>
+                <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">Primary booker contact</legend>
                 <label>
-                  Mobile number
-                  <input
-                    inputMode="tel"
-                    placeholder="0917 123 4567"
-                    value={contact.mobile}
-                    onChange={(e) => setContact((c) => ({ ...c, mobile: e.target.value }))}
-                  />
+                  Mobile number <span className="text-red-600">*</span>
+                  <span className="mt-1 flex items-stretch overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+                    <span className="flex items-center border-r border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-600">+63</span>
+                    <input
+                      inputMode="tel"
+                      placeholder="917 123 4567"
+                      className="!mt-0 !rounded-none !border-0 !shadow-none !ring-0"
+                      value={contact.mobile}
+                      onChange={(e) => setContact((c) => ({ ...c, mobile: e.target.value }))}
+                    />
+                  </span>
                 </label>
+                <span className="hidden sm:block" />
                 <label>
                   Email (optional, for the e-ticket)
                   <input
@@ -817,6 +1016,25 @@ export default function BookPage() {
                     placeholder="you@example.com"
                     value={contact.email}
                     onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))}
+                  />
+                </label>
+                <label>
+                  Re-enter email
+                  <input
+                    type="email"
+                    placeholder="Same email again"
+                    disabled={!contact.email.trim()}
+                    value={contact.email2}
+                    onChange={(e) => setContact((c) => ({ ...c, email2: e.target.value }))}
+                  />
+                </label>
+                <label className="sm:col-span-2">
+                  Address <span className="text-xs text-slate-500">(optional)</span>
+                  <textarea
+                    rows={2}
+                    placeholder="House / unit no., street, barangay, city"
+                    value={contact.address}
+                    onChange={(e) => setContact((c) => ({ ...c, address: e.target.value }))}
                   />
                 </label>
                 <p className="text-xs text-slate-500 sm:col-span-2">We text you if your trip changes bay, time or is cancelled.</p>
@@ -920,7 +1138,7 @@ export default function BookPage() {
           )}
 
           {/* Basket bar, like a cinema's: picked seats, total, time left and the next step. */}
-          {step >= 2 && trip && (
+          {step >= 3 && trip && (
             <div className="sticky bottom-0 z-20 rounded-t-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="min-w-0 basis-full text-sm sm:basis-auto sm:flex-1">
@@ -928,10 +1146,17 @@ export default function BookPage() {
                     <span className="truncate">
                       {passengers.length === 0 ? "No seats picked yet" : `Seat${seatList.length === 1 ? "" : "s"} ${seatList.join(", ")}`}
                     </span>
-                    {passengers.length > 0 && <span className="shrink-0 text-brand">{peso(total)}</span>}
+                    {passengers.length > 0 && (
+                      <span className="shrink-0">
+                        <span className="mr-1 text-xs font-normal text-slate-500">Fare subtotal</span>
+                        <span className="text-brand">{peso(total)}</span>
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {holdUntil && passengers.length > 0 ? (
+                    {step === 3 && passengerProblem ? (
+                      <span className="text-amber-700">{passengerProblem}</span>
+                    ) : holdUntil && passengers.length > 0 ? (
                       <span className={secondsLeft < 120 ? "font-semibold text-red-700" : ""}>
                         Seats held for {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
                       </span>
@@ -953,7 +1178,7 @@ export default function BookPage() {
                 {step < 4 ? (
                   <button
                     type="button"
-                    disabled={passengers.length === 0 || (step === 2 && passengers.length < count) || Boolean(block) || holdExpired}
+                    disabled={passengers.length === 0 || (step === 3 && Boolean(passengerProblem)) || Boolean(block) || holdExpired}
                     onClick={() => {
                       if (step === 3) {
                         const problem = checkPassengers();
@@ -1053,6 +1278,48 @@ function PlaceGrid({ places, showProvince = false, onPick }: { places: PlaceCard
           </span>
         </button>
       ))}
+    </div>
+  );
+}
+
+type Name = { first: string; middle: string; last: string };
+
+const fullName = (n: Name) => [n.first, n.middle, n.last].map((x) => x.trim()).filter(Boolean).join(" ");
+
+/** "Juan dela Cruz" -> first "Juan", last "dela Cruz" is too clever: last word is the last name. */
+function splitName(name: string): Name {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return { first: words[0] ?? "", middle: "", last: "" };
+  return { first: words.slice(0, -1).join(" "), middle: "", last: words.at(-1)! };
+}
+
+/** The 10 digits after +63, from "0917 123 4567", "+63 917...", "917..." or "63917...". */
+function nationalMobile(text: string): string {
+  const digits = text.replace(/\D/g, "");
+  if (digits.startsWith("63") && digits.length === 12) return digits.slice(2);
+  if (digits.startsWith("0") && digits.length === 11) return digits.slice(1);
+  return digits;
+}
+
+/** Seats held countdown (entry 54), like Victory Liner's. Red in the last 2 minutes. */
+function HoldBanner({ seconds, rounded = false }: { seconds: number; rounded?: boolean }) {
+  const low = seconds < 120;
+  return (
+    <div
+      role="status"
+      className={`flex items-center gap-3 px-4 py-2.5 text-white ${low ? "bg-red-600" : "bg-green-700"} ${rounded ? "rounded-xl" : ""}`}
+    >
+      <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+        <circle cx="12" cy="13" r="8" />
+        <path d="M12 9v4l2.5 2M9.5 2.5h5" />
+      </svg>
+      <span className="text-sm">
+        Your seats are held for{" "}
+        <b className="text-lg tabular-nums">
+          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+        </b>
+        . Finish your booking before time runs out.
+      </span>
     </div>
   );
 }

@@ -37,6 +37,29 @@ sections 2 and 3).
 
 ---
 
+## 54 · Book a Trip workflow, ideas from Victory Liner's booking site (30 Nov)
+
+Studied tickets.victoryliner.com (PITX to Olongapo, up to the passenger form, nothing booked). Adopted:
+
+| Point | Now |
+|---|---|
+| Search bar | One bar on top: To (types or picks from the places open that day), Departure (calendar opens under the bar), Passengers (counts per type open under the bar), Search. Search goes straight to the trips when the place matches |
+| Browse | Province cards stay below as "Browse destinations" |
+| Seats | Open in a pop-up over the trip list, no page change. "1 / 2 seats picked" counter, picked seats as chips with ×, fare total, Cancel and Confirm seats |
+| Hold | Green banner "Your seats are held for 9:58" from the first seat, in the pop-up and on the passengers and payment steps. Red in the last 2 minutes |
+| Pinned bar | Seats, fare subtotal, Back and the next button stay at the bottom. "Go to payment" is grey until the form is complete, with the reason shown (e.g. "The two email addresses don't match.") |
+| Names | First, middle (optional), last per passenger, as on the ID. The first passenger is the primary booker, filled from the account name |
+| Contact | "Primary booker contact": mobile with +63 in front (0917..., +63 917... or 917... all accepted, saved as 0917...), email, re-enter email (must match), address (optional, new) |
+| Start date | Opens on the first day with trips still open (late at night today may have none) |
+
+**Not adopted:** arrival time estimate, round trip, address as a required field.
+
+- The address is kept on the ticket (and the reservation) but not printed. Like contact no. and email, it stays off passes, manifests and exports.
+- Checked in the local demo as a passenger: search "batangas city" for Dec 1, seat pop-up, hold banner, chips, mismatched email blocked, demo GCash payment. Ticket saved with name "Juan Tester", mobile 09170000000. Phone width checked.
+- Checks: book, reserve, fees, booth and rules tests pass.
+
+---
+
 ## 53 · KPI numbers fit their cards (30 Nov)
 
 - The number in each KPI tile scales with the tile width, up to the usual 30px. Long amounts (e.g. Farebox revenue ₱1,589,572.00) go a little smaller so they stay inside the card.

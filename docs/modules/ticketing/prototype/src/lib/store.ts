@@ -660,6 +660,8 @@ export interface PassengerInput {
   email: string;
   fareType: FareType;
   idNo: string;
+  /** Optional home address of the booker (entry 54). */
+  address?: string;
 }
 
 export interface IssueInput {
@@ -742,6 +744,7 @@ export function issueTickets(input: IssueInput, today: string): { tickets?: Tick
     passengerName: p.passengerName.trim(),
     contactNo: p.contactNo.trim() || undefined,
     email: p.email.trim() || undefined,
+    address: p.address?.trim() || undefined,
     fareType: p.fareType,
     fare: computeFare(route, p.fareType, counter.id),
     insurance: current.settings.insurancePrice || undefined,
@@ -837,6 +840,7 @@ export function bookOnline(input: OnlineInput, today: string): { tickets?: Ticke
     passengerName: p.passengerName.trim(),
     contactNo: p.contactNo.trim() || undefined,
     email: p.email.trim() || undefined,
+    address: p.address?.trim() || undefined,
     fareType: p.fareType,
     fare: computeFare(route, p.fareType),
     insurance: current.settings.insurancePrice || undefined,
