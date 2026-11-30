@@ -37,6 +37,25 @@ sections 2 and 3).
 
 ---
 
+## 51 · Ticket is an e-boarding pass, like an airline's (30 Nov)
+
+The Cagsawa ticket is a manual form, so the form look (ruled boxes, class checkboxes) from entry 50 is replaced. Now like PAL and Cebu Pacific boarding passes, with the same data.
+
+| Part | Now |
+|---|---|
+| Header band | Operator logo, name, "BOARDING PASS", status (Scheduled, Boarding now, Departed, Trip cancelled, Boarded, Voided). Operator's ticket color, PITX blue when not set |
+| Top | PITX logo and the large QR (back from before entry 50), ticket no., passenger name, booking ref, non-transferable note |
+| Route | PITX to the destination code (e.g. TAB) with town and province, departure time and bay |
+| Chips | Bus class, passenger type, "Priority seat · rows 1 and 2" for senior and PWD |
+| Details | Departure date, be at the boarding gate before (boarding time), trip no., boarding gate, bus no. and plate, seat, fare, mode of payment, place and date of issue, issued by |
+| Notes | Check-in minutes, bring your ID (discount fares), restrictions (non-refundable, non-transferable) |
+| Invoice | The original invoice part (entry 39): company, address, TIN and VAT status, invoice no., ATP, approved series, MIN, serial, PTU, regular fare, discount, total, VAT to follow. BIR details still placeholders |
+
+- Dashed tear lines with notches between parts.
+- Checked in the local demo at phone width (375 px) on a Cagsawa senior ticket: green band, large QR, route, chips, details and invoice all show. Typecheck and lint pass. Printing not checked.
+
+---
+
 ## 50 · Operator logos from Trip Scheduling, passenger booking look, Cagsawa-style ticket (30 Nov)
 
 **Bus logos**
