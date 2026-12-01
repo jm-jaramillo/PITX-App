@@ -1021,7 +1021,11 @@ export function reserveOnline(
   if (holdError) return { error: holdError };
 
   const id = crypto.randomUUID();
-  const ref = `PX-R${String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000))}`;
+  // Readable code (entry 55): operator code, trip date, trip no., then 01, 02... per trip.
+  // e.g. JAM-261201-TUG0530-01. Typed in at POS, any case.
+  const operatorCode = current.companies.find((c) => c.id === tripCompanyId(current, trip))?.code ?? "PITX";
+  const onTrip = (current.reservations ?? []).filter((r) => r.tripId === trip.id).length;
+  const ref = `${operatorCode}-${trip.date.slice(2).replace(/-/g, "")}-${trip.tripNo}-${String(onTrip + 1).padStart(2, "0")}`.toUpperCase();
   const now = Date.now();
   const payBy = new Date(reservePayBy(current, trip, now)).toISOString();
   const reservation: Reservation = {

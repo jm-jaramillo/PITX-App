@@ -30,7 +30,7 @@ function Field({ label, children, wide = false }: { label: string; children: Rea
 /** Dashed tear line with half-circle notches, like a boarding pass. */
 function Tear() {
   return (
-    <div className="relative my-3 h-0 border-t-2 border-dashed border-slate-200" aria-hidden>
+    <div className="relative my-2.5 h-0 border-t-2 border-dashed border-slate-200" aria-hidden>
       <span className="absolute -left-7 -top-3 h-6 w-6 rounded-full bg-slate-100" />
       <span className="absolute -right-7 -top-3 h-6 w-6 rounded-full bg-slate-100" />
     </div>
@@ -102,12 +102,14 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
   const lastReprint = reprints.at(-1);
 
   return (
+    <div className={`mx-auto w-full max-w-[400px] space-y-3 ${className}`}>
+    {/* The pass is a phone-shaped card, 9 by 19.5 like a phone screen (entry 55). */}
     <article
-      className={`mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm ${className}`}
-      style={{ "--tk": color, printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" } as CSSProperties}
+      className="flex w-full flex-col rounded-[28px] border border-slate-200 bg-white text-slate-900 shadow-sm"
+      style={{ "--tk": color, aspectRatio: "9 / 19.5", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" } as CSSProperties}
     >
       {/* Operator band */}
-      <header className="flex items-center gap-3 px-4 py-3 text-white" style={{ background: `linear-gradient(90deg, ${color}, ${color}cc)` }}>
+      <header className="flex items-center gap-3 rounded-t-[27px] px-4 py-3 text-white" style={{ background: `linear-gradient(90deg, ${color}, ${color}cc)` }}>
         <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-white p-1">
           <CompanyLogo company={company} className="h-full w-full text-xs font-black text-[color:var(--tk)]" />
         </span>
@@ -118,7 +120,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
         <span className={`shrink-0 rounded-md px-2 py-1 text-xs font-bold ${state.tone}`}>{state.label}</span>
       </header>
 
-      <div className="px-5 pb-4 pt-4">
+      <div className="flex flex-1 flex-col justify-between px-5 pb-5 pt-4">
         {lastReprint && ticket.status !== "Voided" && (
           <div className="mb-3 rounded border-2 border-dashed border-red-600 px-2 py-1 text-center text-red-700">
             <div className="text-sm font-extrabold tracking-widest">REPRINT · COPY {reprints.length + 1}</div>
@@ -131,12 +133,12 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
         {/* PITX logo and the large QR */}
         <div className="text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={asset("/brand/pitx-stacked-on-light.png")} alt="PITX" className="mx-auto w-28" />
+          <img src={asset("/brand/pitx-stacked-on-light.png")} alt="PITX" className="mx-auto w-24" />
           {qr ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={qr} alt={`QR code for ticket ${ticket.ticketNo}`} className="mx-auto mt-2" width={220} height={220} />
+            <img src={qr} alt={`QR code for ticket ${ticket.ticketNo}`} className="mx-auto mt-1" width={196} height={196} />
           ) : (
-            <div className="mx-auto mt-2 h-[220px] w-[220px]" />
+            <div className="mx-auto mt-1 h-[196px] w-[196px]" />
           )}
           <div className="mt-1 font-mono text-sm font-semibold">{ticket.ticketNo}</div>
           <div className="mt-2 text-lg font-bold uppercase leading-tight">{ticket.passengerName}</div>
@@ -188,7 +190,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
 
         <Tear />
 
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3" style={{ gap: "0.75rem 1rem" }}>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3" style={{ gap: "0.6rem 1rem" }}>
           <Field label="Departure date">{fmt(departs, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</Field>
           <Field label="Be at the boarding gate before">
             <span className="border-b-2 pb-0.5" style={{ borderColor: color }}>
@@ -206,14 +208,14 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           </Field>
           <Field label="Fare">{peso(ticket.fare)}</Field>
           <Field label="Mode of payment">{ticket.paymentMethod}</Field>
-          <Field label="Place of issue">{counter ? `${counter.description} (${counter.code})` : "Online"}</Field>
-          <Field label="Date of issue">{dateTimeManila(ticket.issuedAt)}</Field>
-          <Field label="Issued by" wide>
-            {ticket.soldBy ?? "Online booking"}
+          <Field label="Issued at">
+            {counter ? `${counter.description} (${counter.code})` : "Online"}
+            <span className="block text-[11px] font-normal text-slate-500">{ticket.soldBy ?? "Online booking"}</span>
           </Field>
+          <Field label="Date of issue">{dateTimeManila(ticket.issuedAt)}</Field>
         </dl>
 
-        <p className="mt-4 text-center text-sm text-slate-600">
+        <p className="mt-3 text-center text-xs text-slate-600">
           Please check in not later than <b>{checkIn} minutes</b> before departure.
           {ticket.fareType !== "Adult" ? ` Bring your ${ticket.fareType === "Senior" ? "senior citizen" : ticket.fareType} ID.` : ""}
         </p>
@@ -223,9 +225,11 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           </p>
         )}
 
-        <Tear />
+      </div>
+    </article>
 
-        {/* Invoice: the original part (entry 39) */}
+    {/* Invoice: the original part (entry 39), under the pass */}
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
         <div className="text-xs">
           <div className="text-center font-bold tracking-widest">INVOICE</div>
           <div className="text-center text-[10px] text-slate-500">BIR details are placeholders, to be confirmed by Finance</div>
@@ -260,7 +264,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           <p className="mt-2 text-center font-semibold">Invoice wording to follow (BIR)</p>
         </div>
         {route?.message && <p className="mt-3 border-t border-dashed border-slate-300 pt-3 text-center text-xs">{route.message}</p>}
-      </div>
-    </article>
+    </section>
+    </div>
   );
 }

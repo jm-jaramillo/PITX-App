@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 55 · Phone-shaped boarding pass, route calendar, readable reservation code (1 Dec)
+
+| Point | Now |
+|---|---|
+| Boarding pass | Phone-shaped card, 9 by 19.5 like a phone screen (400 px wide). Place of issue and issued by share one box so it all fits. The invoice is its own card under the pass. If a ticket has extra lines the card grows instead of cutting them |
+| Calendar | Once a place is typed in To, the calendar shows only the days with trips there ("Showing only the days with trips to Tuguegarao City"). Days with no trip are left empty, for routes that don't run daily |
+| Cash reservation | After "Reserve, pay at the booth", My trips opens with a green box: QR and the reference no. to show the teller, the booth and the pay-by time. The teller types it at POS, takes the cash and prints the ticket |
+| Reservation code | Readable: operator code, trip date, trip no., then 01, 02... per trip. e.g. FLOR-261202-TUG2130-01 (was PX-R + 6 random digits). POS finds it in any case |
+| Contact | Re-enter email removed. Address box spans the full width (still optional) |
+
+- Checked in the local demo: pass at 400 x 871, invoice below. Tuguegarao City shows only its trip days (weekends hidden). Cash reservation made as a passenger: FLOR-261202-TUG2130-01 with QR. Address box full width.
+- Checks: reservation test now 25 checks (new: code format), book test pass.
+
+---
+
 ## 54 · Book a Trip workflow, ideas from Victory Liner's booking site (30 Nov)
 
 Studied tickets.victoryliner.com (PITX to Olongapo, up to the passenger form, nothing booked). Adopted:

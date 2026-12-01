@@ -205,7 +205,7 @@ function Pos() {
               <>
                 <label className="min-w-48 flex-1">
                   Cash reservation no. (paid at the booth)
-                  <input value={resRef} placeholder="PX-R123456" onChange={(e) => setResRef(e.target.value)} />
+                  <input value={resRef} placeholder="e.g. JAM-261201-TUG0530-01" onChange={(e) => setResRef(e.target.value)} />
                 </label>
                 <button type="submit" className="rounded border border-brand px-3 py-2 text-sm font-semibold text-brand">
                   Find

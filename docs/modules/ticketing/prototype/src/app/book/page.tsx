@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import QRCode from "qrcode";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
 import { CompanyLogo } from "@/components/company-logo";
@@ -138,13 +139,15 @@ export default function BookPage() {
     const last = db.tickets.filter((t) => t.bookedBy === db.session?.name && t.contactNo).at(-1);
     const email = last?.email ?? "";
     // Shown after the +63 prefix (entry 54): "0917..." becomes "917...".
-    return { mobile: nationalMobile(last?.contactNo ?? ""), email, email2: email, address: last?.address ?? "" };
+    return { mobile: nationalMobile(last?.contactNo ?? ""), email, address: last?.address ?? "" };
   });
   // Names split like an ID (entry 54): first, middle, last per seat.
   const [names, setNames] = useState<Record<number, Name>>({});
   // Search bar pickers (entry 54): the calendar or the passenger counts, opened under the bar.
   const [panel, setPanel] = useState<"" | "date" | "pax">("");
   const [searchNote, setSearchNote] = useState("");
+  // The cash reservation just made: shown on top of My trips with its reference (entry 55).
+  const [justReserved, setJustReserved] = useState("");
   const [wallet, setWallet] = useState<Wallet>("GCash");
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,6 +176,14 @@ export default function BookPage() {
   const classOf = (t: Trip) => busOf(t)?.busClass ?? busTypeOf(t)?.description ?? "";
 
   const dayTrips = openTrips(db, date);
+  // Every place with an open trip in the booking window, for the calendar filter (entry 55).
+  const allPlaces = [
+    ...new Set(
+      Array.from({ length: DAYS_AHEAD }, (_, i) => openTrips(db, addDays(today, i)))
+        .flat()
+        .map((t) => placeOf(routeOf(t.routeId)?.description)),
+    ),
+  ].filter(Boolean);
 
   // Step 1: destinations open on the date. No "from" fare: fares are the same across operators.
   const places = [...new Set(dayTrips.map((t) => placeOf(routeOf(t.routeId)?.description)))]
@@ -202,6 +213,8 @@ export default function BookPage() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const regions = REGIONS.filter((r) => provinces.some((p) => p.region === r));
   const query = search.trim().toLowerCase();
+  // A place typed in To (entry 55): the calendar then shows only the days with trips there.
+  const routePlace = allPlaces.find((p) => p.toLowerCase() === query) ?? "";
   const found = query
     ? places.filter((p) => p.place.toLowerCase().includes(query) || p.province.toLowerCase().includes(query))
     : [];
@@ -360,9 +373,6 @@ export default function BookPage() {
     }
     if (!/^9\d{9}$/.test(nationalMobile(contact.mobile))) return "Enter a mobile number like 917 123 4567, for trip updates.";
     if (contact.email && !/^\S+@\S+\.\S+$/.test(contact.email.trim())) return "That email address doesn't look right.";
-    if (contact.email.trim() && contact.email.trim().toLowerCase() !== contact.email2.trim().toLowerCase()) {
-      return "The two email addresses don't match.";
-    }
     return null;
   }
 
@@ -409,6 +419,7 @@ export default function BookPage() {
     );
     if (result.error) return setError(result.error);
     heldTrip.current = "";
+    setJustReserved(result.reservation?.id ?? "");
     setTripId("");
     setPassengers([]);
     setStep(0);
@@ -455,7 +466,27 @@ export default function BookPage() {
       </div>
 
       {tab === "mine" ? (
-        <MyTrips db={db} upcoming={upcoming} past={past} reservations={myReservations} now={now} onBook={() => setTab("book")} />
+        <>
+          {(() => {
+            const r = myReservations.find((x) => x.id === justReserved && reservationState(x, now) === "Open");
+            const t = r && db.trips.find((x) => x.id === r.tripId);
+            return r && t ? (
+              <div role="status" className="flex flex-wrap items-center gap-4 rounded-xl border border-green-300 bg-green-50 p-4">
+                <RefQr value={r.ref} />
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-semibold text-green-800">Reserved. Pay in cash at the booth.</p>
+                  <p className="mt-1 text-xs text-slate-600">Show this reference no. to the teller</p>
+                  <p className="font-mono text-xl font-black tracking-wide">{r.ref}</p>
+                  <p className="mt-1">
+                    At <b>{boothsFor(db, t)}</b> by <b>{clockText(Date.parse(r.payBy))}</b>. The teller finds your booking, takes the cash
+                    and prints your ticket.
+                  </p>
+                </div>
+              </div>
+            ) : null;
+          })()}
+          <MyTrips db={db} upcoming={upcoming} past={past} reservations={myReservations} now={now} onBook={() => setTab("book")} />
+        </>
       ) : (
         <>
           <Stepper
@@ -531,11 +562,21 @@ export default function BookPage() {
                 </form>
                 {panel === "date" && (
                   <div className="border-t border-slate-100 p-4">
+                    {routePlace && (
+                      <p className="mb-2 text-xs text-slate-500">
+                        Showing only the days with trips to <b>{routePlace}</b>.
+                      </p>
+                    )}
                     <MonthCalendar
                       today={today}
                       last={addDays(today, DAYS_AHEAD - 1)}
                       value={date}
-                      tripsOn={(d) => openTrips(db, d).length}
+                      hideEmpty={Boolean(routePlace)}
+                      tripsOn={(d) =>
+                        routePlace
+                          ? openTrips(db, d).filter((t) => placeOf(routeOf(t.routeId)?.description) === routePlace).length
+                          : openTrips(db, d).length
+                      }
                       onPick={(d) => {
                         pickDate(d);
                         setPanel("");
@@ -1008,7 +1049,6 @@ export default function BookPage() {
                     />
                   </span>
                 </label>
-                <span className="hidden sm:block" />
                 <label>
                   Email (optional, for the e-ticket)
                   <input
@@ -1018,19 +1058,10 @@ export default function BookPage() {
                     onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))}
                   />
                 </label>
-                <label>
-                  Re-enter email
-                  <input
-                    type="email"
-                    placeholder="Same email again"
-                    disabled={!contact.email.trim()}
-                    value={contact.email2}
-                    onChange={(e) => setContact((c) => ({ ...c, email2: e.target.value }))}
-                  />
-                </label>
-                <label className="sm:col-span-2">
+                <label className="block sm:col-span-2">
                   Address <span className="text-xs text-slate-500">(optional)</span>
                   <textarea
+                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     rows={2}
                     placeholder="House / unit no., street, barangay, city"
                     value={contact.address}
@@ -1324,6 +1355,16 @@ function HoldBanner({ seconds, rounded = false }: { seconds: number; rounded?: b
   );
 }
 
+/** QR of a reservation reference, for the teller to scan or read (entry 55). */
+function RefQr({ value }: { value: string }) {
+  const [qr, setQr] = useState("");
+  useEffect(() => {
+    QRCode.toDataURL(value, { width: 140, margin: 1 }).then(setQr);
+  }, [value]);
+  // eslint-disable-next-line @next/next/no-img-element
+  return qr ? <img src={qr} alt={`QR code for reference ${value}`} className="h-28 w-28 rounded bg-white p-1" /> : <span className="h-28 w-28" />;
+}
+
 /** Blue card heading, like the trip step's (entry 50). */
 function BlueHead({ icon, title, note }: { icon: ReactNode; title: string; note?: string }) {
   return (
@@ -1534,8 +1575,9 @@ function ReservationCard({ db, r, now }: { db: Db; r: Reservation; now: number }
             {r.passengers.map((p) => p.passengerName).join(", ")}
           </span>
           <span className="block text-xs text-slate-500">
-            Reservation <b className="text-slate-800">{r.ref}</b> · {peso(total)} cash
+            Reference no. <b className="font-mono text-slate-800">{r.ref}</b> · {peso(total)} cash
           </span>
+          {state === "Open" && <span className="block text-[11px] text-slate-500">Show this to the teller. They take the cash and print your ticket.</span>}
           {state === "Open" && trip && (
             <span className="mt-1 block text-xs text-slate-700">
               Pay at <b>{boothsFor(db, trip)}</b> by <b>{clockText(Date.parse(r.payBy))}</b>. Not paid by then, the seats go back on sale.
@@ -1706,12 +1748,15 @@ function MonthCalendar({
   value,
   tripsOn,
   onPick,
+  hideEmpty = false,
 }: {
   today: string;
   last: string;
   value: string;
   tripsOn: (date: string) => number;
   onPick: (date: string) => void;
+  /** Days with no trips leave an empty cell instead of a greyed one (route picked, entry 55). */
+  hideEmpty?: boolean;
 }) {
   // Every month from today's to the last day's (31 days can touch three months).
   const months: string[] = [];
@@ -1761,6 +1806,7 @@ function MonthCalendar({
           const inRange = d >= today && d <= last;
           const trips = inRange ? tripsOn(d) : 0;
           const on = d === value;
+          if (hideEmpty && trips === 0) return <span key={d} aria-hidden className="h-10" />;
           return (
             <button
               key={d}
@@ -1779,7 +1825,7 @@ function MonthCalendar({
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-slate-500">Up to a month ahead. Days with no trips open for booking are greyed out.</p>
+      <p className="mt-2 text-xs text-slate-500">Up to a month ahead. {hideEmpty ? "Only days with trips are shown." : "Days with no trips open for booking are greyed out."}</p>
     </div>
   );
 }

@@ -371,7 +371,7 @@ export interface WalletTopUp {
 
 export interface Reservation {
   id: string;
-  ref: string; // Shown to the passenger and typed in at POS, e.g. PX-R123456
+  ref: string; // Shown to the passenger and typed in at POS, e.g. JAM-261201-TUG0530-01 (entry 55; PX-R###### before)
   tripId: string;
   passengers: {
     seatNo: number;
