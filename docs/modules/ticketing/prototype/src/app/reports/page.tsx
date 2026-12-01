@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { dateTimeManila, peso, todayManila } from "@/lib/format";
+import { dateTimeManila, peso, properCase, todayManila } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { ROUTE_GROUPS, routeGroupOf } from "@/lib/places";
 import {
@@ -167,7 +167,18 @@ export default function ReportsPage() {
   const current = Math.min(page, pages - 1);
   const rows = tickets.slice(current * PAGE, current * PAGE + PAGE);
 
-  const routes = db.routes.filter((r) => !f.companyId || r.companyId === f.companyId).sort((a, b) => routeName(a.description).localeCompare(routeName(b.description)));
+  // An operator only picks from its own routes; PITX Admin from the operator picked, or all.
+  const routeScope = isAdmin ? f.companyId : (db.session?.companyId ?? "");
+  const routes = db.routes.filter((r) => !routeScope || r.companyId === routeScope).sort((a, b) => routeName(a.description).localeCompare(routeName(b.description)));
+  const routeSlices = routes
+    .map((r) => {
+      const hits = all.filter((t) => {
+        const trip = tripOf(t);
+        return t.status !== "Voided" && trip?.routeId === r.id && trip.date >= f.from && trip.date <= f.to;
+      });
+      return { id: r.id, label: properCase(routeName(r.description)), count: hits.length, revenue: hits.reduce((n, t) => n + t.fare, 0) };
+    })
+    .sort((a, b) => b.revenue - a.revenue || b.count - a.count || a.label.localeCompare(b.label));
   const gates = [...new Set(db.routes.map((r) => r.denomination).filter((g): g is string => Boolean(g)))].sort();
   const users = [...new Set(all.map(username).filter((u) => u !== "-"))].sort();
   const demand = routeDemand(db, f.from, f.to, (trip) => tripMatches(trip));
@@ -233,6 +244,29 @@ export default function ReportsPage() {
             setPage(0);
           }}
         />
+        {/* Slice the report by route (entry 62): every tab but Daily trips and Remittance follows it. */}
+        {routeScope && routeSlices.length > 1 && (
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Slice by route</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Slice by route">
+              {[{ id: "", label: "All routes", count: routeSlices.reduce((n, r) => n + r.count, 0), revenue: routeSlices.reduce((n, r) => n + r.revenue, 0) }, ...routeSlices].map((r) => (
+                <button
+                  key={r.id || "all"}
+                  type="button"
+                  aria-pressed={f.routeId === r.id}
+                  onClick={() => set("routeId")(r.id)}
+                  className={`rounded-full border px-3 py-1.5 text-sm ${f.routeId === r.id ? "border-brand bg-brand text-white" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400"}`}
+                >
+                  <span className="font-medium">{r.label}</span>
+                  <span className={`ml-1.5 text-xs tabular-nums ${f.routeId === r.id ? "text-white/80" : "text-slate-500"}`}>
+                    {money ? `${peso(r.revenue)} · ` : ""}
+                    {r.count} sold
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap gap-3">
           <label className="min-w-28">
             Time from

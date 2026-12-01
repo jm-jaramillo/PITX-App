@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { DemoNotice } from "@/components/page-title";
-import { dateTimeManila } from "@/lib/format";
+import { dateTimeManila, properCase } from "@/lib/format";
 import { companyIdForOperator, loadLive, loadOperatorLogos } from "@/lib/live";
 import { asset } from "@/lib/paths";
 import { SAMPLE_OPERATORS } from "@/lib/operator-routes";
@@ -372,9 +372,25 @@ function Shell({ children }: { children: ReactNode }) {
           <button type="button" className="sidebar-toggle" aria-label="Toggle menu" onClick={() => setNavCollapsed((c) => !c)}>
             &#9776;
           </button>
+          {/* The operator by logo and full name, not just its code (entry 62). */}
           {company && (
-            <div className="flex h-9 items-center rounded bg-white px-2">
-              <CompanyLogo company={company} className="max-h-7 max-w-28" />
+            <div className="flex min-w-0 items-center gap-3">
+              {company.logo ? (
+                <div className="flex h-10 shrink-0 items-center rounded bg-white px-1">
+                  <CompanyLogo company={company} className="max-h-9 max-w-28" />
+                </div>
+              ) : (
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-white" aria-hidden>
+                  {company.code.slice(0, 4)}
+                </span>
+              )}
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-base font-semibold text-slate-900">{properCase(company.name)}</p>
+                <p className="truncate text-xs text-slate-500">
+                  {company.code}
+                  {counter ? ` · ${counter.code}` : ""}
+                </p>
+              </div>
             </div>
           )}
           <div className="topbar-right">

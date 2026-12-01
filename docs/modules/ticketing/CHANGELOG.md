@@ -37,6 +37,22 @@ sections 2 and 3).
 
 ---
 
+## 62 · Operator name in the top bar, Reports sliced by route (1 Dec)
+
+Asked: show the operator's logo and full name instead of the code (e.g. "DMS"), and let operators slice their report per route.
+
+| Part | Detail |
+|---|---|
+| Top bar | Logo (from Trip Scheduling) plus the full name in proper case, with the code and counter below. No logo: a round badge with the code |
+| Reports, Slice by route | Chips above the filters: "All routes" plus one per route, each with revenue and tickets sold for the period, highest revenue first. Click one to slice the report; it drives the same Route filter |
+| Who | Operator Admin (their own routes), and PITX Admin once an operator is picked. Tellers see ticket counts only, no pesos |
+| Fix | The Route dropdown for an operator listed every company's routes. It now lists only theirs |
+
+- The slice follows Tickets sold, Passengers by route, Breakdowns and the Excel export. Daily trips and Remittance and KPI stay per operator.
+- Checked: Ceres, Davao City slice shows 19 tickets and P78,120, matching its chip; typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 61 · Overview: sales distribution by route (1 Dec)
 
 Asked: an operator runs many routes, so the Overview should show how sales split per route.
