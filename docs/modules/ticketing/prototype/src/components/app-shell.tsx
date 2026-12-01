@@ -21,6 +21,7 @@ import {
   saveRecord,
   signIn,
   signOut,
+  storageFull,
   useDb,
   useHydrated,
 } from "@/lib/store";
@@ -446,6 +447,14 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
         {/* Ticket Availability is a wall board: it uses the full width of the screen. */}
         <main className={pathname.startsWith("/availability") ? "wrap wrap-full" : "wrap"}>
+          {/* The browser refused the save (entry 60): say so instead of losing work silently. */}
+          {storageFull() && (
+            <div role="alert" className="no-print mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+              <b>This browser&apos;s storage is full, so new sales and reservations aren&apos;t being saved.</b> They stay
+              until this page reloads or you sign out. {session.role === "PITX Admin" ? "Use Reset demo data in the account menu, " : "Ask the PITX Admin to reset the demo data, "}
+              or clear this site&apos;s data in the browser settings.
+            </div>
+          )}
           {canAccess(session.role, pathname) ? (
             <DemoNotice.Provider value={notice}>{children}</DemoNotice.Provider>
           ) : (

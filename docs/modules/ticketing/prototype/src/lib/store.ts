@@ -91,21 +91,44 @@ function freshSample(stored: Db): Db {
   const seeded = seedDb();
   const base = { ...seeded, settings: { ...seeded.settings, ...stored.settings } };
   const next = stored.session ? { ...withUserSamples(base, stored.session), session: stored.session } : base;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Storage blocked or full: the session keeps working from memory.
-  }
+  saveFailed = !save(next);
   return next;
+}
+
+// Entry 60: Chrome keeps about 5 million characters per site, shared with the other PITX
+// modules on the same address. The sample month is about 3.5 million. A save over the limit
+// used to fail silently: the page kept working from memory and a reload (sign out, sign in)
+// lost the newest sales and reservations. Now the save drops audit lines first, and if it
+// still can't save, the app shows a warning (storageFull).
+let saveFailed = false;
+
+/** Audit lines of the made-up sample sales go first, then all but the newest 500. */
+function compacted(next: Db, level: number): Db {
+  if (level === 1) return { ...next, audit: next.audit.filter((a) => !a.ticketId?.startsWith("demo-")) };
+  return { ...next, audit: next.audit.filter((a) => !a.ticketId?.startsWith("demo-")).slice(-500) };
+}
+
+/** Saves to this browser. False when the browser refused even the smaller copy. */
+function save(next: Db): boolean {
+  for (const level of [0, 1, 2]) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(level ? compacted(next, level) : next));
+      return true;
+    } catch {
+      // Storage full (or blocked): try a smaller copy.
+    }
+  }
+  return false;
+}
+
+/** True when the last save didn't fit in this browser: new work lasts until the page reloads. */
+export function storageFull(): boolean {
+  return saveFailed;
 }
 
 function commit(next: Db) {
   db = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Storage blocked or full: the session keeps working from memory.
-  }
+  saveFailed = !save(next);
   listeners.forEach((l) => l());
 }
 

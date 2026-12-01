@@ -37,6 +37,22 @@ sections 2 and 3).
 
 ---
 
+## 60 · Fix: reservation lost after sign out ("No reservation" at POS) (1 Dec)
+
+Reported: reserved as a passenger on the laptop, signed out, signed in as the operator, POS said "No reservation CAGSA-261201-TAB2100-01".
+
+| Point | Detail |
+|---|---|
+| Cause | Chrome keeps about 5 million characters per site, shared by all PITX modules on the same address. The sample month is about 3.6 million. When a save went over, it failed silently: the page kept the reservation in memory, and signing out (a page reload) lost it |
+| Fix | When a save doesn't fit, the audit lines of the made-up sample sales are dropped, then all but the newest 500 audit lines, and it tries again. Sales, reservations and tickets are kept |
+| Warning | If even that doesn't fit, a red banner says new sales and reservations aren't being saved, and how to clear space (Reset demo data, or clear the site's data) |
+
+- Checked with storage capped like Chrome (5.2 million, part taken by another module): reservation made, reload, Cagsawa teller finds it. At 1 million the banner shows.
+- Still true: the sample data is remade each new day, so a reservation made today for a later day is gone tomorrow. Fixing that needs the shared database.
+- Checks: reserve, book, alerts and fees tests pass.
+
+---
+
 ## 59 · Book a Trip: search by bus company too (1 Dec)
 
 | Point | Now |
