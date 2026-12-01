@@ -37,6 +37,23 @@ sections 2 and 3).
 
 ---
 
+## 61 · Overview: sales distribution by route (1 Dec)
+
+Asked: an operator runs many routes, so the Overview should show how sales split per route.
+
+| Part | Detail |
+|---|---|
+| Where | Overview, for Operator Admin and PITX Admin (PITX Admin sees the company code before each route). Tellers don't see it, same as farebox revenue |
+| Period | Follows the period picker (Today by default) |
+| Switch | Revenue or Tickets. Ranking and share % follow the switch |
+| Summary | Top route and its share, top 3 routes' share (average fare when there are 3 routes or fewer), routes with sales out of routes that ran |
+| Table | Rank, route, share bar with %, revenue, tickets, average fare, seats sold (tickets over seats). Top 8 with "Show all N routes", total row at the bottom |
+
+- Cancelled trips and voided tickets are left out, same as "Passengers served by route".
+- Checked: Ceres (5 routes) shows 5 of 5 with shares adding to 100%; typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 60 · Fix: reservation lost after sign out ("No reservation" at POS) (1 Dec)
 
 Reported: reserved as a passenger on the laptop, signed out, signed in as the operator, POS said "No reservation CAGSA-261201-TAB2100-01".

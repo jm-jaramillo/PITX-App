@@ -8,6 +8,7 @@ import { ticketHref } from "@/lib/paths";
 import { averageTicketTime, minSec } from "@/lib/reports";
 import { routeDemand, scopedTickets, scopedTrips, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
 import { RouteDemandTable } from "@/components/route-demand";
+import { RouteSales } from "@/components/route-sales";
 import { PageTitle } from "@/components/page-title";
 import { BarList, HourBars } from "@/components/charts";
 import { PAYMENT_METHODS } from "@/lib/types";
@@ -110,6 +111,9 @@ export default function OverviewPage() {
           ))}
         </div>
       </section>
+
+      {/* Operators run many routes: how the period's sales split across them (entry 61). */}
+      {!isTeller && <RouteSales db={db} from={from} to={to} showCompany={isAdmin} />}
 
       <section className="grid gap-3 lg:grid-cols-3">
         <div className="rounded-lg border border-slate-200 bg-white p-4 lg:col-span-2">
