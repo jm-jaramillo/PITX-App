@@ -221,6 +221,32 @@ export default function BookPage() {
   const found = query
     ? places.filter((p) => p.place.toLowerCase().includes(query) || p.province.toLowerCase().includes(query))
     : [];
+  // Bus company search (entry 59): name or code. Each match lists the places it goes that day.
+  const companiesToday = [...new Set(dayTrips.map((t) => tripCompanyId(db, t) ?? ""))]
+    .map((id) => db.companies.find((c) => c.id === id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const companyText = (c: { name: string; code: string }) => [c.name, properCase(c.name), c.code].join(" ").toLowerCase();
+  const foundCompanies =
+    query.length >= 2
+      ? companiesToday
+          .filter((c) => companyText(c).includes(query))
+          .map((c) => {
+            const own = dayTrips.filter((t) => tripCompanyId(db, t) === c.id);
+            const cards: PlaceCard[] = [...new Set(own.map((t) => placeOf(routeOf(t.routeId)?.description)))]
+              .filter(Boolean)
+              .map((place) => {
+                const trips = own.filter((t) => placeOf(routeOf(t.routeId)?.description) === place);
+                return { place, trips: trips.length, operators: 1, first: trips[0].time, province: provinceOf(place) };
+              })
+              .sort((a, b) => a.place.localeCompare(b.place));
+            return { company: c, places: cards };
+          })
+      : [];
+  // The company typed in full: the calendar then follows its trip days (entry 59).
+  const routeCompany = foundCompanies.find(
+    (f) => f.company.name.toLowerCase() === query || properCase(f.company.name).toLowerCase() === query || f.company.code.toLowerCase() === query,
+  )?.company;
   const openProvince = provinces.find((p) => p.name === province);
   // Shortcuts above the provinces: where this passenger went before, then the busiest routes.
   const recent = [
@@ -284,22 +310,31 @@ export default function BookPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function pickPlace(place: string) {
+  function pickPlace(place: string, companyId = "") {
     setDestination(place);
     setWhen("Any time");
-    setOperator("");
+    // Picked from a bus company search: its trips only, the passenger can still pick All operators.
+    setOperator(companyId);
     setBusClass("");
     go(1);
   }
 
   /** The search bar's Search: the place typed, or the only match. */
   function searchTrips() {
-    if (!query) return setSearchNote("Type where you're going, or browse the provinces below.");
+    if (!query) return setSearchNote("Type where you're going or a bus company, or browse the provinces below.");
     const exact = places.find((p) => p.place.toLowerCase() === query);
-    const pick = exact ?? (found.length === 1 ? found[0] : undefined);
+    const pick = exact ?? (found.length === 1 && foundCompanies.length === 0 ? found[0] : undefined);
+    if (!pick && foundCompanies.length > 0) {
+      // One company going to one place: straight to its trips. Otherwise its places show below.
+      const only = foundCompanies.length === 1 && found.length === 0 && foundCompanies[0].places.length === 1 ? foundCompanies[0] : undefined;
+      setSearchNote("");
+      setPanel("");
+      if (only) pickPlace(only.places[0].place, only.company.id);
+      return;
+    }
     if (!pick) {
       return setSearchNote(
-        found.length ? `${found.length} places match "${search.trim()}". Pick one below.` : `No trips to "${search.trim()}" on this date. Try another day.`,
+        found.length ? `${found.length} places match "${search.trim()}". Pick one below.` : `No destination or bus company matches "${search.trim()}" on this date. Try another day.`,
       );
     }
     setSearchNote("");
@@ -548,10 +583,10 @@ export default function BookPage() {
                   className="grid gap-3 p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
                 >
                   <label className="min-w-0">
-                    To
+                    To or bus company
                     <input
                       list="book-places"
-                      placeholder="Town, city or province"
+                      placeholder="Town, province or bus company"
                       value={search}
                       onChange={(e) => {
                         setSearch(e.target.value);
@@ -562,6 +597,11 @@ export default function BookPage() {
                       {places.map((p) => (
                         <option key={p.place} value={p.place}>
                           {p.province}
+                        </option>
+                      ))}
+                      {companiesToday.map((c) => (
+                        <option key={c.id} value={properCase(c.name)}>
+                          Bus company
                         </option>
                       ))}
                     </datalist>
@@ -599,20 +639,22 @@ export default function BookPage() {
                 </form>
                 {panel === "date" && (
                   <div className="border-t border-slate-100 p-4">
-                    {routePlace && (
+                    {(routePlace || routeCompany) && (
                       <p className="mb-2 text-xs text-slate-500">
-                        Trip days to <b>{routePlace}</b>. Grey days say &quot;No trip&quot;.
+                        Trip days {routePlace ? "to" : "of"} <b>{routePlace || properCase(routeCompany?.name)}</b>. Grey days say &quot;No trip&quot;.
                       </p>
                     )}
                     <MonthCalendar
                       today={today}
                       last={addDays(today, DAYS_AHEAD - 1)}
                       value={date}
-                      hideEmpty={Boolean(routePlace)}
+                      hideEmpty={Boolean(routePlace || routeCompany)}
                       tripsOn={(d) =>
                         routePlace
                           ? openTrips(db, d).filter((t) => placeOf(routeOf(t.routeId)?.description) === routePlace).length
-                          : openTrips(db, d).length
+                          : routeCompany
+                            ? openTrips(db, d).filter((t) => tripCompanyId(db, t) === routeCompany.id).length
+                            : openTrips(db, d).length
                       }
                       onPick={(d) => {
                         pickDate(d);
@@ -702,8 +744,28 @@ export default function BookPage() {
                 {query ? (
                   // Searching skips the provinces and lists the matching towns.
                   <>
-                    <PlaceGrid places={found} showProvince onPick={pickPlace} />
-                    {found.length === 0 && <p className="text-sm text-slate-500">No destination matches &quot;{search}&quot; on this date.</p>}
+                    {found.length > 0 && foundCompanies.length > 0 && <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Destinations</p>}
+                    <PlaceGrid places={found} showProvince onPick={(p) => pickPlace(p)} />
+                    {/* Bus companies matching the search, each with where it goes that day (entry 59). */}
+                    {foundCompanies.map(({ company: c, places: cards }) => (
+                      <div key={c.id} className="mt-4 first:mt-0">
+                        <div className="mb-2 flex items-center gap-2">
+                          <span className="flex h-9 w-14 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white p-1">
+                            <CompanyLogo company={c} className="h-full w-full text-xs font-bold text-slate-500" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold">{properCase(c.name)}</span>
+                            <span className="block text-xs text-slate-500">
+                              Bus company · {cards.length} destination{cards.length === 1 ? "" : "s"} on this date. Pick one to see its trips.
+                            </span>
+                          </span>
+                        </div>
+                        <PlaceGrid places={cards} showProvince onPick={(p) => pickPlace(p, c.id)} />
+                      </div>
+                    ))}
+                    {found.length === 0 && foundCompanies.length === 0 && (
+                      <p className="text-sm text-slate-500">No destination or bus company matches &quot;{search}&quot; on this date.</p>
+                    )}
                   </>
                 ) : province ? (
                   <div className="space-y-3">

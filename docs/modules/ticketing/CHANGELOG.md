@@ -37,6 +37,20 @@ sections 2 and 3).
 
 ---
 
+## 59 · Book a Trip: search by bus company too (1 Dec)
+
+| Point | Now |
+|---|---|
+| Search box | Now "To or bus company" (placeholder "Town, province or bus company"). The suggestion list shows the bus companies with trips that day, marked "Bus company" |
+| Results | Typing a company name or code (e.g. "florida", "ceres", "FLOR") lists the company with its logo and the places it goes that day. Places that match the text still show above, under "Destinations" |
+| Picking | A place picked under a company opens the trips with that company's filter already set (All operators still available) |
+| Search button | A company going to only one place that day opens its trips straight away |
+| Calendar | With a company typed in full, the calendar shows its trip days; other days grey "No trip" |
+
+- Checked in the local demo as a passenger: "florida" showed GV Florida with Tuguegarao City, Search opened the 9:30 PM trip. "ceres" showed 2 destinations, picking Davao City opened its trip.
+
+---
+
 ## 58 · Every dashboard opens on today, with a period picker (1 Dec)
 
 | Dashboard | Before | Now |
