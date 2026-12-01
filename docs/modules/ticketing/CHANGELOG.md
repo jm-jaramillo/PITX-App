@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 57 · Trip change alerts in the app, no SMS (1 Dec)
+
+| Point | Now |
+|---|---|
+| Alerts | On Book a Trip, the passenger sees an alert when a trip they hold a ticket or cash reservation for changes bay, departure time, or is cancelled. Amber for bay or time ("Trip LIL1430 on Tue, Dec 1 now boards at Bay 8, was Bay 3"), red for cancelled. × dismisses it; a later change alerts again |
+| How it knows | Each ticket and reservation now keeps the bay and time it was sold with. Tickets sold before this only get the cancellation alert |
+| Wording | "We text you if..." removed from the passenger form and the e-ticket notes. Now says the alert shows on Book a Trip |
+| SMS | Not built, by decision. Would need an SMS provider, a registered sender name and a budget |
+
+- Dismissed alerts are remembered in that browser only.
+- Checked in the local demo as a passenger: bay and time changed on one ticket in the browser copy only (restored after), both alerts showed, dismiss held after reload.
+- Checks: new alerts test (7 checks), book and reserve tests pass.
+
+---
+
 ## 56 · Invoice back in the one pass, grey no-trip days, Fully Booked stamp (1 Dec)
 
 | Point | Now |

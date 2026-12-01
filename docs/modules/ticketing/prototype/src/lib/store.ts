@@ -754,6 +754,8 @@ export function issueTickets(input: IssueInput, today: string): { tickets?: Tick
     paymentRef: input.paymentRef.trim() || undefined,
     issuedAt,
     serviceSeconds,
+    bookedBay: trip.bay || "",
+    bookedTime: trip.time,
     status: "Ticketed",
   }));
   commit({
@@ -850,6 +852,8 @@ export function bookOnline(input: OnlineInput, today: string): { tickets?: Ticke
     issuedAt,
     status: "Ticketed",
     serviceSeconds: onlineSeconds,
+    bookedBay: trip.bay || "",
+    bookedTime: trip.time,
   }));
   commit({
     ...current,
@@ -1037,6 +1041,8 @@ export function reserveOnline(
     createdAt: new Date(now).toISOString(),
     payBy,
     status: "Open",
+    bookedBay: trip.bay || "",
+    bookedTime: trip.time,
   };
   const holds = input.passengers.map((p) => ({
     seatNo: p.seatNo,

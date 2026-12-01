@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
+import { dismissAlert, seenAlerts, tripAlerts } from "@/lib/trip-alerts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
 import { CompanyLogo } from "@/components/company-logo";
@@ -148,6 +149,8 @@ export default function BookPage() {
   const [searchNote, setSearchNote] = useState("");
   // The cash reservation just made: shown on top of My trips with its reference (entry 55).
   const [justReserved, setJustReserved] = useState("");
+  // Dismissed trip alerts, this browser only (entry 57). No localStorage on the server.
+  const [seen, setSeen] = useState<Set<string>>(() => (typeof window === "undefined" ? new Set() : seenAlerts()));
   const [wallet, setWallet] = useState<Wallet>("GCash");
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -438,6 +441,7 @@ export default function BookPage() {
     .filter((r) => r.bookedBy === db.session?.name && reservationState(r, now) !== "Paid")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const openReservations = myReservations.filter((r) => reservationState(r, now) === "Open");
+  const alerts = tripAlerts(db, now).filter((a) => !seen.has(a.id));
 
   return (
     <div className="min-w-0 space-y-4">
@@ -464,6 +468,39 @@ export default function BookPage() {
           </button>
         ))}
       </div>
+
+      {/* Trip changes since booking: bay, time, cancelled (entry 57). In the app only, no SMS. */}
+      {alerts.length > 0 && (
+        <section role="status" aria-label="Trip alerts" className="space-y-2">
+          {alerts.map((a) => (
+            <div
+              key={a.id}
+              className={`flex items-start gap-3 rounded-xl border p-3 text-sm ${
+                a.kind === "Cancelled" ? "border-red-300 bg-red-50 text-red-900" : "border-amber-300 bg-amber-50 text-amber-950"
+              }`}
+            >
+              <span aria-hidden className="text-lg leading-none">
+                {a.kind === "Cancelled" ? "⛔" : "🔔"}
+              </span>
+              <span className="min-w-0 flex-1">
+                <b className="block">{a.kind === "Cancelled" ? "Trip cancelled" : a.kind === "Bay" ? "Bay changed" : "Departure time changed"}</b>
+                {a.text}
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss alert"
+                onClick={() => {
+                  dismissAlert(a.id);
+                  setSeen(seenAlerts());
+                }}
+                className="shrink-0 rounded px-2 text-lg leading-none opacity-60 hover:opacity-100"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {tab === "mine" ? (
         <>
@@ -1083,7 +1120,7 @@ export default function BookPage() {
                     onChange={(e) => setContact((c) => ({ ...c, address: e.target.value }))}
                   />
                 </label>
-                <p className="text-xs text-slate-500 sm:col-span-2">We text you if your trip changes bay, time or is cancelled.</p>
+                <p className="text-xs text-slate-500 sm:col-span-2">If your trip changes bay, time or is cancelled, you&apos;ll see an alert here on Book a Trip.</p>
               </fieldset>
             </section>
           )}
@@ -1139,7 +1176,7 @@ export default function BookPage() {
                   <p className="section-head normal-case mb-2">Before you travel</p>
                   <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
                     <li>Your e-ticket&apos;s QR code is your boarding pass. No need to swap it at a ticket counter.</li>
-                    <li>Check your bay on the e-ticket or the PITX departure screens. We text you if the bay or time changes.</li>
+                    <li>Check your bay on the e-ticket or the PITX departure screens. If the bay or time changes, an alert shows here on Book a Trip.</li>
                     {passengers.some((p) => p.fareType !== "Adult") && (
                       <li>Bring the ID of every student, senior or PWD passenger. Without it, the regular fare applies.</li>
                     )}

@@ -220,6 +220,9 @@ export interface Ticket {
   reprints?: TicketReprint[];
   bookedBy?: string; // Passenger account that bought it online
   serviceSeconds?: number; // First seat picked (counter) or held (online) to payment, for KPI 11
+  // Bay and time when sold, to alert the passenger in the app if Trip Scheduling changes them (entry 57).
+  bookedBay?: string;
+  bookedTime?: string;
 }
 
 export interface TicketReprint {
@@ -389,6 +392,8 @@ export interface Reservation {
   groupId?: string; // The tickets once paid
   paidAt?: string;
   paidBy?: string;
+  bookedBay?: string; // Bay and time when reserved, for in-app alerts (entry 57)
+  bookedTime?: string;
 }
 
 export interface Db {
