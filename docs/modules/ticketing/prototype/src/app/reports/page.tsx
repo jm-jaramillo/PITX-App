@@ -21,6 +21,7 @@ import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip } from "@/lib/types
 import { PageTitle } from "@/components/page-title";
 import { RouteDemandTable } from "@/components/route-demand";
 import { TripList } from "@/components/trip-list";
+import { PeriodPicker, periodLabel } from "@/components/period-picker";
 
 // Reports (entry 35): Tickets Sold and Daily Trips merged in. One set of filters drives the
 // ticket list, passengers by route and the breakdowns. Farebox revenue = fares of tickets
@@ -194,7 +195,7 @@ export default function ReportsPage() {
     }
   }
 
-  const range = f.from === f.to ? f.from : `${f.from} to ${f.to}`;
+  const range = periodLabel({ from: f.from, to: f.to }, today);
   const th = "px-3 py-2";
 
   return (
@@ -223,15 +224,16 @@ export default function ReportsPage() {
       </div>
 
       <div className="no-print space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+        {/* Report period, opens on today (entry 58): trip dates. */}
+        <PeriodPicker
+          value={{ from: f.from, to: f.to }}
+          today={today}
+          onChange={(p) => {
+            setF({ ...f, from: p.from, to: p.to });
+            setPage(0);
+          }}
+        />
         <div className="flex flex-wrap gap-3">
-          <label className="min-w-36">
-            Trip date from
-            <input type="date" value={f.from} onChange={(e) => set("from")(e.target.value)} />
-          </label>
-          <label className="min-w-36">
-            to
-            <input type="date" min={f.from} value={f.to} onChange={(e) => set("to")(e.target.value)} />
-          </label>
           <label className="min-w-28">
             Time from
             <input type="time" value={f.timeFrom} onChange={(e) => set("timeFrom")(e.target.value)} />

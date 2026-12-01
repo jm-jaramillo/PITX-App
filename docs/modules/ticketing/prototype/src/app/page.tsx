@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { PeriodPicker, periodLabel, type Period } from "@/components/period-picker";
 import { peso, todayManila } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { averageTicketTime, minSec } from "@/lib/reports";
@@ -13,8 +15,12 @@ import { PAYMENT_METHODS } from "@/lib/types";
 export default function OverviewPage() {
   const db = useDb();
   const today = todayManila();
+  // Opens on today; pick another period for the same dashboard (entry 58).
+  const [period, setPeriod] = useState<Period>(() => ({ from: today, to: today }));
+  const { from, to } = period;
+  const dates = from === to ? from : `${from} to ${to}`;
   const trips = scopedTrips(db)
-    .filter((t) => t.date === today)
+    .filter((t) => t.date >= from && t.date <= to)
     .sort((a, b) => a.time.localeCompare(b.time));
   const tripIds = new Set(trips.map((t) => t.id));
   const tickets = scopedTickets(db).filter((t) => tripIds.has(t.tripId));
@@ -37,13 +43,13 @@ export default function OverviewPage() {
   // seat held to payment). Tellers see their own on-site time.
   const target = db.settings.issueTargetSeconds;
   const scope = { companyId: db.session?.companyId ?? "", teller: isTeller ? db.session?.name : "" };
-  const onSite = averageTicketTime(db, today, today, "Counter", scope);
-  const online = averageTicketTime(db, today, today, "Online", scope);
+  const onSite = averageTicketTime(db, from, to, "Counter", scope);
+  const online = averageTicketTime(db, from, to, "Online", scope);
   const times = isTeller ? [{ label: "Your average ticket time · On-site", t: onSite }] : [
     { label: "Average ticket time · On-site", t: onSite },
     { label: "Average ticket time · Online", t: online },
   ];
-  const demand = isTeller ? [] : routeDemand(db, today);
+  const demand = isTeller ? [] : routeDemand(db, from, to);
 
   // Graphs: tickets sold by departure hour, how people paid, and (PITX Admin) by company.
   const hours = new Map<number, number>();
@@ -70,9 +76,10 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle sub={`${company ? `${company.name} · ` : ""}Today, ${today}. Other days and the details are in Reports.`}>
+      <PageTitle sub={`${company ? `${company.name} · ` : ""}${periodLabel(period, today)}${periodLabel(period, today) === dates ? "" : `, ${dates}`}. The details are in Reports.`}>
         Overview
       </PageTitle>
+      <PeriodPicker value={period} today={today} onChange={setPeriod} />
 
       <section className="space-y-2">
         <p className="section-head">Tickets</p>
@@ -129,10 +136,11 @@ export default function OverviewPage() {
         </section>
       )}
 
+      {/* Passengers needing attention are about today, whatever period is picked. */}
       {problems.length > 0 && (
         <div className="rounded-lg border border-red-300 bg-red-50 p-4">
           <h2 className="text-sm font-semibold text-red-900">
-            {problems.length} passenger{problems.length > 1 ? "s" : ""} need attention
+            {problems.length} passenger{problems.length > 1 ? "s" : ""} need attention today
           </h2>
           <ul className="mt-2 space-y-1 text-sm text-red-900">
             {problems.map(({ ticket, trip, reason }) => (

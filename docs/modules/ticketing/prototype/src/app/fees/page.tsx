@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { dateTimeManila, peso, properCase, todayManila } from "@/lib/format";
 import { routeName } from "@/lib/reports";
-import { addDays } from "@/lib/seed";
 import { saveFeeRules, topUpWallet, useDb } from "@/lib/store";
 import {
   FEE_RANGE,
@@ -18,6 +17,7 @@ import {
 } from "@/lib/terminal-fees";
 import { WALLET_METHODS, type WalletMethod } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { PeriodPicker, type Period } from "@/components/period-picker";
 
 // Terminal Fee Collection (entry 47). Operator Admin: own wallet and dispatch fees.
 // PITX Admin: every operator, the fee setting, and the gateway charge PITX carries.
@@ -59,8 +59,9 @@ export default function TerminalFeesPage() {
   const admin = role === "PITX Admin";
   const [pickedCompany, setPickedCompany] = useState("");
   const companyId = admin ? pickedCompany : (db.session?.companyId ?? "");
-  const [from, setFrom] = useState(() => addDays(todayManila(), -6));
-  const [to, setTo] = useState(() => todayManila());
+  // Opens on today (entry 58; was the last 7 days).
+  const [period, setPeriod] = useState<Period>(() => ({ from: todayManila(), to: todayManila() }));
+  const { from, to } = period;
   const [status, setStatus] = useState<"" | "Paid" | "Owed">("");
   const [page, setPage] = useState(0);
 
@@ -161,30 +162,14 @@ export default function TerminalFeesPage() {
             </select>
           </label>
         )}
-        <label>
-          From
-          <input
-            type="date"
-            value={from}
-            max={to}
-            onChange={(e) => {
-              setFrom(e.target.value || today);
-              setPage(0);
-            }}
-          />
-        </label>
-        <label>
-          To
-          <input
-            type="date"
-            value={to}
-            min={from}
-            onChange={(e) => {
-              setTo(e.target.value || today);
-              setPage(0);
-            }}
-          />
-        </label>
+        <PeriodPicker
+          value={period}
+          today={today}
+          onChange={(p) => {
+            setPeriod(p);
+            setPage(0);
+          }}
+        />
         <label>
           Status
           <select

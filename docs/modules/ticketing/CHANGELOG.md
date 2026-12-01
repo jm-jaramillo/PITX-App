@@ -37,6 +37,22 @@ sections 2 and 3).
 
 ---
 
+## 58 · Every dashboard opens on today, with a period picker (1 Dec)
+
+| Dashboard | Before | Now |
+|---|---|---|
+| Overview | Today only, no picker | Opens on Today. Pick any period: tiles, KPI 11 times, charts and passengers by route all follow it |
+| Reports | Today, with From / To dates | Same default, now with the quick picks too. Title reads "Reports · Today", "Reports · This month", or the dates |
+| Terminal Fees | Last 7 days | Opens on Today, with the quick picks |
+
+- Quick picks: Today, Yesterday, This week (from Monday), Last 7 days, This month, Last month. From / To below them for any other period.
+- On the 1st, Today and This month are the same dates; only Today lights up.
+- "Passengers need attention" on Overview stays about today, whatever period is picked.
+- Not changed: Manifest (one day per trip list, already opens on today), Ticket Availability (live board), Close Sales and Daily Collection (the shift being closed or received).
+- Checked in the local demo as PITX Admin: all three open on Today; a custom Dec 1 to 3 on Overview moved tickets sold from 1,816 to 2,313.
+
+---
+
 ## 57 · Trip change alerts in the app, no SMS (1 Dec)
 
 | Point | Now |
