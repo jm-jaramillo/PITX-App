@@ -37,6 +37,19 @@ sections 2 and 3).
 
 ---
 
+## 56 · Invoice back in the one pass, grey no-trip days, Fully Booked stamp (1 Dec)
+
+| Point | Now |
+|---|---|
+| Boarding pass | One card again: the invoice sits at the bottom of the pass, after a tear line. Still 400 px wide with phone-style corners, taller because of the invoice |
+| Calendar | Days with no trip are no longer hidden. They show grey with "No trip" and can't be picked. Once a place is typed in To, the note says "Trip days to Tuguegarao City. Grey days say No trip" |
+| Sold-out trips | Grey card with a red "FULLY BOOKED" stamp across it and "0 seats left", like Victory Liner's results. Can't be picked |
+
+- Checked in the local demo: Tuguegarao City calendar shows weekends grey "No trip". A Dec 2 trip filled up in the browser copy only (restored after) showed the stamp. Pass is one card, invoice inside.
+- Checks: book and reserve tests pass.
+
+---
+
 ## 55 · Phone-shaped boarding pass, route calendar, readable reservation code (1 Dec)
 
 | Point | Now |

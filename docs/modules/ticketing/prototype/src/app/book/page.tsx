@@ -564,7 +564,7 @@ export default function BookPage() {
                   <div className="border-t border-slate-100 p-4">
                     {routePlace && (
                       <p className="mb-2 text-xs text-slate-500">
-                        Showing only the days with trips to <b>{routePlace}</b>.
+                        Trip days to <b>{routePlace}</b>. Grey days say &quot;No trip&quot;.
                       </p>
                     )}
                     <MonthCalendar
@@ -817,8 +817,21 @@ export default function BookPage() {
                         setError(null);
                         setStep(2);
                       }}
-                      className="flex w-full min-w-0 gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-brand disabled:cursor-not-allowed disabled:opacity-50"
+                      className={`relative flex w-full min-w-0 gap-3 overflow-hidden rounded-xl border p-3 text-left disabled:cursor-not-allowed ${
+                        a.status === "Sold Out"
+                          ? "border-slate-300 bg-slate-200 text-slate-500"
+                          : "border-slate-200 bg-white hover:border-brand disabled:opacity-50"
+                      }`}
                     >
+                      {/* Sold out: grey card with a red stamp, like Victory Liner's (entry 56). */}
+                      {a.status === "Sold Out" && (
+                        <span
+                          aria-hidden
+                          className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 -rotate-12 whitespace-nowrap rounded-md border-[3px] border-red-700 px-3 py-0.5 font-mono text-xl font-black tracking-[0.2em] text-red-700 opacity-85 outline outline-1 outline-offset-2 outline-red-700"
+                        >
+                          FULLY BOOKED
+                        </span>
+                      )}
                       <span className="w-20 shrink-0 border-r border-slate-100 pr-3">
                         <span className="block text-lg font-bold leading-tight text-slate-900">{time12(t.time)}</span>
                         <span className="block font-mono text-[11px] text-slate-500">{t.tripNo}</span>
@@ -840,7 +853,9 @@ export default function BookPage() {
                             <span className={`block h-full ${a.status === "Last Few Seats" ? "bg-amber-500" : "bg-brand"}`} style={{ width: `${fill}%` }} />
                           </span>
                           <span className={short ? "font-semibold text-red-700" : a.status === "Last Few Seats" ? "font-semibold text-amber-700" : "text-slate-600"}>
-                            {soldOut
+                            {a.status === "Sold Out"
+                              ? "0 seats left"
+                              : soldOut
                               ? a.status
                               : short
                                 ? `Only ${a.left} left, you need ${count}`
@@ -1755,7 +1770,7 @@ function MonthCalendar({
   value: string;
   tripsOn: (date: string) => number;
   onPick: (date: string) => void;
-  /** Days with no trips leave an empty cell instead of a greyed one (route picked, entry 55). */
+  /** A place is picked: the note under the calendar says grey days have no trip there (entry 56). */
   hideEmpty?: boolean;
 }) {
   // Every month from today's to the last day's (31 days can touch three months).
@@ -1806,26 +1821,37 @@ function MonthCalendar({
           const inRange = d >= today && d <= last;
           const trips = inRange ? tripsOn(d) : 0;
           const on = d === value;
-          if (hideEmpty && trips === 0) return <span key={d} aria-hidden className="h-10" />;
+          // No trip that day: grey cell marked "No trip" (entry 56; entry 55 hid them).
+          const noTrip = inRange && trips === 0;
           return (
             <button
               key={d}
               type="button"
               aria-pressed={on}
-              aria-label={`${dayLabel(d, { weekday: "long", month: "long", day: "numeric" })}${inRange ? `, ${trips} trips` : ""}`}
+              aria-label={`${dayLabel(d, { weekday: "long", month: "long", day: "numeric" })}${inRange ? (trips ? `, ${trips} trips` : ", no trip") : ""}`}
               disabled={!inRange || trips === 0}
               onClick={() => onPick(d)}
-              className={`flex h-10 flex-col items-center justify-center rounded-lg border text-sm disabled:border-transparent disabled:text-slate-300 ${
-                on ? "border-brand bg-brand font-bold text-white" : "border-slate-200 bg-white hover:border-brand"
+              className={`flex h-10 flex-col items-center justify-center rounded-lg border text-sm disabled:cursor-not-allowed ${
+                noTrip
+                  ? "border-slate-200 bg-slate-100 text-slate-500"
+                  : !inRange
+                    ? "border-transparent text-slate-300"
+                    : on
+                      ? "border-brand bg-brand font-bold text-white"
+                      : "border-slate-200 bg-white hover:border-brand"
               }`}
             >
               <span className="leading-none">{Number(d.slice(8))}</span>
-              {d === today && <span className={`text-[9px] leading-none ${on ? "text-white" : "text-brand"}`}>Today</span>}
+              {noTrip ? (
+                <span className="text-[9px] font-semibold leading-none">No trip</span>
+              ) : (
+                d === today && <span className={`text-[9px] leading-none ${on ? "text-white" : "text-brand"}`}>Today</span>
+              )}
             </button>
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-slate-500">Up to a month ahead. {hideEmpty ? "Only days with trips are shown." : "Days with no trips open for booking are greyed out."}</p>
+      <p className="mt-2 text-xs text-slate-500">Up to a month ahead. {hideEmpty ? "Grey days have no trip to this place." : "Grey days have no trips open for booking."}</p>
     </div>
   );
 }

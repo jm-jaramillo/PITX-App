@@ -13,7 +13,7 @@ import type { Db, Ticket } from "@/lib/types";
 // E-boarding pass like an airline's (entry 51): PITX logo and a large QR, operator header
 // band, passenger, PITX -> destination with codes, class and priority chips, then the trip
 // details. Carries every field of the operators' manual ticket (Cagsawa sample, entry 39).
-// The invoice part below is the original one (entry 39), BIR details still placeholders.
+// The invoice part at the bottom of the same card is the original one (entry 39), BIR details still placeholders.
 // The header band takes the operator's ticket color, PITX blue when not set.
 
 const PITX_BLUE = "#1d4f9f";
@@ -103,7 +103,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
 
   return (
     <div className={`mx-auto w-full max-w-[400px] space-y-3 ${className}`}>
-    {/* The pass is a phone-shaped card, 9 by 19.5 like a phone screen (entry 55). */}
+    {/* One phone-shaped card, at least 9 by 19.5 like a phone screen (entry 55), invoice included (entry 56). */}
     <article
       className="flex w-full flex-col rounded-[28px] border border-slate-200 bg-white text-slate-900 shadow-sm"
       style={{ "--tk": color, aspectRatio: "9 / 19.5", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" } as CSSProperties}
@@ -120,7 +120,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
         <span className={`shrink-0 rounded-md px-2 py-1 text-xs font-bold ${state.tone}`}>{state.label}</span>
       </header>
 
-      <div className="flex flex-1 flex-col justify-between px-5 pb-5 pt-4">
+      <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
         {lastReprint && ticket.status !== "Voided" && (
           <div className="mb-3 rounded border-2 border-dashed border-red-600 px-2 py-1 text-center text-red-700">
             <div className="text-sm font-extrabold tracking-widest">REPRINT · COPY {reprints.length + 1}</div>
@@ -225,11 +225,9 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           </p>
         )}
 
-      </div>
-    </article>
+        <Tear />
 
-    {/* Invoice: the original part (entry 39), under the pass */}
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
+        {/* Invoice: the original part (entry 39), inside the one pass (entry 56) */}
         <div className="text-xs">
           <div className="text-center font-bold tracking-widest">INVOICE</div>
           <div className="text-center text-[10px] text-slate-500">BIR details are placeholders, to be confirmed by Finance</div>
@@ -264,7 +262,8 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           <p className="mt-2 text-center font-semibold">Invoice wording to follow (BIR)</p>
         </div>
         {route?.message && <p className="mt-3 border-t border-dashed border-slate-300 pt-3 text-center text-xs">{route.message}</p>}
-    </section>
+      </div>
+    </article>
     </div>
   );
 }
