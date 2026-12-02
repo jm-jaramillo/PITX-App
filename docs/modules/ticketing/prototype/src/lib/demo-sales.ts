@@ -130,7 +130,9 @@ export function addDemoSales(db: Db): Db {
       const payPick = rand();
       const paymentMethod: PaymentMethod = online ? "E-Wallet" : payPick < 0.7 ? "Cash" : payPick < 0.85 ? "Card" : "E-Wallet";
       const voided = cancelled || (!online && !departed && rand() < 0.05);
-      const boarded = !voided && (departed || (trip.status === "Boarding" && i < count / 2));
+      // About 1 in 20 on a departed trip never showed up (entry 70): the manifest lists them as No-show.
+      const noShow = departed && (seat * 7 + sequence) % 20 === 0;
+      const boarded = !voided && !noShow && (departed || (trip.status === "Boarding" && i < count / 2));
       const teller = rand() < 0.5 ? 1 : 0;
       const counter = online ? undefined : pool[(Math.max(companyIndex, 0) * 2 + teller) % pool.length];
       const [from, to] = onTheDay && rand() < 0.75 ? [dayOpens, saleEnd] : [saleStart, advanceEnd];

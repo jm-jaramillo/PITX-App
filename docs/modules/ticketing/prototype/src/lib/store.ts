@@ -34,6 +34,7 @@ import type {
   TripStatus,
   WalletMethod,
   WalletTopUp,
+  TellerAccess,
 } from "./types";
 import { WALLET_METHODS } from "./types";
 
@@ -643,6 +644,67 @@ export function salesClosedToday(data: Db, today: string): boolean {
   );
 }
 
+/** The access a teller has, from their Operator Admin (entry 70). Undefined = all allowed. */
+export function tellerAccessOf(data: Db, companyId?: string, name?: string): TellerAccess | undefined {
+  return data.tellerAccess?.find((a) => a.companyId === companyId && a.name === name);
+}
+
+/** Why the signed-in teller may not do this, or null. */
+export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint"): string | null {
+  const session = data.session;
+  if (session?.role !== "Teller") return null;
+  const access = tellerAccessOf(data, session.companyId, session.name);
+  if (!access) return null;
+  if (!access.active) return "Your Operator Admin has turned off your access.";
+  if (access.counterId && access.counterId !== session.counterId) {
+    const code = data.counters.find((c) => c.id === access.counterId)?.code ?? "another counter";
+    return `Your Operator Admin assigned you to ${code}.`;
+  }
+  if (!access[what]) {
+    const label = what === "sell" ? "sell tickets" : what === "refund" ? "refund or void tickets" : "request reprints";
+    return `Your Operator Admin hasn't allowed you to ${label}.`;
+  }
+  return null;
+}
+
+/** Tellers of a company: the ones the Operator Admin set up plus anyone who sold for it. */
+export function companyTellers(data: Db, companyId: string): TellerAccess[] {
+  const set = (data.tellerAccess ?? []).filter((a) => a.companyId === companyId);
+  const names = new Set(set.map((a) => a.name));
+  const sold = new Set<string>();
+  for (const t of data.tickets) {
+    if (t.source !== "Counter" || !t.soldBy || names.has(t.soldBy)) continue;
+    const trip = data.trips.find((x) => x.id === t.tripId);
+    if (trip && tripCompanyId(data, trip) === companyId) sold.add(t.soldBy);
+  }
+  const open = [...sold].map((name) => ({ companyId, name, sell: true, refund: true, reprint: true, active: true }));
+  return [...set, ...open].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The Operator Admin sets one teller's access. */
+export function saveTellerAccess(access: TellerAccess): string | null {
+  const current = load();
+  const session = current.session;
+  if (session?.role !== "Operator Admin" || session.companyId !== access.companyId) {
+    return "Only this company's Operator Admin can set its tellers' access.";
+  }
+  const name = access.name.trim();
+  if (!name) return "Enter the teller's name.";
+  const record: TellerAccess = { ...access, name, updatedBy: session.name, updatedAt: new Date().toISOString() };
+  const rest = (current.tellerAccess ?? []).filter((a) => !(a.companyId === access.companyId && a.name === name));
+  commit({
+    ...current,
+    tellerAccess: [...rest, record],
+    audit: [...current.audit, entry(current, "Teller access set", `${name}: ${["sell", "refund", "reprint"].filter((k) => record[k as "sell"]).join(", ") || "nothing"}${record.active ? "" : " (off)"}`)],
+  });
+  return null;
+}
+
+/** The company a closing belongs to (older closings: from the teller's company code). */
+export function closingCompanyId(data: Db, closing: SalesClosing): string | undefined {
+  return closing.companyId ?? data.companies.find((c) => closing.teller.startsWith(`${c.code} `))?.id;
+}
+
 /** Why a trip can't be sold right now, or null when it can. */
 export function sellingBlock(data: Db, trip: Trip, today: string): string | null {
   if (trip.status === "Departed" || trip.status === "Cancelled") return `This trip is ${trip.status.toLowerCase()}.`;
@@ -651,6 +713,8 @@ export function sellingBlock(data: Db, trip: Trip, today: string): string | null
   if (trip.stopSelling) return "Selling is stopped for this trip.";
   if (departurePassed(trip)) return "This trip's departure time has passed.";
   if (salesClosedToday(data, today)) return "Your sales for today are closed at this counter.";
+  const noSell = tellerBlock(data, "sell");
+  if (noSell) return noSell;
   if (sells(data.session?.role) && !counterOpenedToday(data, today)) {
     return "Open your counter first: run the opening checks in POS.";
   }
@@ -1129,6 +1193,8 @@ export function refundPlan(data: Db, ticket: Ticket, now: number): { block?: str
   const session = data.session;
   if (session?.role === "PITX Admin") return { step };
   if (!sells(session?.role)) return { step, block: "Only a Teller of this company or the PITX Admin can refund this ticket." };
+  const noRefund = tellerBlock(data, "refund");
+  if (noRefund) return { step, block: noRefund };
   const trip = data.trips.find((t) => t.id === ticket.tripId);
   if (!trip || !canReachTrip(data, trip)) return { step, block: "This ticket belongs to another company." };
   const company = ticketCompany(data, ticket);
@@ -1305,6 +1371,8 @@ export function reprintPlan(data: Db, ticket: Ticket): { block?: string; step: A
   if (!canReachTrip(data, trip)) return { step, block: "This ticket belongs to another company." };
   if (data.session?.role === "PITX Admin") return { step };
   if (!sells(data.session?.role)) return { step, block: "Only a Teller or the PITX Admin can reprint tickets." };
+  const noReprint = tellerBlock(data, "reprint");
+  if (noReprint) return { step, block: noReprint };
   return { step: stepForMode(data.settings.reprintApproval) };
 }
 
@@ -1437,14 +1505,15 @@ export function saveSettings(settings: SystemParams) {
   });
 }
 
-/** A one-use code the PITX Admin gives a Teller so they can close sales. */
+/** A one-use code the Operator Admin gives one of its Tellers so they can close sales (entry 70). */
 export function generateCloseCode(): string | null {
   const current = load();
-  if (current.session?.role !== "PITX Admin") return null;
+  if (current.session?.role !== "Operator Admin" || !current.session.companyId) return null;
+  const companyId = current.session.companyId;
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   commit({
     ...current,
-    closeCodes: [...current.closeCodes, { code, issuedAt: new Date().toISOString(), issuedBy: current.session.name, used: false }],
+    closeCodes: [...current.closeCodes, { code, issuedAt: new Date().toISOString(), issuedBy: current.session.name, used: false, companyId }],
     audit: [...current.audit, entry(current, "Close code issued", "")],
   });
   return code;
@@ -1455,7 +1524,9 @@ export function closeSales(code: string, tellerCount: number, today: string): st
   const session = current.session;
   if (!sells(session?.role) || !session?.counterId) return "Sign in as a Teller with a counter.";
   if (salesClosedToday(current, today)) return "Your sales for today are already closed.";
-  const match = current.closeCodes.find((c) => c.code === code.trim() && !c.used);
+  const match = current.closeCodes.find(
+    (c) => c.code === code.trim() && !c.used && (!c.companyId || c.companyId === session.companyId),
+  );
   if (!match) return "That approval code isn't valid or was already used.";
   if (!(tellerCount >= 0)) return "Enter the cash you counted.";
   const closing: SalesClosing = {
@@ -1465,6 +1536,7 @@ export function closeSales(code: string, tellerCount: number, today: string): st
     counterId: session.counterId,
     closedAt: new Date().toISOString(),
     tellerCount,
+    companyId: session.companyId,
   };
   commit({
     ...current,
@@ -1475,12 +1547,13 @@ export function closeSales(code: string, tellerCount: number, today: string): st
   return null;
 }
 
-/** The PITX Cashier's own blind count. Only after this do the counts and the system cash become visible. */
+/** The Operator Admin's own blind count of a teller's cash (entry 70). Only after this do the counts and the system cash become visible. */
 export function submitCollection(id: string, accountCount: number): string | null {
   const current = load();
-  if (current.session?.role !== "PITX Cashier") return "Only the PITX Cashier can enter the collection.";
+  if (current.session?.role !== "Operator Admin") return "Only the teller's Operator Admin can receive the cash.";
   const closing = current.closings.find((c) => c.id === id);
   if (!closing || closing.reconciledAt) return "This closing is no longer open.";
+  if (closingCompanyId(current, closing) !== current.session.companyId) return "This teller belongs to another company.";
   if (!(accountCount >= 0)) return "Enter the cash you counted.";
   const shift = shiftRemittance(current, closing.date, closing.date).find(
     (s) => s.teller === closing.teller && s.counterId === closing.counterId,

@@ -22,6 +22,7 @@ import {
   seatCapacity,
   sellingBlock,
   sellingClosed,
+  tellerBlock,
   takenSeats,
   ticketAvailability,
   tripSeating,
@@ -170,6 +171,12 @@ function Pos() {
   return (
     <div className="space-y-4">
       <PageTitle>POS Ticketing</PageTitle>
+      {/* Set by the Operator Admin in Teller Access (entry 70). */}
+      {tellerBlock(db, "sell") && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          {tellerBlock(db, "sell")} Ask your Operator Admin.
+        </p>
+      )}
       {!canCharge && (
         <p>
           <InfoTip label="No counter" note="Sign in with a counter (ticket booth) to sell tickets." />

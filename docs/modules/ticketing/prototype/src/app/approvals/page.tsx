@@ -6,7 +6,6 @@ import { dateTimeManila, peso } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import {
   decideRequest,
-  generateCloseCode,
   PAY_BY_MINUTES_RANGE,
   refundAmountFor,
   RESERVE_HOURS_RANGE,
@@ -22,7 +21,6 @@ export default function ApprovalsPage() {
 
   const pending = db.requests.filter((r) => r.status === "Pending");
   const decided = db.requests.filter((r) => r.status !== "Pending").slice().reverse().slice(0, 20);
-  const openCodes = db.closeCodes.filter((c) => !c.used);
   const rules = reservationRules(db);
   const [hours, setHours] = useState(String(rules.hours));
   const [minutes, setMinutes] = useState(String(rules.minutes));
@@ -101,23 +99,6 @@ export default function ApprovalsPage() {
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
-        <h2 className="text-sm font-semibold">Close Sales approval codes</h2>
-        <p className="text-sm text-slate-600">Give a Teller one of these when they&apos;re ready to close. Each code works once.</p>
-        <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white" onClick={() => generateCloseCode()}>
-          Generate code
-        </button>
-        {openCodes.length > 0 && (
-          <ul className="flex flex-wrap gap-2 pt-1">
-            {openCodes.map((c) => (
-              <li key={c.code} className="rounded bg-brand-tint px-3 py-1 font-mono font-semibold text-brand">
-                {c.code}
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       <form

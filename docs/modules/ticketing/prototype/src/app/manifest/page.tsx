@@ -33,11 +33,14 @@ export default function ManifestPage() {
     .filter((t) => t.tripId === trip?.id && t.status !== "Voided")
     .sort((a, b) => a.seatNo - b.seatNo);
   const boarded = tickets.filter((t) => t.status === "Boarded").length;
+  // Once the bus has left, anyone not boarded missed it (entry 70).
+  const left = trip?.status === "Departed";
+  const missed = left ? "No-show" : "Not boarded";
   const isAdmin = db.session?.role === "PITX Admin";
 
   return (
     <div className="space-y-4">
-      <PageTitle sub="All ticket buyers on a trip, boarded and not boarded. Refunded tickets drop off on their own.">
+      <PageTitle sub="All ticket buyers on a trip, boarded and not boarded (No-show once the bus has left). Refunded tickets drop off on their own.">
         Passenger Manifest
       </PageTitle>
       <div className="no-print grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
@@ -90,10 +93,13 @@ export default function ManifestPage() {
                 {routeName(route?.description ?? "")} · {trip.date} {trip.time}
               </div>
               <div className="text-slate-600">
-                {company?.code} · {trip.tripNo} · {bus?.plateNo ?? "No unit yet"} · Bay {trip.bay || "-"} · {trip.status}
+                {company?.code} · {trip.tripNo} · {bus?.plateNo ?? "No unit yet"} · {trip.bay || "Bay to follow"} · {trip.status}
               </div>
               <div className="text-slate-600">
-                Ticket buyers: {tickets.length} · Boarded: {boarded} · Not boarded: {tickets.length - boarded}
+                Ticket buyers: {tickets.length} · Boarded: {boarded} ·{" "}
+                <b className={tickets.length - boarded ? "text-red-700" : ""}>
+                  {missed}: {tickets.length - boarded}
+                </b>
               </div>
             </div>
             <button className="no-print rounded bg-brand px-4 py-2 text-sm font-semibold text-white" onClick={() => window.print()}>
@@ -128,10 +134,10 @@ export default function ManifestPage() {
                     <td className="px-3 py-2">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          t.status === "Boarded" ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-900"
+                          t.status === "Boarded" ? "bg-green-100 text-green-900" : left ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"
                         }`}
                       >
-                        {t.status === "Boarded" ? "Boarded" : "Not boarded"}
+                        {t.status === "Boarded" ? "Boarded" : missed}
                       </span>
                     </td>
                     {isAdmin && (

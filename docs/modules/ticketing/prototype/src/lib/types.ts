@@ -295,6 +295,20 @@ export interface CloseCode {
   issuedAt: string;
   issuedBy: string;
   used: boolean;
+  companyId?: string; // The Operator Admin's company: only its tellers can use it (entry 70)
+}
+
+/** What an Operator Admin lets one of its tellers do (entry 70). No record = all allowed. */
+export interface TellerAccess {
+  companyId: string;
+  name: string;
+  counterId?: string; // Only this counter, when set
+  sell: boolean;
+  refund: boolean; // Refunds and voids
+  reprint: boolean; // Reprint requests
+  active: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
 }
 
 export interface SalesClosing {
@@ -304,6 +318,7 @@ export interface SalesClosing {
   counterId: string;
   closedAt: string;
   tellerCount: number;
+  companyId?: string; // The teller's company: its Operator Admin receives the cash (entry 70)
   // Filled when Account submits its own count, which is when the totals become visible.
   accountCount?: number;
   accountBy?: string;
@@ -423,6 +438,7 @@ export interface Db {
   closeCodes: CloseCode[];
   closings: SalesClosing[];
   openings: CounterOpening[];
+  tellerAccess?: TellerAccess[]; // Set by each Operator Admin (entry 70)
   queueCounts: QueueCount[];
   reservations?: Reservation[]; // Missing in data saved before entry 45
   walletTopUps?: WalletTopUp[]; // Terminal fee wallets (entry 47)

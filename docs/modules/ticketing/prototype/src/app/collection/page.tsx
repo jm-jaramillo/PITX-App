@@ -2,17 +2,24 @@
 
 import { useState } from "react";
 import { peso } from "@/lib/format";
-import { submitCollection, useDb } from "@/lib/store";
+import { closingCompanyId, generateCloseCode, submitCollection, useDb } from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
 
-export default function DailyCollectionPage() {
+// Teller Remittance (entry 70): closing sales is between the bus company and its own tellers.
+// The Operator Admin gives a teller a one-use close code, then counts the teller's cash blind.
+// The teller's count and the system cash show only after the operator submits.
+
+export default function TellerRemittancePage() {
   const db = useDb();
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const companyId = db.session?.companyId;
 
   const counterCode = (id: string) => db.counters.find((c) => c.id === id)?.code ?? "-";
-  const waiting = db.closings.filter((c) => !c.reconciledAt);
-  const done = db.closings.filter((c) => c.reconciledAt).slice().reverse();
+  const mine = db.closings.filter((c) => closingCompanyId(db, c) === companyId);
+  const waiting = mine.filter((c) => !c.reconciledAt);
+  const done = mine.filter((c) => c.reconciledAt).slice().reverse();
+  const openCodes = db.closeCodes.filter((c) => !c.used && c.companyId === companyId);
 
   function submit(id: string) {
     const value = counts[id] ?? "";
@@ -21,17 +28,26 @@ export default function DailyCollectionPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <PageTitle
-          sub={
-            <>
-          Count each Teller&apos;s cash and enter it. The Teller&apos;s count and the system total only appear after you submit.
-        </>
-          }
-        >
-          Daily Collection
-        </PageTitle>
-      </div>
+      <PageTitle sub="Give your teller a close code, then count their cash. Their count and the system cash show after you submit.">
+        Teller Remittance
+      </PageTitle>
+
+      <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold">Close codes</h2>
+        <p className="text-sm text-slate-600">Give one to a teller who is ready to close. Each code works once, for your tellers only.</p>
+        <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white" onClick={() => generateCloseCode()}>
+          New close code
+        </button>
+        {openCodes.length > 0 && (
+          <ul className="flex flex-wrap gap-2 pt-1">
+            {openCodes.map((c) => (
+              <li key={c.code} className="rounded bg-brand-tint px-3 py-1 font-mono font-semibold text-brand">
+                {c.code}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="space-y-2">
         <p className="section-head">To count · {waiting.length}</p>
@@ -78,7 +94,7 @@ export default function DailyCollectionPage() {
               {waiting.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
-                    No closed sales waiting for a count.
+                    No teller is waiting for a count.
                   </td>
                 </tr>
               )}
@@ -88,7 +104,7 @@ export default function DailyCollectionPage() {
       </section>
 
       <section className="space-y-2">
-        <p className="section-head">Reconciled · {done.length}</p>
+        <p className="section-head">Received · {done.length}</p>
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-sm">
             <thead className="text-left text-xs">
@@ -97,7 +113,7 @@ export default function DailyCollectionPage() {
                 <th className="px-3 py-2">Teller</th>
                 <th className="px-3 py-2">Counter</th>
                 <th className="px-3 py-2 text-right">Teller count</th>
-                <th className="px-3 py-2 text-right">Cashier count</th>
+                <th className="px-3 py-2 text-right">Your count</th>
                 <th className="px-3 py-2 text-right">System cash</th>
                 <th className="px-3 py-2 text-right">Over / short</th>
                 <th className="px-3 py-2">Counted by</th>
@@ -124,7 +140,7 @@ export default function DailyCollectionPage() {
               {done.length === 0 && (
                 <tr>
                   <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
-                    Nothing reconciled yet.
+                    Nothing received yet.
                   </td>
                 </tr>
               )}

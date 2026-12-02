@@ -37,6 +37,40 @@ sections 2 and 3).
 
 ---
 
+## 70 · Roles reset: tellers sell, operators run their tellers, PITX Cashier monitors (2 Dec)
+
+Asked: selling belongs to the Teller; the Operator Admin handles role-based access of their tellers; close sales is between the operator and their teller; the manifest has no not-boarded, so does everyone ride?; the PITX Cashier only monitors teller operations, no data or high-level reports.
+
+| Role | Before | Now |
+|---|---|---|
+| Teller | POS, Close Sales (code from PITX Admin, cash to PITX Cashier) | POS and Close Sales. Close code comes from **their Operator Admin**, cash goes to **their Operator Admin** |
+| Operator Admin | Could sell in POS and close sales | No POS, no Close Sales. New **Teller Access** and **Teller Remittance** pages |
+| PITX Cashier | Daily Collection (counted every teller's cash, saw amounts) | **Teller Monitor** only: status and times, no amounts, no ticket counts |
+| PITX Admin | Gave close codes in Approvals | Close codes removed from Approvals |
+
+**Teller Access (Operator Admin)**
+- Lists the company's tellers (anyone who sold for it shows up on their own) and lets the operator add one by sign-in name.
+- Per teller: counter (Any of ours or one booth), **Sell**, **Refund / void**, **Ask reprint**, and Access **On / Off**.
+- New tellers start with Sell and Ask reprint on, Refund off.
+- Enforced: POS shows "Your Operator Admin hasn't allowed you to sell tickets" and blocks the sale; refunds and reprint requests are blocked the same way; Off or a different counter blocks everything.
+
+**Teller Remittance (Operator Admin)**
+- "New close code": one-use, works only for this company's tellers.
+- To count / Received tables, own tellers only. Blind count as before: the teller's count and system cash show after the operator submits.
+
+**Teller Monitor (PITX Cashier)**
+- Tiles: Counters selling, Closed today, Not opened properly, Counters idle.
+- Per teller today: Counter, Bus company, Teller, Opened, Opening checks, Last sale, Closed, Status (Selling, Selling not opened, Closed cash with operator, Remitted).
+
+**Manifest**
+- Sample data had every passenger on a departed trip as Boarded. Now about 1 in 20 is a no-show.
+- Once the bus has left, "Not boarded" reads **No-show** in red, with the count in the trip line. Fixed "Bay Bay 19" there too.
+
+- Checked: Genesis Operator Admin sees no POS or Close Sales; turned Sell off for GNSIS Teller 1, who then got the block in POS; operator's close code 750690 closed the teller's sales; Cashier monitor lists every teller with no amounts; CLA0400 04:00 manifest shows 48 boarded, No-show: 1. Typecheck, lint, and book, reserve, fees and alerts tests pass.
+- Old browser data keeps its all-boarded sample until the sample week renews (next day) or the data is reset.
+
+---
+
 ## 69 · Seat sales vs revenue first, bus-shaped seat map, invoice back on the pass (2 Dec)
 
 Asked: Overview should lead with seat sales vs actual revenue, with icons; fewer opening checks; Adult = Regular; a seat map that looks like a bus (door, driver); senior/PWD = priority seating; blocked = reserved; invoice back on the pass at 20:9; POS leads with route and date, reservation lookup below; print the plate no. and body no.

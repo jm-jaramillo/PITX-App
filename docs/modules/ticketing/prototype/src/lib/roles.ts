@@ -1,10 +1,11 @@
 import type { Role } from "./types";
 
-// Five users (team review, 9 Nov):
+// Five users (team review, 9 Nov; roles reset in entry 70):
 //   PITX Admin     runs the module: approvals, reports, ticket availability, manifest
-//   PITX Cashier   receives the tellers' remittance (Daily Collection)
-//   Operator Admin the bus company's admin: sells, sees its own company only
-//   Teller         sells at the company's counter
+//   PITX Cashier   monitors the tellers' counters (open, selling, closed, remitted). No sales data
+//   Operator Admin the bus company's admin: sets what its tellers may do, gives the close code,
+//                  receives and counts its tellers' cash. Does not sell
+//   Teller         sells at the company's counter, closes sales and remits to its Operator Admin
 //   Passenger      buys online: holds seats, pays, gets the e-ticket
 const OPS: Role[] = ["Operator Admin", "Teller"];
 
@@ -14,11 +15,14 @@ const OPS: Role[] = ["Operator Admin", "Teller"];
 export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/", label: "Overview", roles: [...OPS, "PITX Admin"] },
   { href: "/book", label: "Book a Trip", roles: ["Passenger"] },
-  { href: "/pos", label: "POS Ticketing", roles: OPS },
+  { href: "/pos", label: "POS Ticketing", roles: ["Teller"] },
   // Passengers see the same live board, view only (entry 43).
   { href: "/availability", label: "Ticket Availability", roles: [...OPS, "PITX Admin", "Passenger"] },
-  { href: "/close", label: "Close Sales", roles: OPS },
-  { href: "/collection", label: "Daily Collection", roles: ["PITX Cashier"] },
+  { href: "/close", label: "Close Sales", roles: ["Teller"] },
+  // The teller's cash goes to their own Operator Admin (entry 70).
+  { href: "/collection", label: "Teller Remittance", roles: ["Operator Admin"] },
+  { href: "/tellers", label: "Teller Access", roles: ["Operator Admin"] },
+  { href: "/monitor", label: "Teller Monitor", roles: ["PITX Cashier"] },
   { href: "/manifest", label: "Manifest", roles: [...OPS, "PITX Admin"] },
   { href: "/approvals", label: "Approvals", roles: ["PITX Admin"] },
   { href: "/reports", label: "Reports", roles: [...OPS, "PITX Admin"] },
@@ -43,9 +47,9 @@ export function isCompanyRole(role: Role): boolean {
   return role === "Operator Admin" || role === "Teller";
 }
 
-/** Sells, refunds and reprints at a counter. */
+/** Sells, refunds and reprints at a counter. Tellers only (entry 70). */
 export function sells(role: Role | undefined): boolean {
-  return role === "Teller" || role === "Operator Admin";
+  return role === "Teller";
 }
 
 /** Sets the unit (bus) for a trip. */

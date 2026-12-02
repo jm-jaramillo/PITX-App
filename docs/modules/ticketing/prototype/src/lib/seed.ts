@@ -340,7 +340,7 @@ function counterDay(db: Db, today: string, now: number): Pick<Db, "openings" | "
     checks: db.settings.openingChecks,
   }));
 
-  // Four tellers already closed: two wait for the PITX Cashier, two are counted (one is short).
+  // Four tellers already closed: two wait for their Operator Admin, two are counted (one is short).
   const remit = shiftRemittance(db, today, today);
   const cashOf = (teller: string, counterId: string) =>
     remit.find((r) => r.teller === teller && r.counterId === counterId)?.Cash ?? 0;
@@ -355,10 +355,11 @@ function counterDay(db: Db, today: string, now: number): Pick<Db, "openings" | "
       counterId: s.counterId,
       closedAt,
       tellerCount: i === 1 ? cash - 100 : cash,
+      companyId: db.companies.find((c) => s.teller.startsWith(`${c.code} `))?.id,
       ...(i >= 2
         ? {
             accountCount: i === 3 ? cash - 100 : cash,
-            accountBy: "PITX Cashier (demo)",
+            accountBy: "Operator Admin (demo)",
             systemCash: cash,
             reconciledAt: new Date(Math.min(now, Date.parse(closedAt) + 20 * 60_000)).toISOString(),
           }
