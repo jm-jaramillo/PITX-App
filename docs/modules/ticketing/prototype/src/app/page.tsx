@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { PeriodPicker, periodLabel, type Period } from "@/components/period-picker";
+import { PeriodPicker, periodLabel, periodTitle, type Period } from "@/components/period-picker";
 import { peso, properCase, todayManila } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { averageTicketTime, minSec } from "@/lib/reports";
 import { routeDemand, scopedTickets, scopedTrips, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
 import { RouteDemandTable } from "@/components/route-demand";
 import { RouteSales } from "@/components/route-sales";
+import { MonthRace } from "@/components/month-race";
 import { PageTitle } from "@/components/page-title";
 import { BarList, HourBars } from "@/components/charts";
 import { PAYMENT_METHODS } from "@/lib/types";
@@ -77,10 +78,12 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle sub={`${company ? `${properCase(company.name)} · ` : ""}${periodLabel(period, today)}${periodLabel(period, today) === dates ? "" : `, ${dates}`}. The details are in Reports.`}>
+      <PageTitle sub={`${company ? `${properCase(company.name)} · ` : ""}${periodLabel(period, today)}${periodLabel(period, today) === dates ? "" : `, ${dates}`}. The details are in Reports.`}
+        when={periodTitle(period, today)}
+        aside={<PeriodPicker value={period} today={today} onChange={setPeriod} />}
+      >
         Overview
       </PageTitle>
-      <PeriodPicker value={period} today={today} onChange={setPeriod} />
 
       <section className="space-y-2">
         <p className="section-head">Tickets</p>
@@ -114,6 +117,9 @@ export default function OverviewPage() {
 
       {/* Operators run many routes: how the period's sales split across them (entry 61). */}
       {!isTeller && <RouteSales db={db} from={from} to={to} showCompany={isAdmin} />}
+
+      {/* This month vs the months before, as a scoreboard (entry 65). */}
+      {!isTeller && <MonthRace db={db} today={today} companyId={isAdmin ? "" : (db.session?.companyId ?? "")} showCompany={isAdmin} />}
 
       <section className="grid gap-3 lg:grid-cols-3">
         <div className="rounded-lg border border-slate-200 bg-white p-4 lg:col-span-2">

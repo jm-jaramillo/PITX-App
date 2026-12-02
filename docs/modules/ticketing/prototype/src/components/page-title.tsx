@@ -13,7 +13,21 @@ export const DemoNotice = createContext<string>("");
  * the h1 with a "?" that shows or hides the one-line description, and a small
  * "Demo data" tag whose details show on hover.
  */
-export function PageTitle({ children, sub, className = "" }: { children: ReactNode; sub?: ReactNode; className?: string }) {
+export function PageTitle({
+  children,
+  sub,
+  when,
+  aside,
+  className = "",
+}: {
+  children: ReactNode;
+  sub?: ReactNode;
+  /** The report date or month in words, printed beside the title (entry 65). */
+  when?: string;
+  /** Controls on the right of the title, e.g. the period picker. */
+  aside?: ReactNode;
+  className?: string;
+}) {
   const pathname = usePathname();
   const notice = useContext(DemoNotice);
   const [help, setHelp] = useState(false);
@@ -31,8 +45,8 @@ export function PageTitle({ children, sub, className = "" }: { children: ReactNo
   }, []);
   return (
     <div className={`page-sticky ${className}`}>
-      <div className="page-head">
-        <div>
+      <div className="page-head flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
           <p className="eyebrow">Ticketing &amp; Boarding{section ? ` · ${section}` : ""}</p>
           <h1>
             {children}
@@ -60,8 +74,10 @@ export function PageTitle({ children, sub, className = "" }: { children: ReactNo
               </>
             )}
           </h1>
+          {when && <p className="mt-0.5 text-sm font-semibold text-slate-600">{when}</p>}
           {sub && <p className={`subtle page-help${help ? "" : " hidden"}`}>{sub}</p>}
         </div>
+        {aside}
       </div>
     </div>
   );

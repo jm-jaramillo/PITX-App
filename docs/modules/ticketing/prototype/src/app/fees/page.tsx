@@ -17,7 +17,7 @@ import {
 } from "@/lib/terminal-fees";
 import { WALLET_METHODS, type WalletMethod } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
-import { PeriodPicker, type Period } from "@/components/period-picker";
+import { PeriodPicker, periodTitle, type Period } from "@/components/period-picker";
 
 // Terminal Fee Collection (entry 47). Operator Admin: own wallet and dispatch fees.
 // PITX Admin: every operator, the fee setting, and the gateway charge PITX carries.
@@ -129,7 +129,7 @@ export default function TerminalFeesPage() {
 
   return (
     <div className="space-y-5">
-      <PageTitle>Terminal Fees</PageTitle>
+      <PageTitle when={periodTitle(period, todayManila())}>Terminal Fees</PageTitle>
 
       <ol className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
         {STEPS.map(([title, text], i) => (

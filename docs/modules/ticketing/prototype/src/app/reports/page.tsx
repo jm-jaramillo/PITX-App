@@ -22,7 +22,7 @@ import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip } from "@/lib/types
 import { PageTitle } from "@/components/page-title";
 import { RouteDemandTable } from "@/components/route-demand";
 import { TripList } from "@/components/trip-list";
-import { PeriodPicker, periodLabel } from "@/components/period-picker";
+import { PeriodPicker, periodTitle } from "@/components/period-picker";
 
 // Reports (entry 35): Tickets Sold and Daily Trips merged in. One set of filters drives the
 // ticket list, passengers by route and the breakdowns. Farebox revenue = fares of tickets
@@ -207,14 +207,14 @@ export default function ReportsPage() {
     }
   }
 
-  const range = periodLabel({ from: f.from, to: f.to }, today);
+  const when = periodTitle({ from: f.from, to: f.to }, today);
   const th = "px-3 py-2";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <PageTitle className="mr-auto" sub="Tickets sold, passengers by route, daily trips and the booth reports. The filters below apply to every tab except Daily trips.">
-          Reports · {range}
+        <PageTitle className="mr-auto" when={when} sub="Tickets sold, passengers by route, daily trips and the booth reports. The filters below apply to every tab except Daily trips.">
+          Reports
         </PageTitle>
         <label className="no-print">
           Search or scan

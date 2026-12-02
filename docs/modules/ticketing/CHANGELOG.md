@@ -37,6 +37,23 @@ sections 2 and 3).
 
 ---
 
+## 65 · Smaller period picker, date beside the title, month scoreboard, menus close on outside click (2 Dec)
+
+Asked: the period buttons filled the screen more than the data; print the date or month near the title; compare this month with other months like a game scoreboard; the account menu should hide on a click outside.
+
+| Part | Detail |
+|---|---|
+| Period picker | One small dropdown (Today, Yesterday, This week, Last 7 days, This month, Last month, Custom dates). From and To show only for Custom dates. Overview has it on the title row. Same picker on Reports and Terminal Fees |
+| Date by the title | Under Overview, Reports and Terminal Fees: "Today, Wed 2 Dec 2026", "Yesterday, ...", "December 2026 (to date)", "1 to 7 Dec 2026" or "28 Nov to 2 Dec 2026" |
+| This month vs other months (Overview, Operator Admin and PITX Admin) | Revenue or Tickets. Tiles: this month so far; change against the same days last month (▲ up / ▼ down with %); pace for the whole month against last month's close; month rank among the last six by sales per day (🏆 when it's the best). Bars of sales per day for the six months. Route race: top 8 routes this month so far, 🥇🥈🥉, rank move (▲/▼) and change against the same days last month |
+| Menus | The account menu (and the other row menus) close on a click outside or Esc |
+
+- The scoreboard always shows this month against the 5 before it, whatever period is picked.
+- Demo: the sample data only starts today, so days before it are made-up sales from each route's fare, the same every time and not saved (no storage cost). The panel says so. On PITX data only real tickets count.
+- Checked: Genesis Operator Admin, Dec 1 to 2 up 27.6% on Nov 1 to 2, rank #1 of 6, Clark International Airport moved ▲1. Account menu closes on outside click and Esc, stays open on inside clicks. Typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 64 · Capitals for headings only (2 Dec)
 
 Asked: all caps is fine for title blocks for now; route, destination and the rest should not be in capitals.

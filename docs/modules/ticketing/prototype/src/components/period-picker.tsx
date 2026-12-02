@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { addDays } from "@/lib/seed";
 
 // Report period for every Ticketing and Boarding dashboard (entry 58): opens on Today, with
@@ -36,6 +37,37 @@ export function periodLabel(period: Period, today: string): string {
   return period.from === period.to ? period.from : `${period.from} to ${period.to}`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const parts = (d: string) => ({ y: Number(d.slice(0, 4)), m: Number(d.slice(5, 7)) - 1, d: Number(d.slice(8, 10)) });
+
+/**
+ * The period in words, printed beside the page title (entry 65): "Today, Wed 2 Dec 2026",
+ * "December 2026", "1 to 7 Dec 2026" or "28 Nov to 2 Dec 2026".
+ */
+export function periodTitle(period: Period, today: string): string {
+  const a = parts(period.from);
+  const b = parts(period.to);
+  if (period.from === period.to) {
+    const day = DAYS[new Date(`${period.from}T12:00:00Z`).getUTCDay()];
+    const text = `${day} ${a.d} ${MONTHS[a.m]} ${a.y}`;
+    if (period.from === today) return `Today, ${text}`;
+    if (period.from === addDays(today, -1)) return `Yesterday, ${text}`;
+    return text;
+  }
+  const monthEnd = addDays(`${addDays(`${period.to.slice(0, 7)}-28`, 4).slice(0, 7)}-01`, -1);
+  const wholeMonth = a.y === b.y && a.m === b.m && a.d === 1 && (period.to === monthEnd || period.to === today);
+  if (wholeMonth) return `${LONG_MONTHS[a.m]} ${a.y}${period.to === today && period.to !== monthEnd ? " (to date)" : ""}`;
+  if (a.y === b.y && a.m === b.m) return `${a.d} to ${b.d} ${MONTHS[b.m]} ${b.y}`;
+  if (a.y === b.y) return `${a.d} ${MONTHS[a.m]} to ${b.d} ${MONTHS[b.m]} ${b.y}`;
+  return `${a.d} ${MONTHS[a.m]} ${a.y} to ${b.d} ${MONTHS[b.m]} ${b.y}`;
+}
+
+/**
+ * The report period as one small dropdown (entry 65): the quick picks plus "Custom dates",
+ * which shows From and To. Replaces the row of buttons that took more room than the data.
+ */
 export function PeriodPicker({
   value,
   today,
@@ -48,41 +80,51 @@ export function PeriodPicker({
   className?: string;
 }) {
   const presets = periodPresets(today);
-  // On the 1st, Today and This month are the same dates: light up the first only.
-  const active = presets.find((p) => p.from === value.from && p.to === value.to)?.label;
+  // On the 1st, Today and This month are the same dates: pick the first.
+  const active = presets.find((p) => p.from === value.from && p.to === value.to)?.label ?? "";
+  const [custom, setCustom] = useState(false);
+  const showDates = custom || !active;
   return (
-    <div className={`no-print flex flex-wrap items-end gap-2 ${className}`} role="group" aria-label="Report period">
-      <div className="flex flex-wrap gap-1">
-        {presets.map((p) => {
-          const on = p.label === active;
-          return (
-            <button
-              key={p.label}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onChange({ from: p.from, to: p.to })}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                on ? "border-brand bg-brand text-white" : "border-slate-300 bg-white text-slate-700 hover:border-brand"
-              }`}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-      <label className="min-w-36 text-xs">
-        From
-        <input
-          type="date"
-          value={value.from}
-          max={value.to}
-          onChange={(e) => onChange({ from: e.target.value || today, to: value.to < (e.target.value || today) ? e.target.value || today : value.to })}
-        />
-      </label>
-      <label className="min-w-36 text-xs">
-        To
-        <input type="date" value={value.to} min={value.from} onChange={(e) => onChange({ from: value.from, to: e.target.value || today })} />
-      </label>
+    <div className={`no-print flex flex-wrap items-center gap-2 text-sm ${className}`} role="group" aria-label="Report period">
+      <select
+        aria-label="Period"
+        className="!w-auto rounded-md border border-slate-300 bg-white py-1.5 pl-3 pr-8 text-sm font-semibold text-slate-800"
+        value={showDates ? "custom" : active}
+        onChange={(e) => {
+          if (e.target.value === "custom") return setCustom(true);
+          setCustom(false);
+          const p = presets.find((x) => x.label === e.target.value);
+          if (p) onChange({ from: p.from, to: p.to });
+        }}
+      >
+        {presets.map((p) => (
+          <option key={p.label} value={p.label}>
+            {p.label}
+          </option>
+        ))}
+        <option value="custom">Custom dates</option>
+      </select>
+      {showDates && (
+        <>
+          <input
+            type="date"
+            aria-label="From"
+            className="!w-auto rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+            value={value.from}
+            max={value.to}
+            onChange={(e) => onChange({ from: e.target.value || today, to: value.to < (e.target.value || today) ? e.target.value || today : value.to })}
+          />
+          <span className="text-slate-500">to</span>
+          <input
+            type="date"
+            aria-label="To"
+            className="!w-auto rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+            value={value.to}
+            min={value.from}
+            onChange={(e) => onChange({ from: value.from, to: e.target.value || today })}
+          />
+        </>
+      )}
     </div>
   );
 }

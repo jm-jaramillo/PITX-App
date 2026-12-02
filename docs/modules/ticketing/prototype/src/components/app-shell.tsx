@@ -296,6 +296,22 @@ function Shell({ children }: { children: ReactNode }) {
     }
   }, [onSite, user, session, db, operatorCompany, sessionStale]);
 
+  // Menus (account, row menus) close on a click outside them or Esc (entry 65).
+  useEffect(() => {
+    const closeAll = (keep?: Node | null) =>
+      document.querySelectorAll<HTMLDetailsElement>("details.row-menu[open]").forEach((d) => {
+        if (!keep || !d.contains(keep)) d.open = false;
+      });
+    const onPointer = (e: PointerEvent) => closeAll(e.target as Node);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeAll();
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
   // On the site, read real PITX trips once per page load (live.ts).
   const [live, setLive] = useState<LiveState>(liveState);
   const [navCollapsed, setNavCollapsed] = useState(() => window.innerWidth < 860);
