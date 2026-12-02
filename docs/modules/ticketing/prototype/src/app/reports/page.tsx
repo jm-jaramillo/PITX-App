@@ -18,6 +18,7 @@ import {
 } from "@/lib/reports";
 import { routeDemand, scopedTickets, scopedTrips, tripCompanyId, useDb } from "@/lib/store";
 import { CompanyRouteReport } from "@/components/company-report";
+import { MonthRace } from "@/components/month-race";
 import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { RouteDemandTable } from "@/components/route-demand";
@@ -28,7 +29,7 @@ import { PeriodPicker, periodTitle } from "@/components/period-picker";
 // ticket list, passengers by route and the breakdowns. Farebox revenue = fares of tickets
 // not voided. Tellers count their cash blind at Close Sales, so they see no peso totals.
 
-const TABS = ["Tickets sold", "By bus company", "Passengers by route", "Breakdowns", "Daily trips", "Remittance and KPI"] as const;
+const TABS = ["Tickets sold", "By bus company", "Month vs month", "Passengers by route", "Breakdowns", "Daily trips", "Remittance and KPI"] as const;
 type Tab = (typeof TABS)[number];
 const PAGE = 50;
 const SOURCES = ["On-site", "Online"] as const;
@@ -353,7 +354,7 @@ export default function ReportsPage() {
       </div>
 
       <div className="no-print flex flex-wrap gap-2" role="tablist" aria-label="Report">
-        {TABS.filter((t) => t !== "Remittance and KPI" || !isTeller).map((t) => (
+        {TABS.filter((t) => (t !== "Remittance and KPI" && t !== "Month vs month") || !isTeller).map((t) => (
           <button
             key={t}
             type="button"
@@ -507,6 +508,9 @@ export default function ReportsPage() {
       )}
 
       {tab === "Daily trips" && <TripList />}
+
+      {/* This month against the months before (entry 66, moved from the Overview). */}
+      {tab === "Month vs month" && !isTeller && <MonthRace db={db} today={today} companyId={companyId} showCompany={isAdmin && !companyId} />}
 
       {tab === "Remittance and KPI" && !isTeller && <BoothReports from={f.from} to={f.to} companyId={companyId} target={target} />}
     </div>

@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 66 · Overview is recent and ahead, history in Reports (2 Dec)
+
+Asked: move "This month vs other months" to Reports. The Overview is just today up to the last 7 days, then the future bookings. All old history goes in Reports.
+
+| Part | Detail |
+|---|---|
+| Overview period | Today, Yesterday, Last 7 days, Tomorrow, Next 7 days. No This month, Last month or custom dates |
+| Overview, new "Advance bookings · next 7 days" | One card per day ahead: tickets already sold, trips, and % of seats sold with a bar. Click a day to show it on the Overview (the dropdown and the title show that date) |
+| Reports, new tab "Month vs month" | The scoreboard from entry 65, moved from the Overview. Operator Admin sees their company; PITX Admin all companies, or the operator picked. Not for tellers |
+| Reports and Terminal Fees period | Unchanged: Today to Last month, plus Custom dates |
+
+- Checked: Genesis Overview shows 7 day cards (41 tickets sold ahead); Sat 5 Dec card shows 5 tickets with "Sat 5 Dec 2026" in the dropdown and title; Reports "Month vs month" shows the scoreboard. Typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 65 · Smaller period picker, date beside the title, month scoreboard, menus close on outside click (2 Dec)
 
 Asked: the period buttons filled the screen more than the data; print the date or month near the title; compare this month with other months like a game scoreboard; the account menu should hide on a click outside.

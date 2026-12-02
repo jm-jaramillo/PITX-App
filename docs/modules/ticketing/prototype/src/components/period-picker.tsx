@@ -27,8 +27,16 @@ export function periodPresets(today: string): { label: string; from: string; to:
     { label: "Last 7 days", from: addDays(today, -6), to: today },
     { label: "This month", from: monthStart(today), to: today },
     { label: "Last month", from: monthStart(lastMonthEnd), to: lastMonthEnd },
+    // Overview only (entry 66): trips ahead, for advance bookings.
+    { label: "Tomorrow", from: addDays(today, 1), to: addDays(today, 1) },
+    { label: "Next 7 days", from: addDays(today, 1), to: addDays(today, 7) },
   ];
 }
+
+/** Reports and Terminal Fees: history. */
+export const REPORT_CHOICES = ["Today", "Yesterday", "This week", "Last 7 days", "This month", "Last month"];
+/** Overview (entry 66): the last week to the week ahead. Older history is in Reports. */
+export const OVERVIEW_CHOICES = ["Today", "Yesterday", "Last 7 days", "Tomorrow", "Next 7 days"];
 
 /** "Today", "Yesterday", "This month"... or the dates themselves. */
 export function periodLabel(period: Period, today: string): string {
@@ -54,6 +62,7 @@ export function periodTitle(period: Period, today: string): string {
     const text = `${day} ${a.d} ${MONTHS[a.m]} ${a.y}`;
     if (period.from === today) return `Today, ${text}`;
     if (period.from === addDays(today, -1)) return `Yesterday, ${text}`;
+    if (period.from === addDays(today, 1)) return `Tomorrow, ${text}`;
     return text;
   }
   const monthEnd = addDays(`${addDays(`${period.to.slice(0, 7)}-28`, 4).slice(0, 7)}-01`, -1);
@@ -72,24 +81,28 @@ export function PeriodPicker({
   value,
   today,
   onChange,
+  choices = REPORT_CHOICES,
+  allowCustom = true,
   className = "",
 }: {
   value: Period;
   today: string;
   onChange: (next: Period) => void;
+  choices?: string[];
+  allowCustom?: boolean;
   className?: string;
 }) {
-  const presets = periodPresets(today);
+  const presets = periodPresets(today).filter((p) => choices.includes(p.label));
   // On the 1st, Today and This month are the same dates: pick the first.
   const active = presets.find((p) => p.from === value.from && p.to === value.to)?.label ?? "";
   const [custom, setCustom] = useState(false);
-  const showDates = custom || !active;
+  const showDates = allowCustom && (custom || !active);
   return (
     <div className={`no-print flex flex-wrap items-center gap-2 text-sm ${className}`} role="group" aria-label="Report period">
       <select
         aria-label="Period"
         className="!w-auto rounded-md border border-slate-300 bg-white py-1.5 pl-3 pr-8 text-sm font-semibold text-slate-800"
-        value={showDates ? "custom" : active}
+        value={showDates ? "custom" : active || "picked"}
         onChange={(e) => {
           if (e.target.value === "custom") return setCustom(true);
           setCustom(false);
@@ -102,7 +115,12 @@ export function PeriodPicker({
             {p.label}
           </option>
         ))}
-        <option value="custom">Custom dates</option>
+        {allowCustom && <option value="custom">Custom dates</option>}
+        {!active && !allowCustom && (
+          <option value="picked" disabled>
+            {periodTitle(value, today)}
+          </option>
+        )}
       </select>
       {showDates && (
         <>

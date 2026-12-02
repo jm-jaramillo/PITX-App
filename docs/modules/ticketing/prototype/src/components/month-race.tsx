@@ -49,7 +49,7 @@ export function MonthRace({ db, today, companyId, showCompany }: { db: Db; today
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="section-head">This month vs other months</p>
-          <p className="text-xs text-slate-500">Always {monthName(current.month)} so far against the 5 months before, whatever period is picked above.</p>
+          <p className="text-xs text-slate-500">Always {monthName(current.month)} so far against the 5 months before, whatever period is picked.</p>
         </div>
         <div className="inline-flex rounded-md border border-slate-200 p-0.5 text-xs" role="group" aria-label="Measure">
           {(["revenue", "tickets"] as const).map((m) => (
