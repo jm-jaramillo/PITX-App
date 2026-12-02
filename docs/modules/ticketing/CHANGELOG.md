@@ -37,6 +37,22 @@ sections 2 and 3).
 
 ---
 
+## 68 · POS: shorter trip list, destinations by name, one contact per booking (2 Dec)
+
+Asked: the trip list shows too much; destination letters (C, M) are too short; Clark airport is not a town and "Trip Scheduling destinations" is not a province; the passenger boxes are too blocky, so one email for all and just list the names.
+
+| Part | Before | Now |
+|---|---|---|
+| Trip list | "11:00 · PITX to MARIVELES, BATAAN · MA21100 · High capacity · 58 left · Available" | "11:00 · Mariveles, Bataan · 58 seats left". The status shows only when not Available (e.g. Last Few Seats) |
+| Destination filter | Province and Town dropdowns, then first-letter buttons | One row of buttons with the full destination names, plus All. Time of day stays |
+| Contact | Contact no. and email per seat | One contact no. and one "Email for the invoice" for the booking, saved on every ticket. The e-invoice goes to that email |
+| Passengers | A box per seat | A compact table: Seat, Passenger name, Fare type, Fare. ID no. shows under the row only for Student, Senior and PWD. ★ marks Senior / PWD seats |
+
+- A cash reservation brought to the booth fills the contact and email from its passengers.
+- Checked: Genesis teller, 3 Dec, trips read "04:00 · Clark International Airport · 50 seats left" and "11:00 · Mariveles, Bataan · 58 seats left"; sold seats 9 (Senior), 13 and 15 with one email, all 3 tickets carry it, one e-invoice with 1 Senior and 2 Adult lines, P1,064.00. Typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 67 · Boarding pass only, invoice by email, Victory Liner style (2 Dec)
 
 Asked (after a Victory Liner conductor's ticket): make a boarding pass version, and put the invoice details in the email.

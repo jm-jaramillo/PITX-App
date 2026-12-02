@@ -6,7 +6,8 @@ import { InfoTip } from "@/components/info-tip";
 import { OpenCounter } from "@/components/open-counter";
 import { SeatMap } from "@/components/seat-map";
 import { prioritySeats } from "@/lib/seat-layouts";
-import { peso, properCase, todayManila } from "@/lib/format";
+import { peso, todayManila } from "@/lib/format";
+import { routeName } from "@/lib/reports";
 import { groupHref } from "@/lib/paths";
 import {
   computeFare,
@@ -55,9 +56,11 @@ function Pos() {
   const [error, setError] = useState<string | null>(null);
   // KPI 11: the transaction starts when the Teller picks the first seat.
   const [startedAt, setStartedAt] = useState<string | undefined>();
-  const [provinceId, setProvinceId] = useState("");
-  const [townId, setTownId] = useState("");
-  const [letter, setLetter] = useState("");
+  // Destination filter by route (entry 68): full names, not province and town or first letters.
+  const [dest, setDest] = useState("");
+  // One contact no. and email for the whole booking (entry 68); the invoice goes to that email.
+  const [contact, setContact] = useState("");
+  const [email, setEmail] = useState("");
   const [timeRange, setTimeRange] = useState<keyof typeof TIME_RANGES>("All");
   // Collecting a cash reservation made online (entry 45).
   const [resRef, setResRef] = useState("");
@@ -69,16 +72,12 @@ function Pos() {
   const routeOf = (routeId: string) => db.routes.find((r) => r.id === routeId);
   const destinationOf = (routeId: string) => {
     const route = routeOf(routeId);
-    return properCase(db.towns.find((t) => t.id === route?.townId)?.description ?? route?.denomination ?? route?.description ?? "");
+    return routeName(route?.description ?? "");
   };
   const openRoutes = [...new Set(openTrips.map((t) => t.routeId))];
-  const provinceIds = new Set(openRoutes.map((id) => routeOf(id)?.provinceId));
-  const townIds = new Set(openRoutes.filter((id) => !provinceId || routeOf(id)?.provinceId === provinceId).map((id) => routeOf(id)?.townId));
-  const letters = [...new Set(openRoutes.map((id) => destinationOf(id).charAt(0).toUpperCase()))].sort();
+  const destinations = openRoutes.map((id) => ({ id, name: destinationOf(id) })).sort((a, b) => a.name.localeCompare(b.name));
   const trips = openTrips
-    .filter((t) => !provinceId || routeOf(t.routeId)?.provinceId === provinceId)
-    .filter((t) => !townId || routeOf(t.routeId)?.townId === townId)
-    .filter((t) => !letter || destinationOf(t.routeId).toUpperCase().startsWith(letter))
+    .filter((t) => !dest || t.routeId === dest)
     .filter((t) => TIME_RANGES[timeRange](Number(t.time.slice(0, 2))));
   const trip = trips.find((t) => t.id === tripId);
   const route = db.routes.find((r) => r.id === trip?.routeId);
@@ -127,9 +126,9 @@ function Pos() {
     const r = found.reservation;
     const resTrip = db.trips.find((t) => t.id === r.tripId);
     if (tripId) releaseSeats(tripId);
-    setProvinceId("");
-    setTownId("");
-    setLetter("");
+    setDest("");
+    setContact(r.passengers.find((p) => p.contactNo)?.contactNo ?? "");
+    setEmail(r.passengers.find((p) => p.email)?.email ?? "");
     setTimeRange("All");
     if (resTrip) setDate(resTrip.date);
     setTripId(r.tripId);
@@ -145,6 +144,8 @@ function Pos() {
     if (tripId) releaseSeats(tripId);
     setTripId(next);
     setPassengers([]);
+    setContact("");
+    setEmail("");
     setStartedAt(undefined);
     setError(null);
   }
@@ -156,7 +157,7 @@ function Pos() {
   function submit(event: FormEvent) {
     event.preventDefault();
     const result = issueTickets(
-      { tripId, passengers, paymentMethod, tendered: received, paymentRef, startedAt, reservationId: reservation?.id },
+      { tripId, passengers: passengers.map((p) => ({ ...p, contactNo: contact.trim(), email: email.trim() })), paymentMethod, tendered: received, paymentRef, startedAt, reservationId: reservation?.id },
       today,
     );
     if (result.error) {
@@ -235,11 +236,11 @@ function Pos() {
                 <option value="">{trips.length ? "Select one" : "No upcoming trips for your company on this date"}</option>
                 {trips.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.time} · {properCase(db.routes.find((r) => r.id === t.routeId)?.description)} · {t.tripNo} ·{" "}
-                    {db.buses.find((b) => b.id === t.busId)?.busClass ? `${db.buses.find((b) => b.id === t.busId)?.busClass} · ` : ""}
+                    {/* Short (entry 68): time, destination, seats left; the status only when not Available. */}
+                    {t.time} · {destinationOf(t.routeId)} ·{" "}
                     {t.busId
-                      ? `${ticketAvailability(db, t).left} left · ${ticketAvailability(db, t).status}`
-                      : "unit not set"}
+                      ? `${ticketAvailability(db, t).left} seats left${ticketAvailability(db, t).status === "Available" ? "" : ` · ${ticketAvailability(db, t).status}`}`
+                      : "seat plan not set"}
                   </option>
                 ))}
               </select>
@@ -247,51 +248,17 @@ function Pos() {
           </div>
 
           <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label>
-                Province
-                <select
-                  value={provinceId}
-                  onChange={(e) => {
-                    setProvinceId(e.target.value);
-                    setTownId("");
-                  }}
-                >
-                  <option value="">All</option>
-                  {db.provinces
-                    .filter((p) => provinceIds.has(p.id))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {properCase(p.description)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Town
-                <select value={townId} onChange={(e) => setTownId(e.target.value)}>
-                  <option value="">All</option>
-                  {db.towns
-                    .filter((t) => townIds.has(t.id))
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {properCase(t.description)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </div>
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="First letter of destination">
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Destination">
               <span className="mr-1 text-xs font-semibold text-slate-600">Destination</span>
-              {["", ...letters].map((l) => (
+              {[{ id: "", name: "All" }, ...destinations].map((d) => (
                 <button
-                  key={l || "all"}
+                  key={d.id || "all"}
                   type="button"
-                  aria-pressed={letter === l}
-                  onClick={() => setLetter(l)}
-                  className={`rounded border px-2.5 py-1 text-sm ${letter === l ? "border-brand bg-brand font-semibold text-white" : "border-slate-300 bg-white"}`}
+                  aria-pressed={dest === d.id}
+                  onClick={() => setDest(d.id)}
+                  className={`rounded border px-2.5 py-1 text-sm ${dest === d.id ? "border-brand bg-brand font-semibold text-white" : "border-slate-300 bg-white"}`}
                 >
-                  {l || "All"}
+                  {d.name}
                 </button>
               ))}
             </div>
@@ -348,57 +315,68 @@ function Pos() {
               Nobody else can pick them until then.
             </p>
           )}
-          {passengers.map((p) => (
-            <fieldset key={p.seatNo} className="space-y-2 rounded border border-slate-200 p-3">
-              <legend className="px-1 text-xs font-semibold text-slate-600">
-                Seat {p.seatNo}
-                {route ? ` · ${peso(computeFare(route, p.fareType, counterId))}` : ""}
-                {priority.has(p.seatNo) ? " · Senior / PWD only" : ""}
-              </legend>
-              <label>
-                Passenger name
-                <input
-                  value={p.passengerName}
-                  onChange={(e) => editPassenger(p.seatNo, { passengerName: e.target.value })}
-                />
-              </label>
+          {passengers.length > 0 && (
+            <>
               <div className="grid gap-2 sm:grid-cols-2">
                 <label>
                   Contact no. (optional)
-                  <input
-                    inputMode="tel"
-                    value={p.contactNo}
-                    onChange={(e) => editPassenger(p.seatNo, { contactNo: e.target.value })}
-                  />
+                  <input inputMode="tel" value={contact} onChange={(e) => setContact(e.target.value)} />
                 </label>
                 <label>
-                  Email (optional)
-                  <input
-                    type="email"
-                    value={p.email}
-                    onChange={(e) => editPassenger(p.seatNo, { email: e.target.value })}
-                  />
+                  Email for the invoice (optional)
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </label>
               </div>
-              <label>
-                Fare type
-                <select
-                  value={p.fareType}
-                  onChange={(e) => editPassenger(p.seatNo, { fareType: e.target.value as FareType })}
-                >
-                  {FARE_TYPES.filter((f) => !priority.has(p.seatNo) || f === "Senior" || f === "PWD").map((f) => (
-                    <option key={f}>{f}</option>
-                  ))}
-                </select>
-              </label>
-              {p.fareType !== "Adult" && (
-                <label>
-                  {p.fareType} ID no.
-                  <input value={p.idNo} onChange={(e) => editPassenger(p.seatNo, { idNo: e.target.value })} />
-                </label>
-              )}
-            </fieldset>
-          ))}
+              <div className="rounded border border-slate-200">
+                <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] gap-2 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <span>Seat</span>
+                  <span>Passenger name</span>
+                  <span>Fare type</span>
+                  <span className="text-right">Fare</span>
+                </div>
+                {passengers.map((p) => (
+                  <div key={p.seatNo} className="border-b border-slate-100 px-2 py-1.5 last:border-b-0">
+                    <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] items-center gap-2">
+                      <span className="text-sm font-bold" title={priority.has(p.seatNo) ? "Senior / PWD only" : undefined}>
+                        {p.seatNo}
+                        {priority.has(p.seatNo) ? <span className="ml-0.5 text-violet-700">★</span> : null}
+                      </span>
+                      <input
+                        aria-label={`Seat ${p.seatNo} passenger name`}
+                        className="!py-1.5"
+                        value={p.passengerName}
+                        onChange={(e) => editPassenger(p.seatNo, { passengerName: e.target.value })}
+                      />
+                      <select
+                        aria-label={`Seat ${p.seatNo} fare type`}
+                        className="!py-1.5"
+                        value={p.fareType}
+                        onChange={(e) => editPassenger(p.seatNo, { fareType: e.target.value as FareType })}
+                      >
+                        {FARE_TYPES.filter((ft) => !priority.has(p.seatNo) || ft === "Senior" || ft === "PWD").map((ft) => (
+                          <option key={ft}>{ft}</option>
+                        ))}
+                      </select>
+                      <span className="text-right text-sm tabular-nums">{route ? peso(computeFare(route, p.fareType, counterId)) : ""}</span>
+                    </div>
+                    {p.fareType !== "Adult" && (
+                      <div className="mt-1 grid grid-cols-[3rem_1fr] gap-2">
+                        <span />
+                        <input
+                          aria-label={`Seat ${p.seatNo} ${p.fareType} ID no.`}
+                          placeholder={`${p.fareType} ID no.`}
+                          className="!py-1.5"
+                          value={p.idNo}
+                          onChange={(e) => editPassenger(p.seatNo, { idNo: e.target.value })}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {passengers.some((p) => priority.has(p.seatNo)) && <p className="text-[11px] text-slate-500">★ Senior / PWD seat</p>}
+            </>
+          )}
           <label>
             Payment
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
