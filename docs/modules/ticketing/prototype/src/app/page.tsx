@@ -7,7 +7,7 @@ import { UpcomingBookings } from "@/components/upcoming-bookings";
 import { peso, properCase, todayManila } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { averageTicketTime, minSec } from "@/lib/reports";
-import { routeDemand, scopedTickets, scopedTrips, seatCapacity, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
+import { departurePassed, routeDemand, scopedTickets, scopedTrips, seatCapacity, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
 import { BoardedIcon, GlobeIcon, PesoIcon, RefundIcon, SeatIcon, TicketIcon } from "@/components/ui-icons";
 import { RouteDemandTable } from "@/components/route-demand";
 import { RouteSales } from "@/components/route-sales";
@@ -42,6 +42,18 @@ export default function OverviewPage() {
   // trips with a unit, and the fares taken over the full-fare value of those seats.
   const running = trips.filter((t) => t.status !== "Cancelled" && t.busId);
   const runningIds = new Set(running.map((t) => t.id));
+  // Open seats only count on trips still to leave, like POS and the availability board (entry 72).
+  // Empty seats on trips that already left went unsold.
+  const gone = (t: (typeof running)[number]) => t.status === "Departed" || departurePassed(t);
+  const soldOn = (list: typeof running) => {
+    const ids = new Set(list.map((t) => t.id));
+    return sold.filter((t) => ids.has(t.tripId)).length;
+  };
+  const toLeave = running.filter((t) => !gone(t));
+  const left = running.filter(gone);
+  const openSeats = Math.max(0, toLeave.reduce((n, t) => n + seatCapacity(db, t), 0) - soldOn(toLeave));
+  const unsoldSeats = Math.max(0, left.reduce((n, t) => n + seatCapacity(db, t), 0) - soldOn(left));
+  const trips_ = (n: number) => `${n} trip${n === 1 ? "" : "s"}`;
   const seatsOffered = running.reduce((n, t) => n + seatCapacity(db, t), 0);
   const seatsSold = sold.filter((t) => runningIds.has(t.tripId)).length;
   const fullValue = running.reduce((n, t) => n + seatCapacity(db, t) * (db.routes.find((r) => r.id === t.routeId)?.price ?? 0), 0);
@@ -109,7 +121,9 @@ export default function OverviewPage() {
             <div className="h-3 rounded-full" style={{ width: `${Math.min(100, pct(seatsSold, seatsOffered))}%`, background: "var(--color-brand)" }} />
           </div>
           <p className="mt-2 text-sm text-slate-600">
-            <b className="text-slate-900">{pct(seatsSold, seatsOffered)}% sold</b> · {Math.max(0, seatsOffered - seatsSold).toLocaleString()} seats still open on {running.length} trips
+            <b className="text-slate-900">{pct(seatsSold, seatsOffered)}% sold</b> {toLeave.length > 0 && <> · {openSeats.toLocaleString()} still open on {trips_(toLeave.length)} to leave</>}
+            {left.length > 0 && unsoldSeats > 0 && <> · {unsoldSeats.toLocaleString()} went unsold on {trips_(left.length)} that left</>}
+            {toLeave.length === 0 && <> · no more trips to sell</>}
           </p>
         </div>
         {/* Tellers count their cash blind at Close Sales, so they don't see the sales total. */}

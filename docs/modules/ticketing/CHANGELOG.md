@@ -37,6 +37,25 @@ sections 2 and 3).
 
 ---
 
+## 72 · Overview: open seats only on trips still to leave (2 Dec)
+
+Asked: Overview says 8 seats open, but POS has no trip that day and the availability board says no more trips. Which is right?
+
+- POS and the board were right. A&B's only trip today (04:00) had already left. The Overview card counted its 8 empty seats as "still open on 1 trips".
+- Now the line under Seat sales splits the two:
+
+| Trips | Shown as |
+|---|---|
+| Still to leave | "N still open on X trips to leave" (same as POS and the board) |
+| Already left | "N went unsold on X trips that left" |
+| None left today | "no more trips to sell" |
+
+- The headline (sold of seats offered, % sold) still covers all of the day's trips, so the day's sell-through stays complete.
+- "1 trips" now reads "1 trip".
+- Checked: A&B teller on 2 Dec reads "37 of 45 seats · 82% sold · 8 went unsold on 1 trip that left · no more trips to sell". Typecheck and book, reserve, rules and seed tests pass.
+
+---
+
 ## 71 · Role audit: 10 gaps closed (2 Dec)
 
 Asked: audit the current roles for gaps, then fix all 10.
