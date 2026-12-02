@@ -16,7 +16,8 @@ import {
   saleTime,
   shiftRemittance,
 } from "@/lib/reports";
-import { routeDemand, scopedTickets, tripCompanyId, useDb } from "@/lib/store";
+import { routeDemand, scopedTickets, scopedTrips, tripCompanyId, useDb } from "@/lib/store";
+import { CompanyRouteReport } from "@/components/company-report";
 import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { RouteDemandTable } from "@/components/route-demand";
@@ -27,7 +28,7 @@ import { PeriodPicker, periodLabel } from "@/components/period-picker";
 // ticket list, passengers by route and the breakdowns. Farebox revenue = fares of tickets
 // not voided. Tellers count their cash blind at Close Sales, so they see no peso totals.
 
-const TABS = ["Tickets sold", "Passengers by route", "Breakdowns", "Daily trips", "Remittance and KPI"] as const;
+const TABS = ["Tickets sold", "By bus company", "Passengers by route", "Breakdowns", "Daily trips", "Remittance and KPI"] as const;
 type Tab = (typeof TABS)[number];
 const PAGE = 50;
 const SOURCES = ["On-site", "Online"] as const;
@@ -463,6 +464,16 @@ export default function ReportsPage() {
             </div>
           )}
         </section>
+      )}
+
+      {tab === "By bus company" && (
+        <CompanyRouteReport
+          db={db}
+          trips={scopedTrips(db).filter((t) => t.status !== "Cancelled" && tripMatches(t))}
+          tickets={sold}
+          money={money}
+          single={!isAdmin}
+        />
       )}
 
       {tab === "Passengers by route" && (

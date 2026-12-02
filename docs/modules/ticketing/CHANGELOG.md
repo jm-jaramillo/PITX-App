@@ -37,6 +37,23 @@ sections 2 and 3).
 
 ---
 
+## 63 · Bus company logo on top, report per bus company with its routes (2 Dec)
+
+Asked: a logo of the bus company on top, and in the report per bus company, the per route report.
+
+| Part | Detail |
+|---|---|
+| Logo on top | Every operator now has a logo mark beside its full name. The real logo when Trip Scheduling has one (DLTB in the sample); otherwise a coloured tile with the code (e.g. DMS). The colour comes from the code, so a company keeps the same colour |
+| Reports, new tab "By bus company" | One row per bus company: logo, full name, code, number of routes, trips, tickets sold, farebox revenue, average fare, seats sold and share. Click a company to open its per-route report (same columns, share is of that company). Open all / Close all, and a total row |
+| Operators | See their own company, already open to its routes |
+| Tellers | Ticket counts only, no pesos |
+
+- Follows the period and every filter (route, group, gate, payment, and so on). Cancelled trips and voided tickets are left out.
+- Real logos: an operator uploads theirs in Trip Scheduling and it shows here on the live site. Only DLTB has one in the sample.
+- Checked: DMS Operator Admin sees "Davao Metro Shuttle (DMS)" with its tile on top and its 1 route (41 tickets, P162,120); PITX Admin sees every company, Ceres opens to its 5 routes. Typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 62 · Operator name in the top bar, Reports sliced by route (1 Dec)
 
 Asked: show the operator's logo and full name instead of the code (e.g. "DMS"), and let operators slice their report per route.

@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CompanyLogo } from "@/components/company-logo";
+import { CompanyMark } from "@/components/company-logo";
 import { DemoNotice } from "@/components/page-title";
 import { dateTimeManila, properCase } from "@/lib/format";
 import { companyIdForOperator, loadLive, loadOperatorLogos } from "@/lib/live";
@@ -375,15 +375,7 @@ function Shell({ children }: { children: ReactNode }) {
           {/* The operator by logo and full name, not just its code (entry 62). */}
           {company && (
             <div className="flex min-w-0 items-center gap-3">
-              {company.logo ? (
-                <div className="flex h-10 shrink-0 items-center rounded bg-white px-1">
-                  <CompanyLogo company={company} className="max-h-9 max-w-28" />
-                </div>
-              ) : (
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-white" aria-hidden>
-                  {company.code.slice(0, 4)}
-                </span>
-              )}
+              <CompanyMark company={company} size={44} />
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-base font-semibold text-slate-900">{properCase(company.name)}</p>
                 <p className="truncate text-xs text-slate-500">
