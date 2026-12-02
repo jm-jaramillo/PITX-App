@@ -281,7 +281,7 @@ export default function ReportsPage() {
             <Pick label="Operator" value={f.companyId} onChange={set("companyId")}>
               {db.companies.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code} · {c.name}
+                  {c.code} · {properCase(c.name)}
                 </option>
               ))}
             </Pick>

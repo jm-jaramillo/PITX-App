@@ -242,7 +242,7 @@ function SignIn() {
                 <option value="">Select one</option>
                 {companies.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {properCase(c.name)}
                   </option>
                 ))}
               </select>

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { BoardingPass } from "@/components/boarding-pass";
 import { SeatMap } from "@/components/seat-map";
-import { dateTimeManila, peso } from "@/lib/format";
+import { dateTimeManila, peso, properCase } from "@/lib/format";
 import { canAccess } from "@/lib/roles";
 import {
   markPrinted,
@@ -193,7 +193,7 @@ function TicketDetail() {
             >
               {options.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.date} {t.time} · {db.routes.find((r) => r.id === t.routeId)?.description} · {t.tripNo}
+                  {t.date} {t.time} · {properCase(db.routes.find((r) => r.id === t.routeId)?.description)} · {t.tripNo}
                   {t.id === ticket.tripId ? " (current)" : ""}
                 </option>
               ))}

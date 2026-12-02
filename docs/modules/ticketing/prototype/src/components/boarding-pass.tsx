@@ -232,7 +232,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           <div className="text-center font-bold tracking-widest">INVOICE</div>
           <div className="text-center text-[10px] text-slate-500">BIR details are placeholders, to be confirmed by Finance</div>
           <div className="mt-1 text-center">
-            {company?.name}
+            {properCase(company?.name)}
             <br />
             {company?.address}
             <br />

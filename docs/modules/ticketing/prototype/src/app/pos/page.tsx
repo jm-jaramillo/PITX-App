@@ -6,7 +6,7 @@ import { InfoTip } from "@/components/info-tip";
 import { OpenCounter } from "@/components/open-counter";
 import { SeatMap } from "@/components/seat-map";
 import { prioritySeats } from "@/lib/seat-layouts";
-import { peso, todayManila } from "@/lib/format";
+import { peso, properCase, todayManila } from "@/lib/format";
 import { groupHref } from "@/lib/paths";
 import {
   computeFare,
@@ -69,7 +69,7 @@ function Pos() {
   const routeOf = (routeId: string) => db.routes.find((r) => r.id === routeId);
   const destinationOf = (routeId: string) => {
     const route = routeOf(routeId);
-    return db.towns.find((t) => t.id === route?.townId)?.description ?? route?.denomination ?? route?.description ?? "";
+    return properCase(db.towns.find((t) => t.id === route?.townId)?.description ?? route?.denomination ?? route?.description ?? "");
   };
   const openRoutes = [...new Set(openTrips.map((t) => t.routeId))];
   const provinceIds = new Set(openRoutes.map((id) => routeOf(id)?.provinceId));
@@ -235,7 +235,7 @@ function Pos() {
                 <option value="">{trips.length ? "Select one" : "No upcoming trips for your company on this date"}</option>
                 {trips.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.time} · {db.routes.find((r) => r.id === t.routeId)?.description} · {t.tripNo} ·{" "}
+                    {t.time} · {properCase(db.routes.find((r) => r.id === t.routeId)?.description)} · {t.tripNo} ·{" "}
                     {db.buses.find((b) => b.id === t.busId)?.busClass ? `${db.buses.find((b) => b.id === t.busId)?.busClass} · ` : ""}
                     {t.busId
                       ? `${ticketAvailability(db, t).left} left · ${ticketAvailability(db, t).status}`
@@ -262,7 +262,7 @@ function Pos() {
                     .filter((p) => provinceIds.has(p.id))
                     .map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.description}
+                        {properCase(p.description)}
                       </option>
                     ))}
                 </select>
@@ -275,7 +275,7 @@ function Pos() {
                     .filter((t) => townIds.has(t.id))
                     .map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.description}
+                        {properCase(t.description)}
                       </option>
                     ))}
                 </select>

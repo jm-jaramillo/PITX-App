@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PeriodPicker, periodLabel, type Period } from "@/components/period-picker";
-import { peso, todayManila } from "@/lib/format";
+import { peso, properCase, todayManila } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { averageTicketTime, minSec } from "@/lib/reports";
 import { routeDemand, scopedTickets, scopedTrips, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
@@ -66,7 +66,7 @@ export default function OverviewPage() {
   const companyTotals = db.companies
     .map((c) => ({
       label: c.code,
-      title: c.name,
+      title: properCase(c.name),
       value: sold.filter((t) => tripCompanyId(db, trips.find((x) => x.id === t.tripId)!) === c.id).length,
     }))
     .filter((c) => c.value > 0)
@@ -77,7 +77,7 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle sub={`${company ? `${company.name} · ` : ""}${periodLabel(period, today)}${periodLabel(period, today) === dates ? "" : `, ${dates}`}. The details are in Reports.`}>
+      <PageTitle sub={`${company ? `${properCase(company.name)} · ` : ""}${periodLabel(period, today)}${periodLabel(period, today) === dates ? "" : `, ${dates}`}. The details are in Reports.`}>
         Overview
       </PageTitle>
       <PeriodPicker value={period} today={today} onChange={setPeriod} />

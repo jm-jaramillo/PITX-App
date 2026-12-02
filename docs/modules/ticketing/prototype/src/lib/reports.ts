@@ -1,3 +1,4 @@
+import { properCase } from "@/lib/format";
 import { routeGroupOf } from "./places";
 import type { Db, Ticket } from "./types";
 
@@ -28,9 +29,12 @@ export function saleTime(ticket: Ticket): string {
   return manilaTime.format(new Date(ticket.issuedAt));
 }
 
-/** Every route leaves PITX, so the "PITX to" in route names is dropped on screens and reports. */
+/**
+ * Every route leaves PITX, so the "PITX to" in route names is dropped on screens and reports.
+ * Proper case, e.g. "Clark International Airport" (entry 64): capitals are for headings only.
+ */
 export function routeName(description: string): string {
-  return description.replace(/^PITX to /, "");
+  return properCase(description.replace(/^PITX to /, ""));
 }
 
 /**

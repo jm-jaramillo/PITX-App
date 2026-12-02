@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
-import { todayManila } from "@/lib/format";
+import { properCase, todayManila } from "@/lib/format";
 import { asset } from "@/lib/paths";
 import { boothServes } from "@/lib/booths";
 import { routeGroupOf, routeGroupOfProvince, ROUTE_GROUPS, type RouteGroup } from "@/lib/places";
@@ -88,7 +88,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
   const counter = db.counters.find((c) => c.id === booth);
   const boothCompanies = counter?.companyIds?.length ? new Set(counter.companyIds) : null;
   const routeOf = (t: Trip) => db.routes.find((r) => r.id === t.routeId);
-  const destinationOf = (t: Trip) => (routeOf(t)?.description ?? "").replace(/^PITX to /, "");
+  const destinationOf = (t: Trip) => properCase((routeOf(t)?.description ?? "").replace(/^PITX to /, ""));
   const busOf = (t: Trip) => db.buses.find((b) => b.id === t.busId);
 
   // A booth shows the routes it sells now (entry 42), e.g. TB1 Bicol aircon only.

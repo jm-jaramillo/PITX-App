@@ -37,6 +37,23 @@ sections 2 and 3).
 
 ---
 
+## 64 · Capitals for headings only (2 Dec)
+
+Asked: all caps is fine for title blocks for now; route, destination and the rest should not be in capitals.
+
+| Now proper case | Example |
+|---|---|
+| Route and destination names, everywhere they show (Overview, Reports, Manifest, Trips, Terminal Fees, boarding pass, Excel export) | "CLARK INTERNATIONAL AIRPORT" is now "Clark International Airport" |
+| POS: trip list, province and town picks, route lines | "Mariveles, Bataan" |
+| Ticket page trip lines, Ticket Availability board destinations | "Tabaco City" |
+| Bus company names: Overview subtitle and chart, Reports operator pick, sign-in list, boarding pass | "Cagsawa Travel & Tours" |
+
+- Still in capitals: section and column headings, and codes (DMS, CERES, TB1, plate numbers). Acronyms in names stay capital (PITX, DLTB, C.U.L.).
+- Route groups and filters still match: place lookup ignores case.
+- Checked: Overview "Passengers served by route" shows "Clark International Airport" and "Mariveles, Bataan"; typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 63 · Bus company logo on top, report per bus company with its routes (2 Dec)
 
 Asked: a logo of the bus company on top, and in the report per bus company, the per route report.
