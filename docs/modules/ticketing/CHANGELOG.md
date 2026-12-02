@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 73 · Ticket Availability: same board for every user (2 Dec)
+
+Asked: in Ticket Availability all users should see the dashboard; operator-specific items belong in their own Overview.
+
+| User | Before | Now |
+|---|---|---|
+| Operator Admin, Teller | Board showed only their own company's trips (A&B: every group 0, "No more Bicol trips today") | All companies' trips still to leave today, same as the booth screens (PIDS) |
+| PITX Admin, Passenger | All companies | No change |
+
+- The route-group tabs and the booth filter work the same for everyone. Picking a booth still narrows to the companies selling there.
+- Company-only numbers (seat sales, revenue, advance bookings) stay in each operator's Overview.
+- Checked: A&B teller on 2 Dec sees Bicol 5, Visayas 1, Mindanao 1, Northern Routes 1, with Isarog and Arandia trips on the board. Typecheck and lint pass.
+
+---
+
 ## 72 · Overview: open seats only on trips still to leave (2 Dec)
 
 Asked: Overview says 8 seats open, but POS has no trip that day and the availability board says no more trips. Which is right?

@@ -10,7 +10,7 @@ export default function AvailabilityPage() {
   const db = useDb();
   return (
     <div className="space-y-4">
-      <PageTitle sub="The booth screens (PIDS): seats left on today's trips, one route group at a time. Pick a booth to show only the bus companies selling there.">
+      <PageTitle sub="The booth screens (PIDS): seats left on today's trips, one route group at a time. Same board for every user, all bus companies. Pick a booth to show only the companies selling there.">
         Ticket Availability
       </PageTitle>
       <AvailabilityBoard db={db} />

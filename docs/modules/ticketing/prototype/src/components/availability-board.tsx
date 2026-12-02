@@ -6,7 +6,7 @@ import { properCase, todayManila } from "@/lib/format";
 import { asset } from "@/lib/paths";
 import { boothServes } from "@/lib/booths";
 import { routeGroupOf, routeGroupOfProvince, ROUTE_GROUPS, type RouteGroup } from "@/lib/places";
-import { departurePassed, scopedTrips, ticketAvailability, tripCompanyId, type AvailabilityStatus } from "@/lib/store";
+import { departurePassed, ticketAvailability, tripCompanyId, type AvailabilityStatus } from "@/lib/store";
 import type { Db, Trip } from "@/lib/types";
 
 // The Ticket Availability board, in the format of the PIDS screens at the booths: one group
@@ -92,7 +92,9 @@ export function AvailabilityBoard({ db }: { db: Db }) {
   const busOf = (t: Trip) => db.buses.find((b) => b.id === t.busId);
 
   // A booth shows the routes it sells now (entry 42), e.g. TB1 Bicol aircon only.
-  const upcoming = scopedTrips(db)
+  // The board is the same public screen for every user: all companies' trips (entry 73).
+  // Company-only figures live in each operator's Overview.
+  const upcoming = db.trips
     .filter((t) => t.date === today && stillToLeave(t))
     .filter((t) => boothServes(counter, destinationOf(t), busOf(t)))
     .filter((t) => !boothCompanies || boothCompanies.has(tripCompanyId(db, t) ?? ""));
