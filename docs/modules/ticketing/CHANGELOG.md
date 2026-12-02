@@ -37,6 +37,26 @@ sections 2 and 3).
 
 ---
 
+## 67 · Boarding pass only, invoice by email, Victory Liner style (2 Dec)
+
+Asked (after a Victory Liner conductor's ticket): make a boarding pass version, and put the invoice details in the email.
+
+| Part | Detail |
+|---|---|
+| Boarding pass | Boarding details only. The invoice part (entry 56) is gone. A small line says "Your invoice is sent to your email" (or "Invoice issued separately") and "This is not an invoice" |
+| E-invoice (email) | New, under the pass on the ticket page and the group page. Email header (From the operator via PITX Ticketing, To the passenger's email, Subject with invoice no., destination and trip). Then a receipt like Victory Liner's |
+| Receipt header | Operator name, address, phone, VAT or NON-VAT REG TIN, ACC REG NO, PERMIT NO (PTU), ATP NO, SERIAL NO, MIN |
+| Receipt body | INVOICE NO (its own running number per operator, one per payment: e.g. GNSIS-INV-00000012), BOOKING NO, DATE, TIME, FROM PITX, TO, TRIP, BUS NO and plate, DRIVER, CONDUCTOR, SEAT(S), ISSUED AT, PAYMENT |
+| Items | Qty / Desc / Price / Amt, one line per fare type (a group sale is one invoice), insurance, TOTAL AMOUNT DUE |
+| VAT lines | Non-VAT operator: "VAT EXEMPT SALES" and "THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX". VAT-registered: "VAT breakdown to follow (Finance)". Discount ID and signature line for Student, Senior and PWD. Customer service email when set |
+| New fields | Company: accreditation no., phone, customer service email. Trip: driver, conductor (from Trip Scheduling). Not set yet, so they show "Not set" or "To follow" |
+
+- Not sent yet: emailing needs a mail service. The preview says so, and so does "No email on file: print this invoice for the passenger".
+- BIR details stay placeholders until Finance confirms the wording and numbers.
+- Checked: Genesis PWD ticket, pass has no invoice; e-invoice shows GNSIS-INV-00000012, Clark International Airport, 1 PWD ticket at 360.00, VAT exempt lines. Typecheck, lint, and reserve, book, alerts and fees tests pass.
+
+---
+
 ## 66 · Overview is recent and ahead, history in Reports (2 Dec)
 
 Asked: move "This month vs other months" to Reports. The Overview is just today up to the last 7 days, then the future bookings. All old history goes in Reports.

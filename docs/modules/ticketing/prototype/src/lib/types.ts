@@ -44,6 +44,11 @@ export interface Company {
   vatRegistered?: boolean;
   atpNo?: string;
   approvedSeries?: string;
+  /** BIR accreditation no. of the ticketing system ("Acc Reg No" on the invoice, entry 67). */
+  accreditationNo?: string;
+  /** Printed on the e-invoice header and footer (entry 67). */
+  phone?: string;
+  serviceEmail?: string;
   address: string;
   contactPerson: string;
   mobileNo: string;
@@ -162,6 +167,9 @@ export interface Trip {
   stopSelling?: boolean;
   remark?: string;
   cancelRemark?: string;
+  /** Crew from Trip Scheduling, printed on the e-invoice (entry 67). */
+  driver?: string;
+  conductor?: string;
   seatMarks?: SeatMark[];
   holds?: SeatHold[];
 }

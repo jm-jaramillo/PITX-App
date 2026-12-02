@@ -6,14 +6,14 @@ import { CompanyLogo } from "@/components/company-logo";
 import { dateTimeManila, peso, properCase } from "@/lib/format";
 import { asset } from "@/lib/paths";
 import { routeName } from "@/lib/reports";
-import { computeFare, DEFAULT_CHECK_IN_MINUTES } from "@/lib/store";
+import { DEFAULT_CHECK_IN_MINUTES } from "@/lib/store";
 import { codeOfTripNo, tripCode } from "@/lib/trip-routes";
 import type { Db, Ticket } from "@/lib/types";
 
 // E-boarding pass like an airline's (entry 51): PITX logo and a large QR, operator header
 // band, passenger, PITX -> destination with codes, class and priority chips, then the trip
 // details. Carries every field of the operators' manual ticket (Cagsawa sample, entry 39).
-// The invoice part at the bottom of the same card is the original one (entry 39), BIR details still placeholders.
+// Boarding details only (entry 67): the invoice goes by email (invoice-email.tsx).
 // The header band takes the operator's ticket color, PITX blue when not set.
 
 const PITX_BLUE = "#1d4f9f";
@@ -85,19 +85,6 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
     company?.transferable === false ? "Non-transferable" : "",
   ].filter(Boolean);
 
-  // BIR invoice part: placeholders until Finance confirms (entry 39). VAT status, ATP and
-  // approved series differ per operator, so nothing here is final.
-  const regular = route ? computeFare(route, "Adult", ticket.counterId) : ticket.fare;
-  const discount = Math.max(0, regular - ticket.fare);
-  const total = ticket.fare + (ticket.insurance ?? 0);
-  const invoice: [string, string][] = [
-    ["Regular fare", peso(regular)],
-    ...(discount > 0 ? ([[`Less ${ticket.fareType} discount`, `-${peso(discount)}`]] as [string, string][]) : []),
-    ...(ticket.insurance ? ([["Insurance", peso(ticket.insurance)]] as [string, string][]) : []),
-    ["Total amount due", peso(total)],
-    ["VAT breakdown", "To follow"],
-  ];
-  const vatStatus = company?.vatRegistered === undefined ? "Not set" : company.vatRegistered ? "VAT-registered" : "Non-VAT";
   const reprints = ticket.reprints ?? [];
   const lastReprint = reprints.at(-1);
 
@@ -225,42 +212,11 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           </p>
         )}
 
-        <Tear />
-
-        {/* Invoice: the original part (entry 39), inside the one pass (entry 56) */}
-        <div className="text-xs">
-          <div className="text-center font-bold tracking-widest">INVOICE</div>
-          <div className="text-center text-[10px] text-slate-500">BIR details are placeholders, to be confirmed by Finance</div>
-          <div className="mt-1 text-center">
-            {properCase(company?.name)}
-            <br />
-            {company?.address}
-            <br />
-            TIN {company?.tin || "Not set"} · {vatStatus}
-          </div>
-          <dl className="mt-2 space-y-0.5">
-            {[
-              ["Invoice no.", ticket.ticketNo],
-              ["ATP no.", company?.atpNo || "Not set"],
-              ["Approved series", company?.approvedSeries || "Not set"],
-              ["MIN", company?.minNo || "Not set"],
-              ["Serial no.", company?.serialNo || "Not set"],
-              ["PTU no.", company?.ptuNo || "Not set"],
-              ...invoice,
-            ].map(([label, value]) => (
-              <div key={label} className={`flex justify-between gap-4 ${label === "Total amount due" ? "font-bold" : ""}`}>
-                <dt className="text-slate-500">{label}</dt>
-                <dd className="text-right">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {ticket.fareType !== "Adult" && (
-            <p className="mt-1">
-              {ticket.fareType} ID {ticket.idNo ? "on file" : "-"} · Name and signature: ____________
-            </p>
-          )}
-          <p className="mt-2 text-center font-semibold">Invoice wording to follow (BIR)</p>
-        </div>
+        {/* The invoice is no longer on the pass (entry 67): it goes to the passenger by email,
+            Victory Liner style, or prints on its own at the counter. */}
+        <p className="mt-2 text-center text-[11px] text-slate-500">
+          {ticket.email ? "Your invoice is sent to your email." : "Invoice issued separately."} This is not an invoice.
+        </p>
         {route?.message && <p className="mt-3 border-t border-dashed border-slate-300 pt-3 text-center text-xs">{route.message}</p>}
       </div>
     </article>

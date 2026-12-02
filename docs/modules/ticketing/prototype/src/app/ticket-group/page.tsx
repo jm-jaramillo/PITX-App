@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { BoardingPass } from "@/components/boarding-pass";
+import { InvoiceEmail } from "@/components/invoice-email";
 import { peso } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { markPrinted, scopedTickets, useDb } from "@/lib/store";
@@ -94,6 +95,14 @@ function GroupPasses() {
           </div>
         ))}
       </div>
+
+      {/* The invoice, by email (entry 67). */}
+      <details className="no-print group rounded-lg border border-slate-200 bg-white" open>
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800">E-invoice (email)</summary>
+        <div className="px-3 pb-3">
+          <InvoiceEmail db={db} tickets={tickets} />
+        </div>
+      </details>
     </div>
   );
 }

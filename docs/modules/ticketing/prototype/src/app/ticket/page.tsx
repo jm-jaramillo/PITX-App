@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { BoardingPass } from "@/components/boarding-pass";
+import { InvoiceEmail } from "@/components/invoice-email";
 import { SeatMap } from "@/components/seat-map";
 import { dateTimeManila, peso, properCase } from "@/lib/format";
 import { canAccess } from "@/lib/roles";
@@ -121,6 +122,14 @@ function TicketDetail() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <BoardingPass db={db} ticket={ticket} />
+
+      {/* The invoice, by email (entry 67). */}
+      <details className="no-print group rounded-lg border border-slate-200 bg-white" open>
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800">E-invoice (email)</summary>
+        <div className="px-3 pb-3">
+          <InvoiceEmail db={db} tickets={siblings} />
+        </div>
+      </details>
 
       {canSell && ticket.tendered !== undefined && (
         <p className="no-print text-center text-sm text-slate-600">
