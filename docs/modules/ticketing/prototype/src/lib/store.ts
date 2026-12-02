@@ -8,7 +8,7 @@ import { routeGroupOf, type RouteGroup } from "./places";
 import { routeName, shiftRemittance } from "./reports";
 import { sells, setsUnits } from "./roles";
 import { getLayout, parseBlockedSeats, prioritySeats } from "./seat-layouts";
-import { addDays, SAMPLE_DAYS, SAMPLE_RULES, seedDb } from "./seed";
+import { addDays, OPENING_CHECKS, SAMPLE_DAYS, SAMPLE_RULES, seedDb } from "./seed";
 import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, VEHICLE_TYPES, feeRules, type VehicleType } from "./terminal-fees";
 import { withUserSamples } from "./user-samples";
 import type {
@@ -593,7 +593,7 @@ export function openCounter(checks: string[], today: string): string | null {
   const current = load();
   const session = current.session;
   if (!sells(session?.role) || !session?.counterId) return "Sign in as a Teller with a counter.";
-  const missing = current.settings.openingChecks.filter((c) => !checks.includes(c));
+  const missing = OPENING_CHECKS.filter((c) => !checks.includes(c));
   if (missing.length) return `Not done yet: ${missing.join(", ")}.`;
   if (counterOpenedToday(current, today)) return null;
   const counter = current.counters.find((c) => c.id === session.counterId);

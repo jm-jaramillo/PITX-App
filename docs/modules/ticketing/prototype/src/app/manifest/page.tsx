@@ -1,5 +1,6 @@
 "use client";
 
+import { fareLabel } from "@/lib/types";
 import Link from "next/link";
 import { useState } from "react";
 import { todayManila } from "@/lib/format";
@@ -122,7 +123,7 @@ export default function ManifestPage() {
                         {t.ticketNo}
                       </Link>
                     </td>
-                    <td className="px-3 py-2">{t.fareType}</td>
+                    <td className="px-3 py-2">{fareLabel(t.fareType)}</td>
                     <td className="px-3 py-2">{t.source === "Counter" ? "On-site" : "Online"}</td>
                     <td className="px-3 py-2">
                       <span

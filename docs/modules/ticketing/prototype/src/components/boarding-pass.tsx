@@ -3,6 +3,7 @@
 import QRCode from "qrcode";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { CompanyLogo } from "@/components/company-logo";
+import { InvoiceReceipt } from "@/components/invoice-email";
 import { dateTimeManila, peso, properCase } from "@/lib/format";
 import { asset } from "@/lib/paths";
 import { routeName } from "@/lib/reports";
@@ -13,7 +14,7 @@ import type { Db, Ticket } from "@/lib/types";
 // E-boarding pass like an airline's (entry 51): PITX logo and a large QR, operator header
 // band, passenger, PITX -> destination with codes, class and priority chips, then the trip
 // details. Carries every field of the operators' manual ticket (Cagsawa sample, entry 39).
-// Boarding details only (entry 67): the invoice goes by email (invoice-email.tsx).
+// Invoice at the bottom (entry 69, Victory Liner style, invoice-email.tsx); the same invoice goes by email.
 // The header band takes the operator's ticket color, PITX blue when not set.
 
 const PITX_BLUE = "#1d4f9f";
@@ -90,10 +91,10 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
 
   return (
     <div className={`mx-auto w-full max-w-[400px] space-y-3 ${className}`}>
-    {/* One phone-shaped card, at least 9 by 19.5 like a phone screen (entry 55), invoice included (entry 56). */}
+    {/* One phone-shaped card, at least 9 by 20 (entry 69), invoice included. */}
     <article
       className="flex w-full flex-col rounded-[28px] border border-slate-200 bg-white text-slate-900 shadow-sm"
-      style={{ "--tk": color, aspectRatio: "9 / 19.5", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" } as CSSProperties}
+      style={{ "--tk": color, aspectRatio: "9 / 20", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" } as CSSProperties}
     >
       {/* Operator band */}
       <header className="flex items-center gap-3 rounded-t-[27px] px-4 py-3 text-white" style={{ background: `linear-gradient(90deg, ${color}, ${color}cc)` }}>
@@ -170,7 +171,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
             </span>
           )}
           <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
-            {ticket.fareType === "Adult" ? "Regular" : ticket.fareType === "Senior" ? "Senior citizen" : ticket.fareType}
+            {ticket.fareType === "Adult" ? "Regular fare" : ticket.fareType === "Senior" ? "Senior citizen" : ticket.fareType}
           </span>
           {priority && <span className="rounded-md bg-violet-600 px-2.5 py-1 text-xs font-bold text-white">Priority seat · rows 1 and 2</span>}
         </div>
@@ -212,11 +213,10 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           </p>
         )}
 
-        {/* The invoice is no longer on the pass (entry 67): it goes to the passenger by email,
-            Victory Liner style, or prints on its own at the counter. */}
-        <p className="mt-2 text-center text-[11px] text-slate-500">
-          {ticket.email ? "Your invoice is sent to your email." : "Invoice issued separately."} This is not an invoice.
-        </p>
+        <Tear />
+
+        {/* The invoice is back on the pass (entry 69), Victory Liner style; the same one goes by email. */}
+        <InvoiceReceipt db={db} ticket={ticket} />
         {route?.message && <p className="mt-3 border-t border-dashed border-slate-300 pt-3 text-center text-xs">{route.message}</p>}
       </div>
     </article>

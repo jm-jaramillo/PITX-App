@@ -198,6 +198,9 @@ export function statusAt(date: string, time: string, now: number, cancelled = fa
 /** Days of sample trips: today and the next 30, so passengers can book up to a month ahead (entry 43). */
 export const SAMPLE_DAYS = 31;
 
+/** Booth checks before the first sale (entry 69: two, down from five). Sign-in and network are a given once POS loads. */
+export const OPENING_CHECKS = ["Printer and QR scanner work (test page, test code)", "Change fund counted"];
+
 export function seedDb(): Db {
   const today = todayManila();
   const now = Date.now();
@@ -274,13 +277,7 @@ export function seedDb(): Db {
     reprintReasons: ["Lost ticket", "Damaged ticket", "Wrong passenger details", "Printer error", "Other"],
     seatHoldMinutes: 10,
     issueTargetSeconds: 120,
-    openingChecks: [
-      "Signed in with my own account",
-      "Ticket printer prints a test page",
-      "QR scanner reads a test code",
-      "Network is up (no offline warning)",
-      "Change fund counted",
-    ],
+    openingChecks: OPENING_CHECKS,
     approvalPassword: "demo1234",
   };
 

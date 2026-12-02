@@ -19,7 +19,7 @@ import {
 import { routeDemand, scopedTickets, scopedTrips, tripCompanyId, useDb } from "@/lib/store";
 import { CompanyRouteReport } from "@/components/company-report";
 import { MonthRace } from "@/components/month-race";
-import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip } from "@/lib/types";
+import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip, fareLabel } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { RouteDemandTable } from "@/components/route-demand";
 import { TripList } from "@/components/trip-list";
@@ -314,7 +314,9 @@ export default function ReportsPage() {
           </Pick>
           <Pick label="Passenger type" value={f.fareType} onChange={set("fareType")}>
             {FARE_TYPES.map((m) => (
-              <option key={m}>{m}</option>
+              <option key={m} value={m}>
+                {fareLabel(m)}
+              </option>
             ))}
           </Pick>
           <Pick label="Source" value={f.source} onChange={set("source")}>
@@ -428,7 +430,7 @@ export default function ReportsPage() {
                         {trip?.tripNo} · {trip?.date} {trip?.time}
                       </td>
                       <td className={th}>{t.seatNo}</td>
-                      <td className={th}>{t.fareType}</td>
+                      <td className={th}>{fareLabel(t.fareType)}</td>
                       <td className={`${th} text-right tabular-nums`}>{peso(t.fare)}</td>
                       <td className={th}>{t.paymentMethod}</td>
                       <td className={th}>{sourceLabel(t)}</td>
@@ -501,7 +503,7 @@ export default function ReportsPage() {
           )}
           <Breakdown title="Route" tickets={sold} groupBy={(t) => nameOf(tripOf(t))} money={money} />
           <Breakdown title="Mode of payment" tickets={sold} groupBy={(t) => t.paymentMethod} money={money} />
-          <Breakdown title="Passenger type" tickets={sold} groupBy={(t) => t.fareType} money={money} />
+          <Breakdown title="Passenger type" tickets={sold} groupBy={(t) => fareLabel(t.fareType)} money={money} />
           <Breakdown title="Source" tickets={sold} groupBy={sourceLabel} money={money} />
           <Breakdown title="Counter" tickets={sold} groupBy={(t) => db.counters.find((c) => c.id === t.counterId)?.code ?? "Online"} money={money} />
         </div>

@@ -7,7 +7,8 @@ import { UpcomingBookings } from "@/components/upcoming-bookings";
 import { peso, properCase, todayManila } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { averageTicketTime, minSec } from "@/lib/reports";
-import { routeDemand, scopedTickets, scopedTrips, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
+import { routeDemand, scopedTickets, scopedTrips, seatCapacity, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
+import { BoardedIcon, GlobeIcon, PesoIcon, RefundIcon, SeatIcon, TicketIcon } from "@/components/ui-icons";
 import { RouteDemandTable } from "@/components/route-demand";
 import { RouteSales } from "@/components/route-sales";
 import { PageTitle } from "@/components/page-title";
@@ -30,14 +31,22 @@ export default function OverviewPage() {
   const problems = ticketProblems(db, today);
   const company = db.companies.find((c) => c.id === db.session?.companyId);
 
+  // Ticket counts with an icon each (entry 69). Revenue is in the headline cards above them.
   const ticketGroups = [
-    { label: "Tickets sold", value: String(sold.length), unit: "tickets" },
-    { label: "Online", value: String(sold.filter((t) => t.source === "Online").length), unit: "tickets" },
-    { label: "Boarded", value: String(tickets.filter((t) => t.status === "Boarded").length), unit: "passengers" },
-    { label: "Refunded / voided", value: String(tickets.length - sold.length), unit: "tickets" },
-    // Tellers count their cash blind at Close Sales, so they don't see the sales total.
-    ...(db.session?.role === "Teller" ? [] : [{ label: "Farebox revenue", value: peso(sold.reduce((sum, t) => sum + t.fare, 0)), unit: "" }]),
+    { label: "Tickets sold", value: String(sold.length), unit: "tickets", Icon: TicketIcon, tone: "bg-blue-50 text-blue-700" },
+    { label: "Online", value: String(sold.filter((t) => t.source === "Online").length), unit: "tickets", Icon: GlobeIcon, tone: "bg-sky-50 text-sky-700" },
+    { label: "Boarded", value: String(tickets.filter((t) => t.status === "Boarded").length), unit: "passengers", Icon: BoardedIcon, tone: "bg-emerald-50 text-emerald-700" },
+    { label: "Refunded / voided", value: String(tickets.length - sold.length), unit: "tickets", Icon: RefundIcon, tone: "bg-red-50 text-red-700" },
   ];
+  // Seat sales against actual revenue, first on the page (entry 69): seats sold over seats on
+  // trips with a unit, and the fares taken over the full-fare value of those seats.
+  const running = trips.filter((t) => t.status !== "Cancelled" && t.busId);
+  const runningIds = new Set(running.map((t) => t.id));
+  const seatsOffered = running.reduce((n, t) => n + seatCapacity(db, t), 0);
+  const seatsSold = sold.filter((t) => runningIds.has(t.tripId)).length;
+  const fullValue = running.reduce((n, t) => n + seatCapacity(db, t) * (db.routes.find((r) => r.id === t.routeId)?.price ?? 0), 0);
+  const revenue = sold.reduce((sum, t) => sum + t.fare, 0);
+  const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
   const isTeller = db.session?.role === "Teller";
   const isAdmin = db.session?.role === "PITX Admin";
 
@@ -85,14 +94,58 @@ export default function OverviewPage() {
         Overview
       </PageTitle>
 
+      <section className={`grid gap-3 ${isTeller ? "" : "md:grid-cols-2"}`}>
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-blue-50 text-blue-700">
+              <SeatIcon />
+            </span>
+            Seat sales
+          </div>
+          <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">
+            {seatsSold.toLocaleString()} <span className="text-base font-medium text-slate-500">of {seatsOffered.toLocaleString()} seats</span>
+          </p>
+          <div className="mt-3 h-3 rounded-full bg-slate-100">
+            <div className="h-3 rounded-full" style={{ width: `${Math.min(100, pct(seatsSold, seatsOffered))}%`, background: "var(--color-brand)" }} />
+          </div>
+          <p className="mt-2 text-sm text-slate-600">
+            <b className="text-slate-900">{pct(seatsSold, seatsOffered)}% sold</b> · {Math.max(0, seatsOffered - seatsSold).toLocaleString()} seats still open on {running.length} trips
+          </p>
+        </div>
+        {/* Tellers count their cash blind at Close Sales, so they don't see the sales total. */}
+        {!isTeller && (
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-emerald-50 text-emerald-700">
+                <PesoIcon />
+              </span>
+              Actual revenue
+            </div>
+            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{peso(revenue)}</p>
+            <div className="mt-3 h-3 rounded-full bg-slate-100">
+              <div className="h-3 rounded-full bg-emerald-600" style={{ width: `${Math.min(100, pct(revenue, fullValue))}%` }} />
+            </div>
+            <p className="mt-2 text-sm text-slate-600">
+              <b className="text-slate-900">{pct(revenue, fullValue)}% of {peso(fullValue)}</b>, the value if every seat sold at the regular fare · average fare{" "}
+              {sold.length ? peso(revenue / sold.length) : "-"}
+            </p>
+          </div>
+        )}
+      </section>
+
       <section className="space-y-2">
         <p className="section-head">Tickets</p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {ticketGroups.map((s) => (
             <div key={s.label} className="kpi">
-              <div className="kpi-label">{s.label}</div>
+              <div className="flex items-center gap-2">
+                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${s.tone}`}>
+                  <s.Icon className="h-4 w-4" />
+                </span>
+                <div className="kpi-label">{s.label}</div>
+              </div>
               <div className="kpi-value">
-                <strong className={String(s.value).length > 9 ? "kpi-long" : undefined}>{s.value}</strong>
+                <strong>{s.value}</strong>
                 {s.unit && <span>{s.unit}</span>}
               </div>
             </div>

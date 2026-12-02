@@ -1,5 +1,6 @@
 "use client";
 
+import { DoorIcon } from "@/components/ui-icons";
 import type { SeatLayout } from "@/lib/seat-layouts";
 
 // The passenger's seat plan, like a cinema's: the bus seen from above, front at the top.
@@ -11,10 +12,10 @@ const LEGEND = [
   { label: "Your pick", className: "border-brand bg-brand" },
   { label: "Taken", className: "border-slate-300 bg-slate-300" },
   { label: "Being booked", className: "border-sky-300 bg-sky-100" },
-  { label: "Not for sale", className: "border-amber-300 bg-amber-100" },
+  { label: "Reserved", className: "border-amber-300 bg-amber-100" },
 ];
 // Rows 1 and 2: senior citizens and PWDs only (entry 43).
-const PRIORITY_LEGEND = { label: "Senior / PWD only", className: "border-violet-400 bg-violet-50" };
+const PRIORITY_LEGEND = { label: "Priority seating (senior / PWD)", className: "border-violet-400 bg-violet-50" };
 
 /** Window, aisle or middle seat, from where it sits across the bench (positions 0 and 5 are the windows). */
 export function seatSide(layout: SeatLayout | null | undefined, seatNo: number): "Window" | "Aisle" | "Middle" | "" {
@@ -81,7 +82,10 @@ export function BusSeatPlan({
               Driver
             </span>
             <span>Front</span>
-            <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5">Door</span>
+            <span className="flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-emerald-800">
+              <DoorIcon className="h-5 w-5" />
+              Door
+            </span>
           </div>
           <div
             className="grid gap-1.5"
@@ -95,7 +99,7 @@ export function BusSeatPlan({
               const isPriority = priority.has(cell.seatNo);
               const closed = isPriority && !priorityOpen && !isSelected;
               const side = seatSide(layout, cell.seatNo);
-              const note = `${side ? `, ${side.toLowerCase()}` : ""}${isBlocked ? ", not for sale" : isTaken ? ", taken" : isHeld ? ", being booked by someone else" : ""}${isPriority ? ", for senior citizens and PWDs only" : ""}`;
+              const note = `${side ? `, ${side.toLowerCase()}` : ""}${isBlocked ? ", reserved" : isTaken ? ", taken" : isHeld ? ", being booked by someone else" : ""}${isPriority ? ", for senior citizens and PWDs only" : ""}`;
               return (
                 <button
                   key={cell.seatNo}

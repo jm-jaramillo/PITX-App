@@ -37,6 +37,27 @@ sections 2 and 3).
 
 ---
 
+## 69 · Seat sales vs revenue first, bus-shaped seat map, invoice back on the pass (2 Dec)
+
+Asked: Overview should lead with seat sales vs actual revenue, with icons; fewer opening checks; Adult = Regular; a seat map that looks like a bus (door, driver); senior/PWD = priority seating; blocked = reserved; invoice back on the pass at 20:9; POS leads with route and date, reservation lookup below; print the plate no. and body no.
+
+| Part | Before | Now |
+|---|---|---|
+| Overview headline | Ticket tiles, revenue as one tile | Two cards first: **Seat sales** (sold of seats offered, bar, % sold, seats still open) and **Actual revenue** (pesos, % of full-fare value, average fare). Tellers see only Seat sales |
+| Ticket tiles | Text only | Icons: Tickets sold, Online, Boarded, Refunded / voided |
+| Open counter | Several checks | 2 checks: printer and QR scanner work, change fund counted |
+| Fare type "Adult" | Adult | Shown as **Regular** everywhere (POS, Reports, Manifest, pass, invoice). Stored value unchanged |
+| Seat map | Grid of boxes | Bus seen from above: front on the left with **Door** and **Driver** boxes (icons), seats drawn as seats, Back on the right, "N of M available" |
+| Seat labels | Not for sale, Senior/PWD | **Reserved**, **Priority seating (senior / PWD)** |
+| Boarding pass | Boarding details only, 9:16 | Boarding details, then tear line and the **invoice** (operator BIR header, invoice no., bus no. and plate, driver, conductor, seat, Qty / Desc / Price / Amt, total, VAT lines). Card set to 9:20. Fare chip says "Regular fare" so it is not mixed up with the bus class |
+| Invoice no. | One per booking | One per ticket, running per operator in order of sale |
+| POS | Reservation lookup at the top | Route and date first. Under the trip: **Bus no., Plate, class, seats, bay, trip no.** Reservation lookup moved below the seat map |
+
+- With the invoice on it the pass is taller than 9:20 (the ratio is the minimum shape). On a thermal roll it prints as one long strip.
+- Checked: Genesis Operator Admin Overview (100 of 114 seats, 88% sold; P39,092.00, 83% of P47,030.00), pass with invoice for GNSISTB1-000001, POS bus line "Bus no. 183 · Plate DEMO 1203 · High capacity · 61 seats · Bay 20 · Trip MA21100". Typecheck, lint, and book, reserve, fees and alerts tests pass.
+
+---
+
 ## 68 · POS: shorter trip list, destinations by name, one contact per booking (2 Dec)
 
 Asked: the trip list shows too much; destination letters (C, M) are too short; Clark airport is not a town and "Trip Scheduling destinations" is not a province; the passenger boxes are too blocky, so one email for all and just list the names.

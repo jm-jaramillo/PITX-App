@@ -28,7 +28,7 @@ import {
   useDb,
   type PassengerInput,
 } from "@/lib/store";
-import { FARE_TYPES, PAYMENT_METHODS, type FareType, type PaymentMethod, type Reservation } from "@/lib/types";
+import { FARE_TYPES, PAYMENT_METHODS, type FareType, type PaymentMethod, type Reservation, fareLabel } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 
 const TIME_RANGES = {
@@ -180,40 +180,6 @@ function Pos() {
       ) : (
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="min-w-0 space-y-4">
-          <form
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              loadReservation();
-            }}
-            className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 bg-white p-4"
-          >
-            {reservation ? (
-              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-sm">
-                <span>
-                  Collecting cash reservation <b>{reservation.ref}</b> for {reservation.bookedBy}, seat{" "}
-                  {reservation.passengers.map((p) => p.seatNo).join(", ")}. Check the IDs, then take the cash.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => changeTrip("")}
-                  className="rounded border border-slate-300 px-2.5 py-1 text-xs font-semibold"
-                >
-                  Clear
-                </button>
-              </div>
-            ) : (
-              <>
-                <label className="min-w-48 flex-1">
-                  Cash reservation no. (paid at the booth)
-                  <input value={resRef} placeholder="e.g. JAM-261201-TUG0530-01" onChange={(e) => setResRef(e.target.value)} />
-                </label>
-                <button type="submit" className="rounded border border-brand px-3 py-2 text-sm font-semibold text-brand">
-                  Find
-                </button>
-              </>
-            )}
-          </form>
           <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
             <label>
               Date
@@ -245,6 +211,29 @@ function Pos() {
                 ))}
               </select>
             </label>
+            {trip && (
+              <p className="flex flex-wrap gap-x-4 gap-y-1 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 sm:col-span-3">
+                {(() => {
+                  const bus = db.buses.find((b) => b.id === trip.busId);
+                  return bus ? (
+                    <>
+                      <span>
+                        Bus no. <b>{bus.bodyNo || "-"}</b>
+                      </span>
+                      <span>
+                        Plate <b>{bus.plateNo}</b>
+                      </span>
+                      {bus.busClass && <span>{bus.busClass}</span>}
+                      <span>{capacity} seats</span>
+                      <span>{trip.bay || "Bay to follow"}</span>
+                      <span>Trip {trip.tripNo}</span>
+                    </>
+                  ) : (
+                    <span>Bus not assigned yet. The Operator Admin sets the unit.</span>
+                  );
+                })()}
+              </p>
+            )}
           </div>
 
           <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -305,6 +294,42 @@ function Pos() {
               </p>
             )}
           </div>
+
+          {/* Cash reservations made online are seldom: the lookup sits below the sale (entry 69). */}
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              loadReservation();
+            }}
+            className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 bg-white p-4"
+          >
+            {reservation ? (
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-sm">
+                <span>
+                  Collecting cash reservation <b>{reservation.ref}</b> for {reservation.bookedBy}, seat{" "}
+                  {reservation.passengers.map((p) => p.seatNo).join(", ")}. Check the IDs, then take the cash.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => changeTrip("")}
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs font-semibold"
+                >
+                  Clear
+                </button>
+              </div>
+            ) : (
+              <>
+                <label className="min-w-48 flex-1">
+                  Cash reservation no. (paid at the booth)
+                  <input value={resRef} placeholder="e.g. JAM-261201-TUG0530-01" onChange={(e) => setResRef(e.target.value)} />
+                </label>
+                <button type="submit" className="rounded border border-brand px-3 py-2 text-sm font-semibold text-brand">
+                  Find
+                </button>
+              </>
+            )}
+          </form>
         </div>
 
         <form noValidate onSubmit={submit} className="h-fit space-y-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -337,7 +362,7 @@ function Pos() {
                 {passengers.map((p) => (
                   <div key={p.seatNo} className="border-b border-slate-100 px-2 py-1.5 last:border-b-0">
                     <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] items-center gap-2">
-                      <span className="text-sm font-bold" title={priority.has(p.seatNo) ? "Senior / PWD only" : undefined}>
+                      <span className="text-sm font-bold" title={priority.has(p.seatNo) ? "Priority seating (senior / PWD)" : undefined}>
                         {p.seatNo}
                         {priority.has(p.seatNo) ? <span className="ml-0.5 text-violet-700">★</span> : null}
                       </span>
@@ -354,7 +379,9 @@ function Pos() {
                         onChange={(e) => editPassenger(p.seatNo, { fareType: e.target.value as FareType })}
                       >
                         {FARE_TYPES.filter((ft) => !priority.has(p.seatNo) || ft === "Senior" || ft === "PWD").map((ft) => (
-                          <option key={ft}>{ft}</option>
+                          <option key={ft} value={ft}>
+                            {fareLabel(ft)}
+                          </option>
                         ))}
                       </select>
                       <span className="text-right text-sm tabular-nums">{route ? peso(computeFare(route, p.fareType, counterId)) : ""}</span>
@@ -374,7 +401,7 @@ function Pos() {
                   </div>
                 ))}
               </div>
-              {passengers.some((p) => priority.has(p.seatNo)) && <p className="text-[11px] text-slate-500">★ Senior / PWD seat</p>}
+              {passengers.some((p) => priority.has(p.seatNo)) && <p className="text-[11px] text-slate-500">★ Priority seating (senior / PWD)</p>}
             </>
           )}
           <label>

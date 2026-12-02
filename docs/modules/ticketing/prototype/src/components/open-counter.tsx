@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { OPENING_CHECKS } from "@/lib/seed";
 import { openCounter, useDb } from "@/lib/store";
 
 /**
@@ -12,7 +13,7 @@ export function OpenCounter({ today }: { today: string }) {
   const [done, setDone] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const counter = db.counters.find((c) => c.id === db.session?.counterId);
-  const checks = db.settings.openingChecks;
+  const checks = OPENING_CHECKS;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -25,7 +26,7 @@ export function OpenCounter({ today }: { today: string }) {
         Open counter {counter ? `${counter.code} · ${counter.description}` : ""}
       </h2>
       <p className="text-sm text-slate-600">
-        Before your first sale today, check your booth. This is saved with your name and the time.
+        Before your first sale today. Saved with your name and the time.
       </p>
       <ul className="space-y-2">
         {checks.map((c) => (

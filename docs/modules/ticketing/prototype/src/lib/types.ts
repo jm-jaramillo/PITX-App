@@ -184,6 +184,8 @@ export interface SeatHold {
 
 export const FARE_TYPES = ["Adult", "Student", "Senior", "PWD"] as const;
 export type FareType = (typeof FARE_TYPES)[number];
+/** What people call it (entry 69): "Adult" is stored, "Regular" is shown. */
+export const fareLabel = (fare: FareType | string): string => (fare === "Adult" ? "Regular" : fare);
 
 export const PAYMENT_METHODS = ["Cash", "Card", "E-Wallet"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
