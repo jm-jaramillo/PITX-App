@@ -37,6 +37,33 @@ sections 2 and 3).
 
 ---
 
+## 71 · Role audit: 10 gaps closed (2 Dec)
+
+Asked: audit the current roles for gaps, then fix all 10.
+
+| # | Gap | Fix |
+|---|---|---|
+| 1 | An operator's portal login could "View as" Teller and sell under its own name | Operator logins only get Operator Admin |
+| 2 | Refund and reprint requests were decided by the PITX Admin | **Approvals** opens to the Operator Admin: own tellers' requests, Approve / Reject. PITX Admin sees all requests read only, plus the reservation rules (rules hidden from operators) |
+| 3 | Moving a passenger had no role check and was not in Teller Access | Only the company's Teller or Operator Admin can move. New **Move seat** right in Teller Access |
+| 4 | Operator Admin set the bus for a trip, but there was no screen | New **Bus Assignment** page: trips by date, Sold count, bus dropdown (body no., plate, seats). Rows with no bus show in red, departed trips are locked. A smaller bus is refused while sold seats would not fit, and a bus can't be removed once seats are sold |
+| 5 | Close codes worked for any teller of the company | Each code is for one named teller |
+| 6 | No backup when the Operator Admin is away at closing | New **Gives close codes** right: that teller gets "Close code for another teller" on Close Sales, never for themself |
+| 7 | PITX Admin could refund any counter ticket directly | PITX Admin refunds **online** tickets only (gateway). Counter tickets are refunded by the company's teller, from the drawer |
+| 8 | Only PITX Admin could mark boarded by hand | The company's Operator Admin can too (gate failure only) |
+| 9 | Teller Monitor was view only | PITX Cashier can **Flag** a counter with a note. The operator sees it at the top of Teller Access and marks it handled; the Cashier sees "Sent to operator" or "Handled by" |
+| 10 | Teller identity was any typed name | Teller sign-in picks from the company's Teller Access list. Once an operator keeps a list, a name not on it can't sell, refund, reprint or move |
+
+**Also fixed**
+- `lib/reports.ts` and `lib/history.ts` used the `@/` import, so the test scripts had stopped loading since entry 64. The earlier "0 fails" were load errors, not passes. Imports are now relative and the tests run again.
+- Sample data used old company codes (GEN, LLI). Genesis had no sample reprint request. Now uses GNSIS.
+- Updated the old tests for entries 64, 70 and 71 (proper-case route names, no-shows, /units back in the menu, JAMLL code).
+
+- Checked: Teller sign-in lists GNSIS Teller 1 and 2; GNSIS Operator Admin sees 1 reprint request and approves it, no rules form; Bus Assignment refuses DEMO 1202 (53 seats) for MA21100 with seat 61 sold; Cashier flags GNSIS Teller 1 at TB1, operator sees it on Teller Access. Typecheck, lint, and 7 test sets pass (book 7, reserve 26, fees 23, alerts 7, rules 10, seed 48, report 12).
+- Still demo only: there are no passwords. Real teller accounts need the portal's user management.
+
+---
+
 ## 70 · Roles reset: tellers sell, operators run their tellers, PITX Cashier monitors (2 Dec)
 
 Asked: selling belongs to the Teller; the Operator Admin handles role-based access of their tellers; close sales is between the operator and their teller; the manifest has no not-boarded, so does everyone ride?; the PITX Cashier only monitors teller operations, no data or high-level reports.

@@ -24,6 +24,7 @@ import {
   transferOptions,
   tripSeating,
   useDb,
+  tellerBlock,
 } from "@/lib/store";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/types";
 
@@ -62,7 +63,8 @@ function TicketDetail() {
   const role = db.session?.role;
   const canManage = role ? canAccess(role, "/reports") : false;
   const canSell = role ? canAccess(role, "/pos") : false;
-  const canMove = canManage && ticket.status === "Ticketed";
+  // Moves: the company's Teller (if allowed) or its Operator Admin (entry 71).
+  const canMove = (role === "Teller" || role === "Operator Admin") && ticket.status === "Ticketed" && !tellerBlock(db, "move");
   const canPrint = canManage || role === "Passenger";
   // eslint-disable-next-line react-hooks/purity -- the refund cutoff depends on the current time
   const refund = refundPlan(db, ticket, Date.now());

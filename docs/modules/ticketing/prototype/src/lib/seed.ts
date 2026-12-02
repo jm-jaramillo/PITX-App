@@ -344,7 +344,7 @@ function counterDay(db: Db, today: string, now: number): Pick<Db, "openings" | "
   const remit = shiftRemittance(db, today, today);
   const cashOf = (teller: string, counterId: string) =>
     remit.find((r) => r.teller === teller && r.counterId === counterId)?.Cash ?? 0;
-  const closed = list.filter((s) => !/^(DLTB|GEN|JAM) /.test(s.teller)).filter((_, i) => i % 9 === 4).slice(0, 4);
+  const closed = list.filter((s) => !/^(DLTB|GNSIS|JAM) /.test(s.teller)).filter((_, i) => i % 9 === 4).slice(0, 4);
   const closings: SalesClosing[] = closed.map((s, i) => {
     const cash = cashOf(s.teller, s.counterId);
     const closedAt = new Date(Math.min(now, s.last + 5 * 60_000)).toISOString();
@@ -372,7 +372,7 @@ function counterDay(db: Db, today: string, now: number): Pick<Db, "openings" | "
     const trip = db.trips.find((x) => x.id === t.tripId);
     return t.source === "Counter" && t.status === "Ticketed" && trip?.status === "Scheduled" && !trip.stopSelling;
   });
-  const picks = ["GEN", "DLTB", "JAM"].flatMap((code) => open.find((t) => t.ticketNo.startsWith(code)) ?? []);
+  const picks = ["GNSIS", "DLTB", "JAM"].flatMap((code) => open.find((t) => t.ticketNo.startsWith(code)) ?? []);
   const reasons: [string, string][] = [
     ["Damaged ticket", "Pass got wet and the QR code won't scan (demo)."],
     ["Lost ticket", "Passenger lost the printed pass (demo)."],

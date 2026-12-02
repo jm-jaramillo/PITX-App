@@ -1,4 +1,4 @@
-import { properCase } from "@/lib/format";
+import { properCase } from "./format";
 import { routeGroupOf } from "./places";
 import type { Db, Ticket } from "./types";
 

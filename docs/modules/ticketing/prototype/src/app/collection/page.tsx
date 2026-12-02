@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { peso } from "@/lib/format";
-import { closingCompanyId, generateCloseCode, submitCollection, useDb } from "@/lib/store";
+import { closingCompanyId, companyTellers, generateCloseCode, submitCollection, useDb } from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
 
 // Teller Remittance (entry 70): closing sales is between the bus company and its own tellers.
@@ -20,6 +20,8 @@ export default function TellerRemittancePage() {
   const waiting = mine.filter((c) => !c.reconciledAt);
   const done = mine.filter((c) => c.reconciledAt).slice().reverse();
   const openCodes = db.closeCodes.filter((c) => !c.used && c.companyId === companyId);
+  const tellers = companyTellers(db, companyId ?? "").filter((t) => t.active);
+  const [forTeller, setForTeller] = useState("");
 
   function submit(id: string) {
     const value = counts[id] ?? "";
@@ -34,15 +36,31 @@ export default function TellerRemittancePage() {
 
       <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold">Close codes</h2>
-        <p className="text-sm text-slate-600">Give one to a teller who is ready to close. Each code works once, for your tellers only.</p>
-        <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white" onClick={() => generateCloseCode()}>
-          New close code
-        </button>
+        <p className="text-sm text-slate-600">Pick the teller who is ready to close. The code works once, for that teller only.</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-56">
+            Teller
+            <select value={forTeller} onChange={(e) => setForTeller(e.target.value)}>
+              <option value="">Select one</option>
+              {tellers.map((t) => (
+                <option key={t.name}>{t.name}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            disabled={!forTeller}
+            onClick={() => generateCloseCode(forTeller)}
+          >
+            New close code
+          </button>
+        </div>
         {openCodes.length > 0 && (
           <ul className="flex flex-wrap gap-2 pt-1">
             {openCodes.map((c) => (
               <li key={c.code} className="rounded bg-brand-tint px-3 py-1 font-mono font-semibold text-brand">
                 {c.code}
+                {c.teller && <span className="ml-2 font-sans text-xs font-normal">{c.teller}</span>}
               </li>
             ))}
           </ul>

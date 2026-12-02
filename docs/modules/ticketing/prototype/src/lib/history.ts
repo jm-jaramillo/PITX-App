@@ -4,10 +4,10 @@
 // every time (nothing is saved, so it costs no browser storage). On PITX data only real
 // tickets count.
 
-import { addDays } from "@/lib/seed";
-import { routeName } from "@/lib/reports";
-import { scopedTrips } from "@/lib/store";
-import type { Db, Route } from "@/lib/types";
+import { addDays } from "./seed";
+import { routeName } from "./reports";
+import { scopedTrips } from "./store";
+import type { Db, Route } from "./types";
 
 export interface Totals {
   tickets: number;

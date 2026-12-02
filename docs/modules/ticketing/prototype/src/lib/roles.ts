@@ -4,7 +4,8 @@ import type { Role } from "./types";
 //   PITX Admin     runs the module: approvals, reports, ticket availability, manifest
 //   PITX Cashier   monitors the tellers' counters (open, selling, closed, remitted). No sales data
 //   Operator Admin the bus company's admin: sets what its tellers may do, gives the close code,
-//                  receives and counts its tellers' cash. Does not sell
+//                  receives and counts its tellers' cash, decides its tellers' refund and reprint
+//                  requests, sets the bus for each trip (entry 71). Does not sell
 //   Teller         sells at the company's counter, closes sales and remits to its Operator Admin
 //   Passenger      buys online: holds seats, pays, gets the e-ticket
 const OPS: Role[] = ["Operator Admin", "Teller"];
@@ -24,7 +25,9 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/tellers", label: "Teller Access", roles: ["Operator Admin"] },
   { href: "/monitor", label: "Teller Monitor", roles: ["PITX Cashier"] },
   { href: "/manifest", label: "Manifest", roles: [...OPS, "PITX Admin"] },
-  { href: "/approvals", label: "Approvals", roles: ["PITX Admin"] },
+  // Operators decide their own tellers' requests; PITX Admin sees them and sets the rules (entry 71).
+  { href: "/approvals", label: "Approvals", roles: ["Operator Admin", "PITX Admin"] },
+  { href: "/units", label: "Bus Assignment", roles: ["Operator Admin"] },
   { href: "/reports", label: "Reports", roles: [...OPS, "PITX Admin"] },
   // Terminal Fee Collection (entry 47): the operator's own wallet and dispatch fees.
   { href: "/fees", label: "Terminal Fees", roles: ["Operator Admin", "PITX Admin"] },
@@ -37,7 +40,6 @@ export const MOVED: Record<string, string> = {
   "/boarding": "/manifest",
   "/queue": "/manifest",
   "/validate": "/manifest",
-  "/units": "/",
   "/master": "/",
   "/settings": "/",
 };

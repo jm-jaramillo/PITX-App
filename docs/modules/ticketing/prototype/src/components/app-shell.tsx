@@ -14,6 +14,7 @@ import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } f
 import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
 import {
   applyCompanyLogos,
+  companyTellers,
   getDb,
   replaceData,
   resetDemoData,
@@ -35,6 +36,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/pos": "bus",
   "/close": "check",
   "/collection": "chart",
+  "/units": "bus",
   "/tellers": "user",
   "/monitor": "bays",
   "/manifest": "users",
@@ -183,7 +185,8 @@ function ViewAs({ db, session, user }: { db: Db; session: Session; user: PortalU
         value={session.role}
         onChange={(e) => signIn(portalSession(db, user, e.target.value as Role))}
       >
-        {ROLES.filter((r) => !isOperator(user) || isCompanyRole(r)).map((r) => (
+        {/* An operator's portal login is its Operator Admin, never a Teller (entry 71). */}
+        {ROLES.filter((r) => !isOperator(user) || r === "Operator Admin").map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>
@@ -225,10 +228,12 @@ function SignIn() {
           <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
             Demo sign-in: no password yet, so this doesn&apos;t protect anything.
           </p>
-          <label>
-            Name
-            <input required value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
+          {role !== "Teller" && (
+            <label>
+              Name
+              <input required value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+          )}
           <label>
             Role
             <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
@@ -246,6 +251,18 @@ function SignIn() {
                   <option key={c.id} value={c.id}>
                     {properCase(c.name)}
                   </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {/* Tellers pick themselves from the operator's Teller Access list (entry 71). */}
+          {role === "Teller" && (
+            <label>
+              Teller
+              <select required value={name} disabled={!companyId} onChange={(e) => setName(e.target.value)}>
+                <option value="">{companyId ? "Select one" : "Pick the bus company first"}</option>
+                {(companyId ? companyTellers(db, companyId).filter((t) => t.active) : []).map((t) => (
+                  <option key={t.name}>{t.name}</option>
                 ))}
               </select>
             </label>
@@ -285,7 +302,7 @@ function Shell({ children }: { children: ReactNode }) {
     !!user &&
     (!session ||
       session.name !== user.name ||
-      (isOperator(user) && (!isCompanyRole(session.role) || session.companyId !== operatorCompany)));
+      (isOperator(user) && (session.role !== "Operator Admin" || session.companyId !== operatorCompany)));
   useEffect(() => {
     if (!onSite) return;
     if (!user) {

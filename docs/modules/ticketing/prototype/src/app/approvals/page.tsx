@@ -11,6 +11,7 @@ import {
   RESERVE_HOURS_RANGE,
   reservationRules,
   saveReservationRules,
+  ticketCompany,
   useDb,
 } from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
@@ -19,8 +20,15 @@ export default function ApprovalsPage() {
   const db = useDb();
   const [error, setError] = useState<string | null>(null);
 
-  const pending = db.requests.filter((r) => r.status === "Pending");
-  const decided = db.requests.filter((r) => r.status !== "Pending").slice().reverse().slice(0, 20);
+  // Operators see and decide their own tellers' requests; the PITX Admin sees all, read only (entry 71).
+  const isAdmin = db.session?.role === "PITX Admin";
+  const mine = db.requests.filter((r) => {
+    if (isAdmin) return true;
+    const ticket = db.tickets.find((t) => t.id === r.ticketId);
+    return !!ticket && ticketCompany(db, ticket)?.id === db.session?.companyId;
+  });
+  const pending = mine.filter((r) => r.status === "Pending");
+  const decided = mine.filter((r) => r.status !== "Pending").slice().reverse().slice(0, 20);
   const rules = reservationRules(db);
   const [hours, setHours] = useState(String(rules.hours));
   const [minutes, setMinutes] = useState(String(rules.minutes));
@@ -29,10 +37,10 @@ export default function ApprovalsPage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle>Approvals</PageTitle>
+      <PageTitle sub={isAdmin ? "Each bus company's Operator Admin decides its tellers' requests. Shown here for reference." : "Refund and reprint requests from your tellers."}>Approvals</PageTitle>
 
       <section className="space-y-2">
-        <p className="section-head">Waiting for you · {pending.length}</p>
+        <p className="section-head">{isAdmin ? "Waiting for the operators" : "Waiting for you"} · {pending.length}</p>
         {error && (
           <p role="alert" className="text-sm text-red-700">
             {error}
@@ -73,6 +81,10 @@ export default function ApprovalsPage() {
                       <div className="text-xs text-slate-500">{dateTimeManila(r.requestedAt)}</div>
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
+                      {isAdmin ? (
+                        <span className="text-xs text-slate-500">{ticket ? db.companies.find((c) => c.id === ticketCompany(db, ticket)?.id)?.code : ""}</span>
+                      ) : (
+                      <>
                       <button
                         className="rounded bg-brand px-3 py-1.5 text-xs font-semibold text-white"
                         onClick={() => setError(decideRequest(r.id, true))}
@@ -85,6 +97,8 @@ export default function ApprovalsPage() {
                       >
                         Reject
                       </button>
+                      </>
+                      )}
                     </td>
                   </tr>
                 );
@@ -101,6 +115,8 @@ export default function ApprovalsPage() {
         </div>
       </section>
 
+      {/* Reservation rules are PITX-wide: PITX Admin only. */}
+      {isAdmin && (
       <form
         noValidate
         className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
@@ -164,6 +180,7 @@ export default function ApprovalsPage() {
           </p>
         )}
       </form>
+      )}
 
       {decided.length > 0 && (
         <section className="space-y-2">

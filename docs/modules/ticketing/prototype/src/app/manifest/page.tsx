@@ -37,6 +37,8 @@ export default function ManifestPage() {
   const left = trip?.status === "Departed";
   const missed = left ? "No-show" : "Not boarded";
   const isAdmin = db.session?.role === "PITX Admin";
+  // Manual boarding when the gate fails: PITX Admin or the company's Operator Admin (entry 71).
+  const canMark = isAdmin || db.session?.role === "Operator Admin";
 
   return (
     <div className="space-y-4">
@@ -116,7 +118,7 @@ export default function ManifestPage() {
                   <th className="px-3 py-2">Passenger type</th>
                   <th className="px-3 py-2">Source</th>
                   <th className="px-3 py-2">Status</th>
-                  {isAdmin && <th className="no-print px-3 py-2"></th>}
+                  {canMark && <th className="no-print px-3 py-2"></th>}
                 </tr>
               </thead>
               <tbody>
@@ -140,7 +142,7 @@ export default function ManifestPage() {
                         {t.status === "Boarded" ? "Boarded" : missed}
                       </span>
                     </td>
-                    {isAdmin && (
+                    {canMark && (
                       <td className="no-print px-3 py-2 text-right">
                         {/* Boarding comes from the gate. This is the manual exception when the gate fails. */}
                         {t.status !== "Boarded" && (

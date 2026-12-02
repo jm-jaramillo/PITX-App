@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { properCase, todayManila } from "@/lib/format";
-import { closingCompanyId, useDb } from "@/lib/store";
+import { closingCompanyId, flagCounter, useDb } from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
 
 // Teller Monitor (entry 70): the PITX Cashier watches how the counters run today. Status and
@@ -12,6 +13,7 @@ const timeOf = (iso?: string) =>
 
 export default function TellerMonitorPage() {
   const db = useDb();
+  const [error, setError] = useState<string | null>(null);
   const today = todayManila();
   const sameDay = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 10) === today;
 
@@ -67,7 +69,7 @@ export default function TellerMonitorPage() {
 
   return (
     <div className="space-y-4">
-      <PageTitle when={today} sub="Who is on which counter today, and whether they opened and closed properly. No sales amounts here.">
+      <PageTitle when={today} sub="Who is on which counter today, and whether they opened and closed properly. Flag anything off to the bus company. No sales amounts here.">
         Teller Monitor
       </PageTitle>
 
@@ -82,6 +84,11 @@ export default function TellerMonitorPage() {
         ))}
       </div>
 
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-sm">
           <thead className="text-left text-xs">
@@ -94,6 +101,7 @@ export default function TellerMonitorPage() {
               <th className="px-3 py-2">Last sale</th>
               <th className="px-3 py-2">Closed</th>
               <th className="px-3 py-2">Status</th>
+              <th className="px-3 py-2">Flag</th>
             </tr>
           </thead>
           <tbody>
@@ -112,12 +120,30 @@ export default function TellerMonitorPage() {
                   <td className="px-3 py-2">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.tone}`}>{s.label}</span>
                   </td>
+                  <td className="px-3 py-2">
+                    {(() => {
+                      const flag = (db.counterFlags ?? []).filter((f) => f.date === today && f.teller === r.teller && f.counterId === r.counterId).pop();
+                      if (flag && !flag.resolvedAt) return <span className="text-xs font-semibold text-amber-800">Sent to operator</span>;
+                      if (flag) return <span className="text-xs text-green-800">Handled by {flag.resolvedBy}</span>;
+                      return (
+                        <button
+                          className="rounded border border-slate-300 px-2 py-1 text-xs"
+                          onClick={() => {
+                            const note = window.prompt(`What did you see at ${r.teller}'s counter?`, r.opened ? "" : "Selling without the opening checks");
+                            if (note !== null) setError(flagCounter({ teller: r.teller, counterId: r.counterId, companyId: r.companyId, note }, today));
+                          }}
+                        >
+                          Flag
+                        </button>
+                      );
+                    })()}
+                  </td>
                 </tr>
               );
             })}
             {list.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
                   No counter has opened today.
                 </td>
               </tr>

@@ -35,6 +35,7 @@ import type {
   WalletMethod,
   WalletTopUp,
   TellerAccess,
+  CounterFlag,
 } from "./types";
 import { WALLET_METHODS } from "./types";
 
@@ -305,6 +306,15 @@ export function assignUnit(tripId: string, busId: string): string | null {
     (t) => t.id !== tripId && busId && t.busId === busId && t.date === trip.date && t.time === trip.time && t.status !== "Cancelled",
   );
   if (clash) return `${bus?.plateNo} already runs ${clash.tripNo} at ${trip.time}.`;
+  // Seats already sold must exist on the new bus (entry 71).
+  if (bus) {
+    const seats = getLayout(current.busTypes.find((b) => b.id === bus.busTypeId)?.layoutId)?.seats ?? 0;
+    const over = current.tickets.filter((t) => t.tripId === tripId && t.status !== "Voided" && t.seatNo > seats);
+    if (over.length) return `${bus.plateNo} has ${seats} seats, but ${over.length} sold seat(s) are higher (e.g. seat ${over[0].seatNo}). Move them first.`;
+  }
+  if (!busId && current.tickets.some((t) => t.tripId === tripId && t.status !== "Voided")) {
+    return "Seats are already sold on this trip, so it needs a bus.";
+  }
   const before = current.buses.find((b) => b.id === trip.busId)?.plateNo ?? "none";
   commit({
     ...current,
@@ -650,18 +660,24 @@ export function tellerAccessOf(data: Db, companyId?: string, name?: string): Tel
 }
 
 /** Why the signed-in teller may not do this, or null. */
-export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint"): string | null {
+export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint" | "move"): string | null {
   const session = data.session;
   if (session?.role !== "Teller") return null;
   const access = tellerAccessOf(data, session.companyId, session.name);
-  if (!access) return null;
+  if (!access) {
+    // Once the operator keeps a list, a name not on it can't work the counter (entry 71).
+    const managed = data.tellerAccess?.some((a) => a.companyId === session.companyId);
+    const known = companyTellers(data, session.companyId ?? "").some((t) => t.name === session.name);
+    return managed && !known ? "You're not on your Operator Admin's teller list." : null;
+  }
   if (!access.active) return "Your Operator Admin has turned off your access.";
   if (access.counterId && access.counterId !== session.counterId) {
     const code = data.counters.find((c) => c.id === access.counterId)?.code ?? "another counter";
     return `Your Operator Admin assigned you to ${code}.`;
   }
-  if (!access[what]) {
-    const label = what === "sell" ? "sell tickets" : what === "refund" ? "refund or void tickets" : "request reprints";
+  if (what === "move" ? access.move === false : !access[what]) {
+    const label =
+      what === "sell" ? "sell tickets" : what === "refund" ? "refund or void tickets" : what === "move" ? "move passengers" : "request reprints";
     return `Your Operator Admin hasn't allowed you to ${label}.`;
   }
   return null;
@@ -1191,7 +1207,13 @@ export function refundPlan(data: Db, ticket: Ticket, now: number): { block?: str
   const step: ApprovalStep = "direct";
   if (ticket.status !== "Ticketed") return { step, block: `A ${ticket.status.toLowerCase()} ticket can't be refunded.` };
   const session = data.session;
-  if (session?.role === "PITX Admin") return { step };
+  // Counter tickets are refunded from the teller's cash, so only the operator's teller does it.
+  // The PITX Admin refunds online tickets, which go back through the payment gateway (entry 71).
+  if (session?.role === "PITX Admin") {
+    return ticket.source === "Online"
+      ? { step }
+      : { step, block: "Counter tickets are refunded by the bus company's teller, from their cash. PITX Admin refunds online tickets only." };
+  }
   if (!sells(session?.role)) return { step, block: "Only a Teller of this company or the PITX Admin can refund this ticket." };
   const noRefund = tellerBlock(data, "refund");
   if (noRefund) return { step, block: noRefund };
@@ -1450,10 +1472,11 @@ export function reprintTicket(id: string, input: ReprintInput): { error?: string
 
 export function decideRequest(id: string, approve: boolean): string | null {
   const current = load();
-  if (current.session?.role !== "PITX Admin") return "Only the PITX Admin can decide requests.";
+  if (current.session?.role !== "Operator Admin") return "Only the teller's Operator Admin can decide requests.";
   const request = current.requests.find((r) => r.id === id);
   const ticket = current.tickets.find((t) => t.id === request?.ticketId);
   if (!request || !ticket || request.status !== "Pending") return "This request is no longer open.";
+  if (ticketCompany(current, ticket)?.id !== current.session.companyId) return "This ticket belongs to another company.";
   if (approve && request.type === "Refund" && ticket.status !== "Ticketed") {
     return `This ticket is now ${ticket.status.toLowerCase()}, so it can't be refunded.`;
   }
@@ -1505,15 +1528,26 @@ export function saveSettings(settings: SystemParams) {
   });
 }
 
-/** A one-use code the Operator Admin gives one of its Tellers so they can close sales (entry 70). */
-export function generateCloseCode(): string | null {
+/** Who may give close codes: the Operator Admin, or a teller it made a closer (entry 71). */
+export function givesCloseCodes(data: Db): boolean {
+  const s = data.session;
+  if (s?.role === "Operator Admin") return true;
+  if (s?.role !== "Teller") return false;
+  const access = tellerAccessOf(data, s.companyId, s.name);
+  return !!access?.closer && access.active;
+}
+
+/** A one-use code for one teller of the company, so they can close sales (entries 70, 71). */
+export function generateCloseCode(teller: string): string | null {
   const current = load();
-  if (current.session?.role !== "Operator Admin" || !current.session.companyId) return null;
+  if (!givesCloseCodes(current) || !current.session?.companyId) return null;
+  if (!teller) return null;
+  if (current.session.role === "Teller" && teller === current.session.name) return null; // Not for yourself
   const companyId = current.session.companyId;
   const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
   commit({
     ...current,
-    closeCodes: [...current.closeCodes, { code, issuedAt: new Date().toISOString(), issuedBy: current.session.name, used: false, companyId }],
+    closeCodes: [...current.closeCodes, { code, issuedAt: new Date().toISOString(), issuedBy: current.session.name, used: false, companyId, teller }],
     audit: [...current.audit, entry(current, "Close code issued", "")],
   });
   return code;
@@ -1525,7 +1559,11 @@ export function closeSales(code: string, tellerCount: number, today: string): st
   if (!sells(session?.role) || !session?.counterId) return "Sign in as a Teller with a counter.";
   if (salesClosedToday(current, today)) return "Your sales for today are already closed.";
   const match = current.closeCodes.find(
-    (c) => c.code === code.trim() && !c.used && (!c.companyId || c.companyId === session.companyId),
+    (c) =>
+      c.code === code.trim() &&
+      !c.used &&
+      (!c.companyId || c.companyId === session.companyId) &&
+      (!c.teller || c.teller === session.name),
   );
   if (!match) return "That approval code isn't valid or was already used.";
   if (!(tellerCount >= 0)) return "Enter the cash you counted.";
@@ -1593,6 +1631,11 @@ export function transferOptions(data: Db, ticket: Ticket): Trip[] {
 
 export function moveTicket(id: string, tripId: string, seatNo: number, reason: string): string | null {
   const current = load();
+  // The company's Teller (if allowed) or its Operator Admin moves passengers (entry 71).
+  const role = current.session?.role;
+  if (role !== "Teller" && role !== "Operator Admin") return "Only the bus company's Teller or Operator Admin can move a passenger.";
+  const noMove = tellerBlock(current, "move");
+  if (noMove) return noMove;
   const ticket = current.tickets.find((t) => t.id === id);
   const toTrip = current.trips.find((t) => t.id === tripId);
   const fromTrip = current.trips.find((t) => t.id === ticket?.tripId);
@@ -1696,6 +1739,10 @@ export function setBoarded(id: string, boarded: boolean) {
   const current = load();
   const ticket = current.tickets.find((t) => t.id === id);
   if (!ticket || ticket.status === "Voided") return;
+  // Manual boarding when the gate fails: PITX Admin or the company's Operator Admin (entry 71).
+  const role = current.session?.role;
+  if (role !== "PITX Admin" && role !== "Operator Admin") return;
+  if (!canReachTrip(current, current.trips.find((t) => t.id === ticket.tripId))) return;
   const status = boarded ? "Boarded" : "Ticketed";
   commit({
     ...current,
@@ -1705,4 +1752,37 @@ export function setBoarded(id: string, boarded: boolean) {
       entry(current, boarded ? "Boarded" : "Boarding undone", `${ticket.ticketNo} (manifest)`, { ticketId: id }),
     ],
   });
+}
+
+/** The PITX Cashier flags a teller's counter to its bus company (entry 71). */
+export function flagCounter(input: { teller: string; counterId: string; companyId?: string; note: string }, today: string): string | null {
+  const current = load();
+  if (current.session?.role !== "PITX Cashier") return "Only the PITX Cashier can flag a counter.";
+  const note = input.note.trim();
+  if (!note) return "Say what you saw.";
+  const flag: CounterFlag = { id: crypto.randomUUID(), date: today, ...input, note, by: current.session.name, at: new Date().toISOString() };
+  commit({
+    ...current,
+    counterFlags: [...(current.counterFlags ?? []), flag],
+    audit: [...current.audit, entry(current, "Counter flagged", `${input.teller}: ${note}`)],
+  });
+  return null;
+}
+
+/** The bus company's Operator Admin (or the PITX Admin) closes a flag once handled. */
+export function resolveFlag(id: string): string | null {
+  const current = load();
+  const flag = current.counterFlags?.find((f) => f.id === id);
+  if (!flag || flag.resolvedAt) return "This flag is already closed.";
+  const s = current.session;
+  const ok = s?.role === "PITX Admin" || (s?.role === "Operator Admin" && s.companyId === flag.companyId);
+  if (!ok) return "Only the teller's Operator Admin can close this flag.";
+  commit({
+    ...current,
+    counterFlags: (current.counterFlags ?? []).map((f) =>
+      f.id === id ? { ...f, resolvedBy: s?.name, resolvedAt: new Date().toISOString() } : f,
+    ),
+    audit: [...current.audit, entry(current, "Counter flag closed", `${flag.teller}: ${flag.note}`)],
+  });
+  return null;
 }

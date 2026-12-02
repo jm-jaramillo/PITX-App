@@ -296,6 +296,21 @@ export interface CloseCode {
   issuedBy: string;
   used: boolean;
   companyId?: string; // The Operator Admin's company: only its tellers can use it (entry 70)
+  teller?: string; // Only this teller can use it (entry 71)
+}
+
+/** The PITX Cashier flags a counter to the bus company (entry 71). */
+export interface CounterFlag {
+  id: string;
+  date: string;
+  teller: string;
+  counterId: string;
+  companyId?: string;
+  note: string;
+  by: string;
+  at: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
 }
 
 /** What an Operator Admin lets one of its tellers do (entry 70). No record = all allowed. */
@@ -306,6 +321,8 @@ export interface TellerAccess {
   sell: boolean;
   refund: boolean; // Refunds and voids
   reprint: boolean; // Reprint requests
+  move?: boolean; // Move a passenger to another seat or trip (entry 71). Undefined = allowed
+  closer?: boolean; // Gives close codes to other tellers when the Operator Admin is away (entry 71)
   active: boolean;
   updatedBy?: string;
   updatedAt?: string;
@@ -439,6 +456,7 @@ export interface Db {
   closings: SalesClosing[];
   openings: CounterOpening[];
   tellerAccess?: TellerAccess[]; // Set by each Operator Admin (entry 70)
+  counterFlags?: CounterFlag[]; // Raised by the PITX Cashier (entry 71)
   queueCounts: QueueCount[];
   reservations?: Reservation[]; // Missing in data saved before entry 45
   walletTopUps?: WalletTopUp[]; // Terminal fee wallets (entry 47)

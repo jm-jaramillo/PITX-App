@@ -1,18 +1,24 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { companyTellers, saveTellerAccess, useDb } from "@/lib/store";
+import { companyTellers, resolveFlag, saveTellerAccess, useDb } from "@/lib/store";
+import { dateTimeManila } from "@/lib/format";
 import type { TellerAccess } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 
 // Teller Access (entry 70): the Operator Admin decides what each of its tellers may do. Tellers
 // who sold for the company show up on their own with everything allowed until changed here.
 
-const RIGHTS: { key: "sell" | "refund" | "reprint"; label: string }[] = [
+type Right = "sell" | "refund" | "reprint" | "move" | "closer";
+const RIGHTS: { key: Right; label: string }[] = [
   { key: "sell", label: "Sell" },
   { key: "refund", label: "Refund / void" },
   { key: "reprint", label: "Ask reprint" },
+  { key: "move", label: "Move seat" },
+  // A senior teller who gives close codes when the Operator Admin is away (entry 71).
+  { key: "closer", label: "Gives close codes" },
 ];
+const has = (t: TellerAccess, key: Right) => (key === "move" ? t.move !== false : !!t[key]);
 
 export default function TellerAccessPage() {
   const db = useDb();
@@ -25,6 +31,7 @@ export default function TellerAccessPage() {
   const [error, setError] = useState<string | null>(null);
 
   const save = (t: TellerAccess) => setError(saveTellerAccess(t));
+  const flags = (db.counterFlags ?? []).filter((f) => f.companyId === companyId && !f.resolvedAt);
 
   function add(event: FormEvent) {
     event.preventDefault();
@@ -40,6 +47,25 @@ export default function TellerAccessPage() {
   return (
     <div className="space-y-4">
       <PageTitle sub="Set what each of your tellers may do and where. Changes apply on their next action.">Teller Access</PageTitle>
+
+      {flags.length > 0 && (
+        <section className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4">
+          <h2 className="text-sm font-semibold text-amber-900">Flagged by the PITX Cashier · {flags.length}</h2>
+          <ul className="space-y-2 text-sm">
+            {flags.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <b>{f.teller}</b> at {db.counters.find((c) => c.id === f.counterId)?.code ?? "-"}: {f.note}
+                  <span className="text-xs text-slate-500"> · {f.by}, {dateTimeManila(f.at)}</span>
+                </span>
+                <button className="rounded border border-amber-400 bg-white px-3 py-1 text-xs font-semibold" onClick={() => setError(resolveFlag(f.id))}>
+                  Mark handled
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <form onSubmit={add} className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
         <label className="min-w-56 flex-1">
@@ -80,7 +106,7 @@ export default function TellerAccessPage() {
                 <td className="px-3 py-2">
                   <select
                     aria-label={`Counter for ${t.name}`}
-                    className="!mt-0 max-w-44"
+                    className="!mt-0 min-w-32 max-w-44"
                     value={t.counterId ?? ""}
                     onChange={(e) => save({ ...t, counterId: e.target.value || undefined })}
                   >
@@ -98,7 +124,7 @@ export default function TellerAccessPage() {
                       type="checkbox"
                       aria-label={`${r.label} for ${t.name}`}
                       className="!mt-0 h-4 w-4"
-                      checked={t[r.key]}
+                      checked={has(t, r.key)}
                       disabled={!t.active}
                       onChange={(e) => save({ ...t, [r.key]: e.target.checked })}
                     />
@@ -116,7 +142,7 @@ export default function TellerAccessPage() {
             ))}
             {tellers.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
                   No tellers yet. Add one above.
                 </td>
               </tr>
