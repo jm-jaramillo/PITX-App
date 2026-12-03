@@ -15,14 +15,13 @@ import { BoothIcon, CheckIcon, FlagIcon, LockIcon, TicketIcon, UserIcon } from "
 const timeOf = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "-";
 
-type Row = { teller: string; counterId: string; opened?: string; tickets: number; last?: string; closed?: string; received?: string; companyId?: string };
+type Row = { teller: string; counterId: string; opened?: string; tickets: number; last?: string; closed?: string; companyId?: string };
 
 const STATUS = {
   selling: { label: "Selling", tone: "bg-sky-100 text-sky-900", Icon: TicketIcon },
-  closed: { label: "Closed, cash with operator", tone: "bg-amber-100 text-amber-900", Icon: LockIcon },
-  remitted: { label: "Remitted", tone: "bg-green-100 text-green-900", Icon: CheckIcon },
+  closed: { label: "Closed", tone: "bg-green-100 text-green-900", Icon: CheckIcon },
 };
-const statusOf = (r: Row) => (r.received ? STATUS.remitted : r.closed ? STATUS.closed : STATUS.selling);
+const statusOf = (r: Row) => (r.closed ? STATUS.closed : STATUS.selling);
 
 export default function TellerMonitorPage() {
   const db = useDb();
@@ -51,7 +50,6 @@ export default function TellerMonitorPage() {
   for (const c of db.closings.filter((c) => c.date === today)) {
     const r = row(c.teller, c.counterId);
     r.closed = c.closedAt;
-    r.received = c.reconciledAt;
     r.companyId = r.companyId ?? closingCompanyId(db, c);
   }
   const all = [...rows.values()];
@@ -67,7 +65,7 @@ export default function TellerMonitorPage() {
   const tiles: { label: string; value: string; sub: string; Icon: ComponentType<{ className?: string }>; tone: string }[] = [
     { label: "Booths open", value: `${open}`, sub: `of ${booths.length} booths`, Icon: BoothIcon, tone: "bg-blue-50 text-blue-700" },
     { label: "Tellers selling", value: `${all.filter((r) => !r.closed).length}`, sub: "on duty now", Icon: UserIcon, tone: "bg-sky-50 text-sky-700" },
-    { label: "Tellers closed", value: `${all.filter((r) => r.closed).length}`, sub: `${all.filter((r) => r.received).length} remitted to operator`, Icon: LockIcon, tone: "bg-amber-50 text-amber-700" },
+    { label: "Tellers closed", value: `${all.filter((r) => r.closed).length}`, sub: "for the day", Icon: LockIcon, tone: "bg-amber-50 text-amber-700" },
     { label: "Tickets sold", value: `${all.reduce((n, r) => n + r.tickets, 0)}`, sub: "at the booths today", Icon: TicketIcon, tone: "bg-emerald-50 text-emerald-700" },
   ];
 

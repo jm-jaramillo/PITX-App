@@ -20,13 +20,11 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   // Passengers see the same live board, view only (entry 43).
   { href: "/availability", label: "Ticket Availability", roles: [...OPS, "PITX Admin", "Passenger"] },
   { href: "/close", label: "Close Sales", roles: ["Teller"] },
-  // The teller's cash goes to their own Operator Admin (entry 70).
-  { href: "/collection", label: "Teller Remittance", roles: ["Operator Admin"] },
   { href: "/tellers", label: "Teller Access", roles: ["Operator Admin"] },
   { href: "/monitor", label: "Teller Monitor", roles: ["PITX Cashier"] },
   { href: "/manifest", label: "Manifest", roles: [...OPS, "PITX Admin"] },
-  // Operators decide their own tellers' requests; PITX Admin sees them and sets the rules (entry 71).
-  { href: "/approvals", label: "Approvals", roles: ["Operator Admin", "PITX Admin"] },
+  // Refunds and reprints follow rules now, so no approvals; PITX Admin keeps the rules (entry 75).
+  { href: "/approvals", label: "Rules", roles: ["PITX Admin"] },
   { href: "/units", label: "Bus Assignment", roles: ["Operator Admin"] },
   { href: "/reports", label: "Reports", roles: [...OPS, "PITX Admin"] },
   // Terminal Fee Collection (entry 47): the operator's own wallet and dispatch fees.
@@ -42,6 +40,7 @@ export const MOVED: Record<string, string> = {
   "/validate": "/manifest",
   "/master": "/",
   "/settings": "/",
+  "/collection": "/reports",
 };
 
 /** Bus company staff only see their own company's data. */

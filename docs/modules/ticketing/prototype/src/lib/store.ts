@@ -12,7 +12,6 @@ import { addDays, OPENING_CHECKS, SAMPLE_DAYS, SAMPLE_RULES, seedDb } from "./se
 import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, VEHICLE_TYPES, feeRules, type VehicleType } from "./terminal-fees";
 import { withUserSamples } from "./user-samples";
 import type {
-  ApprovalMode,
   ApprovalRequest,
   AuditEntry,
   Company,
@@ -1195,13 +1194,13 @@ export function findReservation(data: Db, ref: string): { reservation?: Reservat
   return { reservation };
 }
 
-function stepForMode(mode: ApprovalMode): ApprovalStep {
-  return mode === "None" ? "direct" : mode === "Password" ? "password" : "request";
-}
-
 /**
- * Tellers refund directly, counter and online tickets alike, with no approval (9 Nov review).
- * Once the bus has left, only the PITX Admin can refund.
+ * Refunds follow rules, with no approval or override (entry 75):
+ *   trip cancelled          full refund, whatever the company's policy
+ *   company non-refundable  no refund
+ *   bus already left        no refund (no-show)
+ *   otherwise               the company's refund %, else the PITX default
+ * Counter tickets: the company's teller, from their cash. Online tickets: the PITX Admin too.
  */
 export function refundPlan(data: Db, ticket: Ticket, now: number): { block?: string; step: ApprovalStep; note?: string } {
   const step: ApprovalStep = "direct";
@@ -1210,22 +1209,20 @@ export function refundPlan(data: Db, ticket: Ticket, now: number): { block?: str
   // Counter tickets are refunded from the teller's cash, so only the operator's teller does it.
   // The PITX Admin refunds online tickets, which go back through the payment gateway (entry 71).
   if (session?.role === "PITX Admin") {
-    return ticket.source === "Online"
-      ? { step }
-      : { step, block: "Counter tickets are refunded by the bus company's teller, from their cash. PITX Admin refunds online tickets only." };
+    if (ticket.source !== "Online") {
+      return { step, block: "Counter tickets are refunded by the bus company's teller, from their cash. PITX Admin refunds online tickets only." };
+    }
+  } else {
+    if (!sells(session?.role)) return { step, block: "Only a Teller of this company or the PITX Admin can refund this ticket." };
+    const noRefund = tellerBlock(data, "refund");
+    if (noRefund) return { step, block: noRefund };
   }
-  if (!sells(session?.role)) return { step, block: "Only a Teller of this company or the PITX Admin can refund this ticket." };
-  const noRefund = tellerBlock(data, "refund");
-  if (noRefund) return { step, block: noRefund };
   const trip = data.trips.find((t) => t.id === ticket.tripId);
   if (!trip || !canReachTrip(data, trip)) return { step, block: "This ticket belongs to another company." };
+  if (trip.status === "Cancelled") return { step, note: "Trip cancelled: full refund." };
   const company = ticketCompany(data, ticket);
-  if (company?.refundPercent === 0) {
-    return { step, block: `${company.code} tickets are non-refundable. Only the PITX Admin can refund one, e.g. for a cancelled trip.` };
-  }
-  if (trip.status === "Departed" || departureTime(trip) <= now) {
-    return { step, block: "The trip has left, so only the PITX Admin can refund this ticket." };
-  }
+  if (company?.refundPercent === 0) return { step, block: `${company.code} tickets are non-refundable unless the trip is cancelled.` };
+  if (trip.status === "Departed" || departureTime(trip) <= now) return { step, block: "No refund once the bus has left (no-show)." };
   return { step };
 }
 
@@ -1245,8 +1242,10 @@ export const DEFAULT_CHECK_IN_MINUTES = 30;
  * trip, for example), at the PITX default.
  */
 export function refundPercentFor(data: Db, ticket: Ticket): number {
+  // A cancelled trip is refunded in full (entry 75).
+  if (data.trips.find((t) => t.id === ticket.tripId)?.status === "Cancelled") return 100;
   const own = ticketCompany(data, ticket)?.refundPercent;
-  if (own === undefined || (own === 0 && data.session?.role === "PITX Admin")) return data.settings.refundPercent;
+  if (own === undefined) return data.settings.refundPercent;
   return own;
 }
 
@@ -1395,7 +1394,9 @@ export function reprintPlan(data: Db, ticket: Ticket): { block?: string; step: A
   if (!sells(data.session?.role)) return { step, block: "Only a Teller or the PITX Admin can reprint tickets." };
   const noReprint = tellerBlock(data, "reprint");
   if (noReprint) return { step, block: noReprint };
-  return { step: stepForMode(data.settings.reprintApproval) };
+  // Rules, no password or approval (entry 75): reprints until the bus leaves, with the charge.
+  if (trip && (trip.status === "Departed" || departurePassed(trip))) return { step, block: "No reprint once the bus has left." };
+  return { step };
 }
 
 function applyReprint(
@@ -1553,19 +1554,12 @@ export function generateCloseCode(teller: string): string | null {
   return code;
 }
 
-export function closeSales(code: string, tellerCount: number, today: string): string | null {
+/** The teller closes their day with their own cash count. No code (entry 75): the operator follows up from Reports. */
+export function closeSales(tellerCount: number, today: string): string | null {
   const current = load();
   const session = current.session;
   if (!sells(session?.role) || !session?.counterId) return "Sign in as a Teller with a counter.";
   if (salesClosedToday(current, today)) return "Your sales for today are already closed.";
-  const match = current.closeCodes.find(
-    (c) =>
-      c.code === code.trim() &&
-      !c.used &&
-      (!c.companyId || c.companyId === session.companyId) &&
-      (!c.teller || c.teller === session.name),
-  );
-  if (!match) return "That approval code isn't valid or was already used.";
   if (!(tellerCount >= 0)) return "Enter the cash you counted.";
   const closing: SalesClosing = {
     id: crypto.randomUUID(),
@@ -1579,7 +1573,6 @@ export function closeSales(code: string, tellerCount: number, today: string): st
   commit({
     ...current,
     closings: [...current.closings, closing],
-    closeCodes: current.closeCodes.map((c) => (c === match ? { ...c, used: true } : c)),
     audit: [...current.audit, entry(current, "Sales closed", `${session.name} closed sales for ${today}`)],
   });
   return null;

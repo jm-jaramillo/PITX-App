@@ -547,6 +547,8 @@ function BoothReports({ from, to, companyId, target }: { from: string; to: strin
                 <th className={thr}>Refunds</th>
                 <th className={thr}>Reprint fees</th>
                 <th className={thr}>Cash to remit</th>
+                <th className={thr}>Counted at close</th>
+                <th className={thr}>Over / short</th>
                 <th className={thr}>Card</th>
                 <th className={thr}>E-Wallet</th>
               </tr>
@@ -561,13 +563,26 @@ function BoothReports({ from, to, companyId, target }: { from: string; to: strin
                   <td className={num}>{peso(r.refunds)}</td>
                   <td className={num}>{peso(r.reprintFees)}</td>
                   <td className={`${num} font-semibold`}>{peso(r.Cash)}</td>
+                  {(() => {
+                    // The teller's own count at Close Sales (entry 75): the operator follows up any gap.
+                    const closes = db.closings.filter((c) => c.teller === r.teller && c.date >= from && c.date <= to && db.counters.find((x) => x.id === c.counterId)?.code === r.counter);
+                    if (!closes.length) return (<><td className={`${num} text-slate-400`}>Not closed</td><td className={num}>-</td></>);
+                    const counted = closes.reduce((n, c) => n + c.tellerCount, 0);
+                    const gap = counted - r.Cash;
+                    return (
+                      <>
+                        <td className={num}>{peso(counted)}</td>
+                        <td className={`${num} font-semibold ${gap === 0 ? "text-green-800" : "text-red-700"}`}>{gap === 0 ? "OK" : peso(gap)}</td>
+                      </>
+                    );
+                  })()}
                   <td className={num}>{peso(r.Card)}</td>
                   <td className={num}>{peso(r["E-Wallet"])}</td>
                 </tr>
               ))}
               {remittance.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-3 py-4 text-center text-slate-500">
+                  <td colSpan={11} className="px-3 py-4 text-center text-slate-500">
                     No on-site sales on these dates.
                   </td>
                 </tr>

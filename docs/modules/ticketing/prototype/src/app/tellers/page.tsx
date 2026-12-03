@@ -9,14 +9,12 @@ import { PageTitle } from "@/components/page-title";
 // Teller Access (entry 70): the Operator Admin decides what each of its tellers may do. Tellers
 // who sold for the company show up on their own with everything allowed until changed here.
 
-type Right = "sell" | "refund" | "reprint" | "move" | "closer";
+type Right = "sell" | "refund" | "reprint" | "move";
 const RIGHTS: { key: Right; label: string }[] = [
   { key: "sell", label: "Sell" },
   { key: "refund", label: "Refund / void" },
   { key: "reprint", label: "Ask reprint" },
   { key: "move", label: "Move seat" },
-  // A senior teller who gives close codes when the Operator Admin is away (entry 71).
-  { key: "closer", label: "Gives close codes" },
 ];
 const has = (t: TellerAccess, key: Right) => (key === "move" ? t.move !== false : !!t[key]);
 
@@ -142,7 +140,7 @@ export default function TellerAccessPage() {
             ))}
             {tellers.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={7} className="px-3 py-6 text-center text-slate-500">
                   No tellers yet. Add one above.
                 </td>
               </tr>

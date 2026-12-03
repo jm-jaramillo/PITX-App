@@ -37,6 +37,46 @@ sections 2 and 3).
 
 ---
 
+## 75 · Rules instead of approvals; Teller Remittance removed (3 Dec)
+
+Asked: no need for Teller Remittance, the operator guides its own tellers; anything that only needs an override, let the system decide.
+
+**What the system now decides (no approval, password or override)**
+
+| Case | Before | Now |
+|---|---|---|
+| Refund, trip cancelled | Non-refundable companies needed the PITX Admin | Full refund (100%), whatever the policy |
+| Refund, before the bus leaves | Teller, at the company's % | No change |
+| Refund, company non-refundable | PITX Admin could override | No refund unless the trip is cancelled |
+| Refund, bus already left | PITX Admin could override | No refund (no-show) |
+| Reprint | Approval password at the booth | Direct, with the charge, until the bus leaves |
+| Close Sales | Close code from the Operator Admin, blind count | The teller enters their count and closes |
+
+**Removed**
+- **Teller Remittance** page and close codes, including the "Gives close codes" right. Old links open Reports.
+- **Approvals** for operators. No sample requests are made any more.
+
+**Where the operator follows up**
+- Reports, Remittance and KPI, Shift Remittance: two new columns, **Counted at close** and **Over / short** (OK or the peso gap), next to Cash to remit.
+
+**PITX Admin**
+- Approvals is now **Rules**: a list of what the system applies by itself, plus the cash reservation rules to edit.
+
+**Menus now**
+
+| Role | Menu |
+|---|---|
+| Teller | Overview, POS Ticketing, Ticket Availability, Close Sales, Manifest, Reports |
+| Operator Admin | Overview, Ticket Availability, Teller Access, Manifest, Bus Assignment, Reports, Terminal Fees |
+| PITX Admin | Overview, Ticket Availability, Manifest, Rules, Reports, Terminal Fees |
+| PITX Cashier | Teller Monitor |
+
+- Teller Monitor status is now Selling or Closed (no Remitted).
+- Checked: GNSIS Teller 1 closed with ₱4,000 and no code; GNSIS Operator Admin sees TB1 "Counted at close ₱4,000.00 · Over / short -₱2,276.00" and TB2 "Not closed"; PITX Admin sees the Rules page. Typecheck, lint, and book, reserve, fees, rules (11), seed, report, stale, today, status, group and booth tests pass.
+- Known: the alerts test fails on 2 bay/time checks since the sample day rolled to 3 Dec. It fails the same way on entry 74, so it is not from this change. To look into separately.
+
+---
+
 ## 74 · Teller Monitor: grouped by booth, icons, frozen header (3 Dec)
 
 Asked: group by booth (the counters are the PITX ticket booths 1 to 6), then the tellers; drop "Not opened properly" and "Counters idle" if not clear; replace "Opening checks" with ticket sales; freeze the table titles when scrolling; add icons and visuals.

@@ -273,7 +273,7 @@ export function seedDb(): Db {
     refundReasons: ["Passenger changed plans", "Trip cancelled", "Wrong ticket issued", "Other"],
     reprintAllowed: true,
     reprintCharge: 5,
-    reprintApproval: "Password",
+    reprintApproval: "None",
     reprintReasons: ["Lost ticket", "Damaged ticket", "Wrong passenger details", "Printer error", "Other"],
     seatHoldMinutes: 10,
     issueTargetSeconds: 120,
@@ -367,28 +367,8 @@ function counterDay(db: Db, today: string, now: number): Pick<Db, "openings" | "
     };
   });
 
-  // Reprints waiting for the PITX Admin, on counter tickets still to depart.
-  const open = db.tickets.filter((t) => {
-    const trip = db.trips.find((x) => x.id === t.tripId);
-    return t.source === "Counter" && t.status === "Ticketed" && trip?.status === "Scheduled" && !trip.stopSelling;
-  });
-  const picks = ["GNSIS", "DLTB", "JAM"].flatMap((code) => open.find((t) => t.ticketNo.startsWith(code)) ?? []);
-  const reasons: [string, string][] = [
-    ["Damaged ticket", "Pass got wet and the QR code won't scan (demo)."],
-    ["Lost ticket", "Passenger lost the printed pass (demo)."],
-    ["Wrong passenger details", "Name misspelled on the pass (demo)."],
-  ];
-  const requests: ApprovalRequest[] = picks.map((t, i) => ({
-    id: `req-${i + 1}`,
-    type: "Reprint",
-    ticketId: t.id,
-    category: reasons[i][0],
-    remark: reasons[i][1],
-    requestedBy: t.soldBy ?? "Teller",
-    counterId: t.counterId,
-    requestedAt: new Date(Math.min(now, Date.parse(t.issuedAt) + 30 * 60_000)).toISOString(),
-    status: "Pending",
-  }));
+  // No sample requests: refunds and reprints follow rules, nobody approves them (entry 75).
+  const requests: ApprovalRequest[] = [];
 
   // Lines counted every two hours from 6 AM, at four booths and the three gates.
   const queueCounts: QueueCount[] = [];
