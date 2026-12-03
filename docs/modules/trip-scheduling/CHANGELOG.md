@@ -5104,3 +5104,16 @@ no photo). It is a little larger (36px) so the photo is readable.
   imported - same class as #115; fixed.
 
 ---
+
+### 143. Demo bookings for next week, 7-13 Dec 2026 (3 Dec)
+
+Seeded straight in the database (no code change): about 38 operator + destination
+pairs drawn from vehicles that are approved, LTFRB-active and have a valid CPC through
+the week, at most two destinations per operator, spread across 21 departure times from
+04:00 to 22:30, on a mix of day patterns (daily, weekdays, Mon/Wed/Fri, Tue/Thu...).
+Every trip was inserted without a bay so the balanced-assignment trigger picked it;
+about 6 in 7 were approved, the rest left pending for the Approvals queue; Mon-Wed trips
+carry a plate, the rest show "Needs plate". Per day: 18-33 trips, 17-28 operators,
+14-30 destinations, 13-21 different times; no trip without a bay.
+
+---
