@@ -54,22 +54,25 @@ export function tripAlerts(db: Db, now = Date.now()): TripAlert[] {
   const name = db.session?.name;
   if (!name) return [];
   const tripOf = (id: string) => db.trips.find((t) => t.id === id);
-  const out: TripAlert[] = [];
-  const seenTrip = new Set<string>();
+  // One alert per trip, even with several seats or a ticket plus a reservation on it. Use a
+  // booking that kept its bay and time when there is one: an older ticket without them must not
+  // hide another booking's change on the same trip (entry 76).
+  const pick = new Map<string, { bay?: string; time?: string }>();
+  const offer = (tripId: string, bay: string | undefined, time: string | undefined) => {
+    const had = pick.get(tripId);
+    const snap = bay !== undefined || !!time;
+    if (!had || (snap && had.bay === undefined && !had.time)) pick.set(tripId, { bay, time });
+  };
   for (const t of db.tickets) {
-    if (t.bookedBy !== name || t.status !== "Ticketed") continue;
-    const trip = tripOf(t.tripId);
-    // One alert per trip, even with several seats on it.
-    if (!trip || seenTrip.has(trip.id)) continue;
-    seenTrip.add(trip.id);
-    out.push(...alertsFor(`trip:${trip.id}`, trip, t.bookedBay, t.bookedTime));
+    if (t.bookedBy === name && t.status === "Ticketed") offer(t.tripId, t.bookedBay, t.bookedTime);
   }
   for (const r of db.reservations ?? []) {
-    if (r.bookedBy !== name || r.status !== "Open" || Date.parse(r.payBy) < now) continue;
-    const trip = tripOf(r.tripId);
-    if (!trip || seenTrip.has(trip.id)) continue;
-    seenTrip.add(trip.id);
-    out.push(...alertsFor(`trip:${trip.id}`, trip, r.bookedBay, r.bookedTime));
+    if (r.bookedBy === name && r.status === "Open" && Date.parse(r.payBy) >= now) offer(r.tripId, r.bookedBay, r.bookedTime);
+  }
+  const out: TripAlert[] = [];
+  for (const [tripId, b] of pick) {
+    const trip = tripOf(tripId);
+    if (trip) out.push(...alertsFor(`trip:${trip.id}`, trip, b.bay, b.time));
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }

@@ -37,6 +37,16 @@ sections 2 and 3).
 
 ---
 
+## 76 · Trip alerts: an old ticket no longer hides a bay or time change (3 Dec)
+
+Asked: fix the alerts test that failed after the sample day rolled to 3 Dec.
+
+- Cause, a real bug: alerts take one booking per trip. A passenger with an older ticket on the same trip (no saved bay and time, e.g. a sample booking) and a newer reservation got no alert when the bay or time changed, because the old ticket was picked first.
+- Fix: per trip, the alert uses a booking that kept its bay and time when there is one. Still one alert per trip.
+- Checked: alerts test 7 of 7 again (bay change, bay and time change, dismiss). Typecheck, lint, and book, reserve, fees, rules, seed, report, stale, today, status, group and booth tests pass.
+
+---
+
 ## 75 · Rules instead of approvals; Teller Remittance removed (3 Dec)
 
 Asked: no need for Teller Remittance, the operator guides its own tellers; anything that only needs an override, let the system decide.
