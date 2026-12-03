@@ -1,15 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 import { properCase, todayManila } from "@/lib/format";
 import { closingCompanyId, flagCounter, useDb } from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
+import { periodTitle } from "@/components/period-picker";
+import { CompanyMark } from "@/components/company-logo";
+import { BoothIcon, CheckIcon, FlagIcon, LockIcon, TicketIcon, UserIcon } from "@/components/ui-icons";
 
-// Teller Monitor (entry 70): the PITX Cashier watches how the counters run today. Status and
-// times only: no amounts, no ticket counts, no reports. Sales stay with each bus company.
+// Teller Monitor (entries 70, 71, 74): the PITX Cashier watches the ticket booths today, booth by
+// booth with their tellers under each. Times, ticket counts and status only: no amounts.
+// The booth is named by its PITX designation (Ticket Booth 1, TB1).
 
 const timeOf = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "-";
+
+type Row = { teller: string; counterId: string; opened?: string; tickets: number; last?: string; closed?: string; received?: string; companyId?: string };
+
+const STATUS = {
+  selling: { label: "Selling", tone: "bg-sky-100 text-sky-900", Icon: TicketIcon },
+  closed: { label: "Closed, cash with operator", tone: "bg-amber-100 text-amber-900", Icon: LockIcon },
+  remitted: { label: "Remitted", tone: "bg-green-100 text-green-900", Icon: CheckIcon },
+};
+const statusOf = (r: Row) => (r.received ? STATUS.remitted : r.closed ? STATUS.closed : STATUS.selling);
 
 export default function TellerMonitorPage() {
   const db = useDb();
@@ -17,24 +30,18 @@ export default function TellerMonitorPage() {
   const today = todayManila();
   const sameDay = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 10) === today;
 
-  const rows = new Map<
-    string,
-    { teller: string; counterId: string; opened?: string; checks: number; last?: string; closed?: string; received?: string; companyId?: string }
-  >();
+  const rows = new Map<string, Row>();
   const row = (teller: string, counterId: string) => {
     const key = `${teller}|${counterId}`;
-    const r = rows.get(key) ?? { teller, counterId, checks: 0 };
+    const r = rows.get(key) ?? { teller, counterId, tickets: 0 };
     rows.set(key, r);
     return r;
   };
-  for (const o of db.openings.filter((o) => o.date === today)) {
-    const r = row(o.teller, o.counterId);
-    r.opened = o.openedAt;
-    r.checks = o.checks.length;
-  }
+  for (const o of db.openings.filter((o) => o.date === today)) row(o.teller, o.counterId).opened = o.openedAt;
   for (const t of db.tickets) {
     if (t.source !== "Counter" || !t.soldBy || !t.counterId || !sameDay(t.issuedAt)) continue;
     const r = row(t.soldBy, t.counterId);
+    if (t.status !== "Voided") r.tickets++;
     if (!r.last || t.issuedAt > r.last) r.last = t.issuedAt;
     if (!r.companyId) {
       const trip = db.trips.find((x) => x.id === t.tripId);
@@ -47,38 +54,60 @@ export default function TellerMonitorPage() {
     r.received = c.reconciledAt;
     r.companyId = r.companyId ?? closingCompanyId(db, c);
   }
-  const list = [...rows.values()].sort((a, b) => (a.closed ? 1 : 0) - (b.closed ? 1 : 0) || a.teller.localeCompare(b.teller));
-  const status = (r: (typeof list)[number]) =>
-    r.received
-      ? { label: "Remitted", tone: "bg-green-100 text-green-900" }
-      : r.closed
-        ? { label: "Closed, cash with operator", tone: "bg-amber-100 text-amber-900" }
-        : r.opened
-          ? { label: "Selling", tone: "bg-sky-100 text-sky-900" }
-          : { label: "Selling, not opened", tone: "bg-red-100 text-red-800" };
+  const all = [...rows.values()];
 
-  const active = db.counters.filter((c) => c.status === "Active");
-  const manned = new Set(list.filter((r) => !r.closed).map((r) => r.counterId));
-  const idle = active.filter((c) => !manned.has(c.id));
-  const tally = [
-    { label: "Counters selling", value: manned.size },
-    { label: "Closed today", value: list.filter((r) => r.closed).length },
-    { label: "Not opened properly", value: list.filter((r) => !r.opened).length },
-    { label: "Counters idle", value: idle.length },
+  // Booths in PITX order (TB1 to TB6), then the kiosk only if someone sold there.
+  const booths = db.counters
+    .filter((c) => c.status === "Active" && (!c.kiosk || all.some((r) => r.counterId === c.id)))
+    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+  const tellersAt = (id: string) =>
+    all.filter((r) => r.counterId === id).sort((a, b) => (a.closed ? 1 : 0) - (b.closed ? 1 : 0) || a.teller.localeCompare(b.teller));
+  const open = booths.filter((b) => tellersAt(b.id).some((r) => !r.closed)).length;
+
+  const tiles: { label: string; value: string; sub: string; Icon: ComponentType<{ className?: string }>; tone: string }[] = [
+    { label: "Booths open", value: `${open}`, sub: `of ${booths.length} booths`, Icon: BoothIcon, tone: "bg-blue-50 text-blue-700" },
+    { label: "Tellers selling", value: `${all.filter((r) => !r.closed).length}`, sub: "on duty now", Icon: UserIcon, tone: "bg-sky-50 text-sky-700" },
+    { label: "Tellers closed", value: `${all.filter((r) => r.closed).length}`, sub: `${all.filter((r) => r.received).length} remitted to operator`, Icon: LockIcon, tone: "bg-amber-50 text-amber-700" },
+    { label: "Tickets sold", value: `${all.reduce((n, r) => n + r.tickets, 0)}`, sub: "at the booths today", Icon: TicketIcon, tone: "bg-emerald-50 text-emerald-700" },
   ];
+
+  const flagCell = (r: Row) => {
+    const flag = (db.counterFlags ?? []).filter((f) => f.date === today && f.teller === r.teller && f.counterId === r.counterId).pop();
+    if (flag && !flag.resolvedAt) return <span className="text-xs font-semibold text-amber-800">Sent to operator</span>;
+    if (flag) return <span className="text-xs text-green-800">Handled by {flag.resolvedBy}</span>;
+    return (
+      <button
+        className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:border-amber-400 hover:text-amber-800"
+        onClick={() => {
+          const note = window.prompt(`What did you see at ${r.teller}'s booth?`, "");
+          if (note !== null) setError(flagCounter({ teller: r.teller, counterId: r.counterId, companyId: r.companyId, note }, today));
+        }}
+      >
+        <FlagIcon className="h-3.5 w-3.5" /> Flag
+      </button>
+    );
+  };
+
+  const th = "sticky top-0 z-10 bg-slate-50 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-[inset_0_-1px_0_#e2e8f0]";
 
   return (
     <div className="space-y-4">
-      <PageTitle when={today} sub="Who is on which counter today, and whether they opened and closed properly. Flag anything off to the bus company. No sales amounts here.">
+      <PageTitle when={periodTitle({ from: today, to: today }, today)} sub="Each ticket booth today and the tellers working it. Flag anything off to the bus company. No sales amounts here.">
         Teller Monitor
       </PageTitle>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {tally.map((t) => (
+        {tiles.map((t) => (
           <div key={t.label} className="kpi">
-            <div className="kpi-label">{t.label}</div>
+            <div className="flex items-center gap-2">
+              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${t.tone}`}>
+                <t.Icon className="h-4 w-4" />
+              </span>
+              <div className="kpi-label">{t.label}</div>
+            </div>
             <div className="kpi-value">
               <strong>{t.value}</strong>
+              <span>{t.sub}</span>
             </div>
           </div>
         ))}
@@ -89,74 +118,71 @@ export default function TellerMonitorPage() {
           {error}
         </p>
       )}
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs">
+
+      {/* Own scroll area so the column titles stay put while scrolling (entry 74). */}
+      <div className="max-h-[70vh] overflow-auto rounded-lg border border-slate-200 bg-white">
+        <table className="w-full min-w-[46rem] text-sm">
+          <thead>
             <tr>
-              <th className="px-3 py-2">Counter</th>
-              <th className="px-3 py-2">Bus company</th>
-              <th className="px-3 py-2">Teller</th>
-              <th className="px-3 py-2">Opened</th>
-              <th className="px-3 py-2">Opening checks</th>
-              <th className="px-3 py-2">Last sale</th>
-              <th className="px-3 py-2">Closed</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2">Flag</th>
+              <th className={th}>Teller</th>
+              <th className={th}>Bus company</th>
+              <th className={th}>Opened</th>
+              <th className={`${th} text-right`}>Tickets sold</th>
+              <th className={th}>Last sale</th>
+              <th className={th}>Closed</th>
+              <th className={th}>Status</th>
+              <th className={th}>Flag</th>
             </tr>
           </thead>
-          <tbody>
-            {list.map((r) => {
-              const s = status(r);
-              const company = db.companies.find((c) => c.id === r.companyId);
-              return (
-                <tr key={`${r.teller}|${r.counterId}`} className="border-t border-slate-100">
-                  <td className="px-3 py-2 font-medium">{db.counters.find((c) => c.id === r.counterId)?.code ?? "-"}</td>
-                  <td className="px-3 py-2">{company ? properCase(company.name) : "-"}</td>
-                  <td className="px-3 py-2">{r.teller}</td>
-                  <td className="px-3 py-2">{timeOf(r.opened)}</td>
-                  <td className="px-3 py-2">{r.opened ? `${r.checks} done` : <span className="text-red-700">Not done</span>}</td>
-                  <td className="px-3 py-2">{timeOf(r.last)}</td>
-                  <td className="px-3 py-2">{timeOf(r.closed)}</td>
-                  <td className="px-3 py-2">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.tone}`}>{s.label}</span>
-                  </td>
-                  <td className="px-3 py-2">
-                    {(() => {
-                      const flag = (db.counterFlags ?? []).filter((f) => f.date === today && f.teller === r.teller && f.counterId === r.counterId).pop();
-                      if (flag && !flag.resolvedAt) return <span className="text-xs font-semibold text-amber-800">Sent to operator</span>;
-                      if (flag) return <span className="text-xs text-green-800">Handled by {flag.resolvedBy}</span>;
-                      return (
-                        <button
-                          className="rounded border border-slate-300 px-2 py-1 text-xs"
-                          onClick={() => {
-                            const note = window.prompt(`What did you see at ${r.teller}'s counter?`, r.opened ? "" : "Selling without the opening checks");
-                            if (note !== null) setError(flagCounter({ teller: r.teller, counterId: r.counterId, companyId: r.companyId, note }, today));
-                          }}
-                        >
-                          Flag
-                        </button>
-                      );
-                    })()}
+          {booths.map((b) => {
+            const list = tellersAt(b.id);
+            const busy = list.some((r) => !r.closed);
+            return (
+              <tbody key={b.id}>
+                <tr className="border-t border-slate-200 bg-slate-100/70">
+                  <td colSpan={8} className="px-3 py-2">
+                    <span className="flex items-center gap-2 font-semibold text-slate-800">
+                      <span className={`grid h-7 w-7 place-items-center rounded-md ${busy ? "bg-brand text-white" : "bg-slate-200 text-slate-500"}`}>
+                        <BoothIcon className="h-4 w-4" />
+                      </span>
+                      {b.description} ({b.code})
+                      <span className="text-xs font-normal text-slate-500">
+                        · {list.length ? `${list.length} teller${list.length === 1 ? "" : "s"}` : "no teller today"}
+                      </span>
+                    </span>
                   </td>
                 </tr>
-              );
-            })}
-            {list.length === 0 && (
-              <tr>
-                <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
-                  No counter has opened today.
-                </td>
-              </tr>
-            )}
-          </tbody>
+                {list.map((r) => {
+                  const s = statusOf(r);
+                  const company = db.companies.find((c) => c.id === r.companyId);
+                  return (
+                    <tr key={`${r.teller}|${r.counterId}`} className="border-t border-slate-100">
+                      <td className="px-3 py-2 pl-12 font-medium">{r.teller}</td>
+                      <td className="px-3 py-2">
+                        <span className="flex items-center gap-2">
+                          <CompanyMark company={company} size={24} />
+                          {company ? properCase(company.name) : "-"}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 tabular-nums">{timeOf(r.opened)}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.tickets}</td>
+                      <td className="px-3 py-2 tabular-nums">{timeOf(r.last)}</td>
+                      <td className="px-3 py-2 tabular-nums">{timeOf(r.closed)}</td>
+                      <td className="px-3 py-2">
+                        <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${s.tone}`}>
+                          <s.Icon className="h-3.5 w-3.5" />
+                          {s.label}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">{flagCell(r)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
         </table>
       </div>
-
-      {idle.length > 0 && (
-        <p className="text-sm text-slate-600">
-          <b>Idle counters:</b> {idle.map((c) => c.code).join(", ")}
-        </p>
-      )}
     </div>
   );
 }

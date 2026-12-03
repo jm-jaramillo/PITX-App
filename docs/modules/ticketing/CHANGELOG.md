@@ -37,6 +37,25 @@ sections 2 and 3).
 
 ---
 
+## 74 · Teller Monitor: grouped by booth, icons, frozen header (3 Dec)
+
+Asked: group by booth (the counters are the PITX ticket booths 1 to 6), then the tellers; drop "Not opened properly" and "Counters idle" if not clear; replace "Opening checks" with ticket sales; freeze the table titles when scrolling; add icons and visuals.
+
+| Part | Before | Now |
+|---|---|---|
+| Layout | One flat list of tellers | A band per booth with its PITX name, e.g. **Ticket Booth 1 (TB1)** · 14 tellers, and its tellers under it. Booths with nobody say "no teller today" |
+| Tiles | Counters selling, Closed today, Not opened properly, Counters idle | **Booths open** (of 5), **Tellers selling**, **Tellers closed** (with how many remitted), **Tickets sold** at the booths today. Each with an icon |
+| Columns | Counter, Bus company, Teller, Opened, Opening checks, Last sale, Closed, Status | Teller, Bus company (with logo tile), Opened, **Tickets sold**, Last sale, Closed, Status, Flag |
+| Status | Selling, Selling not opened, Closed, Remitted | Selling, Closed cash with operator, Remitted. Each chip has an icon |
+| Header | Scrolled away | The table has its own scroll area and the column titles stay at the top |
+| Date | 2026-12-03 | Today, Thu 3 Dec 2026 |
+
+- Ticket counts only, still no peso amounts for the PITX Cashier.
+- The opening checks still apply in POS; they are just not a column here.
+- Checked: PITX Cashier on 3 Dec sees 5 of 5 booths open, 57 tellers selling, 4 closed (2 remitted), 1502 tickets; the header stays at the top with the table scrolled 600px. Typecheck and lint pass.
+
+---
+
 ## 73 · Ticket Availability: same board for every user (2 Dec)
 
 Asked: in Ticket Availability all users should see the dashboard; operator-specific items belong in their own Overview.

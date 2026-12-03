@@ -55,3 +55,34 @@ export const SeatIcon = ({ className = "h-5 w-5" }: P) => (
     <path d="M9 15v5M16 15v5" />
   </svg>
 );
+// Teller Monitor (entry 74)
+export const BoothIcon = ({ className = "h-5 w-5" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <path d="M3 9h18M4 9l1.5-5h13L20 9" />
+    <path d="M5 9v12h14V9" />
+    <path d="M9 21v-6h6v6" />
+  </svg>
+);
+export const UserIcon = ({ className = "h-5 w-5" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </svg>
+);
+export const LockIcon = ({ className = "h-5 w-5" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <rect x="4" y="11" width="16" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </svg>
+);
+export const CheckIcon = ({ className = "h-5 w-5" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 3 3 5-6" />
+  </svg>
+);
+export const FlagIcon = ({ className = "h-5 w-5" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+  </svg>
+);
