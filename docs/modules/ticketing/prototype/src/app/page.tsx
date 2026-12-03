@@ -11,6 +11,7 @@ import { departurePassed, routeDemand, scopedTickets, scopedTrips, seatCapacity,
 import { BoardedIcon, GlobeIcon, PesoIcon, RefundIcon, SeatIcon, TicketIcon } from "@/components/ui-icons";
 import { RouteDemandTable } from "@/components/route-demand";
 import { RouteSales } from "@/components/route-sales";
+import { RouteGroupReport } from "@/components/route-group-report";
 import { PageTitle } from "@/components/page-title";
 import { BarList, HourBars } from "@/components/charts";
 import { PAYMENT_METHODS } from "@/lib/types";
@@ -146,6 +147,9 @@ export default function OverviewPage() {
           </div>
         )}
       </section>
+
+      {/* Split the way PITX reports operations, with the total (entry 77). */}
+      <RouteGroupReport db={db} from={from} to={to} money={!isTeller} />
 
       <section className="space-y-2">
         <p className="section-head">Tickets</p>

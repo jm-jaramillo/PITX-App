@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RouteGroupReport } from "@/components/route-group-report";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { dateTimeManila, peso, properCase, todayManila } from "@/lib/format";
@@ -29,7 +30,7 @@ import { PeriodPicker, periodTitle } from "@/components/period-picker";
 // ticket list, passengers by route and the breakdowns. Farebox revenue = fares of tickets
 // not voided. Tellers count their cash blind at Close Sales, so they see no peso totals.
 
-const TABS = ["Tickets sold", "By bus company", "Month vs month", "Passengers by route", "Breakdowns", "Daily trips", "Remittance and KPI"] as const;
+const TABS = ["Tickets sold", "By route group", "By bus company", "Month vs month", "Passengers by route", "Breakdowns", "Daily trips", "Remittance and KPI"] as const;
 type Tab = (typeof TABS)[number];
 const PAGE = 50;
 const SOURCES = ["On-site", "Online"] as const;
@@ -468,6 +469,8 @@ export default function ReportsPage() {
           )}
         </section>
       )}
+
+      {tab === "By route group" && <RouteGroupReport db={db} from={f.from} to={f.to} companyId={companyId} money={money} title={`Sales by route group · ${f.from === f.to ? f.from : `${f.from} to ${f.to}`}`} />}
 
       {tab === "By bus company" && (
         <CompanyRouteReport

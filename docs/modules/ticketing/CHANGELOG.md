@@ -37,6 +37,30 @@ sections 2 and 3).
 
 ---
 
+## 77 · Sales by route group, with total (3 Dec)
+
+Asked: "like reporting is split per labazon et al on how its reported not just basic ticket sales, aside from the total".
+
+**What it shows**, one row per route group (Bicol, Labazon, Mindoro, Visayas, Mindanao, Northern Routes), then a **Total** row
+
+| Column | Meaning |
+|---|---|
+| Trips | Trips in the period, not cancelled |
+| Seats / Sold / Seat sales | Seats on assigned buses, tickets sold, % filled |
+| Online | Tickets sold online |
+| Boarded / No-show | No-show counts only once the bus is marked Departed, same rule as the manifest |
+| Refunded / voided | Voided tickets |
+| Revenue / Share | Pesos and % of the total. Hidden for tellers |
+
+**Where**
+- **Overview**, for all roles, above Tickets. Follows the date picker.
+- **Reports**, new tab **By route group** (second tab). Follows the company filter for PITX Admin; operators see their own company only.
+
+- Checked (PITX Admin, sample data): Bicol 22 trips, 762 of 1,038 seats (73%), ₱968,900 (42%). Total 52 trips, 1,872 of 2,544 seats (74%), 52 no-shows, 25 voided, ₱2,287,324.
+- Typecheck, lint, and alerts, book, reserve, fees, rules, seed, report, stale, today, status, group and booth tests pass.
+
+---
+
 ## 76 · Trip alerts: an old ticket no longer hides a bay or time change (3 Dec)
 
 Asked: fix the alerts test that failed after the sample day rolled to 3 Dec.
