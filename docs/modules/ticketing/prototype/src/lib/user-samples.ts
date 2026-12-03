@@ -83,11 +83,51 @@ export function addCompanyTrips(db: Db, companyId: string): Db {
   return addDemoSales(withTrips);
 }
 
+/**
+ * Two more trips later today for a company whose trips today have all left (entry 78), so its
+ * login (e.g. genesis.ops) can book as a passenger and issue at the booth any time of day.
+ * Same route and bus as its latest trip; sample trips only, nobody's sales are touched.
+ */
+export function topUpToday(db: Db, companyId: string, now = Date.now()): Db {
+  const today = todayManila();
+  const at = manilaMinutes(now);
+  if (at >= 22 * 60) return db; // late at night: tomorrow's trips are the next ones
+  const routeIds = new Set(db.routes.filter((r) => r.companyId === companyId && r.status === "Active").map((r) => r.id));
+  const own = db.trips.filter((t) => routeIds.has(t.routeId));
+  const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  if (own.some((t) => t.date === today && t.status === "Scheduled" && toMinutes(t.time) > at + 30)) return db;
+  const model = [...own].filter((t) => t.busId).sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`))[0];
+  const route = db.routes.find((r) => r.id === model?.routeId);
+  if (!model || !route) return db;
+  const destination = route.description.replace(/^PITX to /, "");
+  const slot = (offset: number) => Math.min(23 * 60 + 45, Math.ceil((at + offset) / 15) * 15);
+  const added: Trip[] = [slot(90), slot(210)]
+    .filter((m, i, list) => list.indexOf(m) === i)
+    .map((minutes) => {
+      const time = hhmm(minutes);
+      return {
+        ...model,
+        id: `trip-${companyId}-${today}-${time}`.replace(/:/g, ""),
+        tripNo: tripNumber(destination, time),
+        date: today,
+        time,
+        status: "Scheduled",
+        stopSelling: false,
+        cancelRemark: undefined,
+        seatMarks: undefined,
+        holds: undefined,
+        remark: "Sample trip added for this company's login (demo), so there is a trip still to book today.",
+      } satisfies Trip;
+    })
+    .filter((t) => !db.trips.some((x) => x.id === t.id));
+  return added.length ? { ...db, trips: [...db.trips, ...added] } : db;
+}
+
 /** Gives the signed-in user sample data of their own when they have none. */
 export function withUserSamples(db: Db, session: Session): Db {
   let next = db;
   const today = todayManila();
-  if (session.companyId) next = addCompanyTrips(next, session.companyId);
+  if (session.companyId) next = topUpToday(addCompanyTrips(next, session.companyId), session.companyId);
 
   const tripOf = (id: string) => next.trips.find((t) => t.id === id);
   const companyOf = (trip?: Trip) => next.routes.find((r) => r.id === trip?.routeId)?.companyId;

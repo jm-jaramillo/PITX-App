@@ -23,6 +23,7 @@ import {
   signIn,
   signOut,
   storageFull,
+  topUpSessionCompany,
   useDb,
   useHydrated,
 } from "@/lib/store";
@@ -134,15 +135,20 @@ function bestNameMatch(companies: Db["companies"], name: string) {
 /** A session for the portal user in the given demo role, with the first active counter/company. */
 function portalSession(db: Db, user: PortalUser, role: Role): Session {
   const operator = isOperator(user);
-  const sessionRole: Role = operator && !isCompanyRole(role) ? "Operator Admin" : role;
-  const companyId = operator
-    ? operatorCompanyId(db, user)
-    : isCompanyRole(sessionRole)
-      ? db.companies.find((c) => c.status === "Active")?.id
-      : undefined;
+  // An operator login works as its own Operator Admin, its own Teller, or a Passenger (entry 78),
+  // so one account can book online and then see and issue that booking at the booth.
+  const sessionRole: Role = operator && !OPERATOR_VIEWS.includes(role) ? "Operator Admin" : role;
+  const companyId = !isCompanyRole(sessionRole)
+    ? undefined
+    : operator
+      ? operatorCompanyId(db, user)
+      : db.companies.find((c) => c.status === "Active")?.id;
   const counters = countersFor(db, companyId);
+  // A Teller works under a name on the company's teller list, e.g. "GNSIS Teller 1".
+  const teller = sessionRole === "Teller" && companyId ? companyTellers(db, companyId).find((t) => t.active)?.name : undefined;
   return {
-    name: user.name,
+    name: teller ?? user.name,
+    account: user.name,
     role: sessionRole,
     counterId: sells(sessionRole)
       ? (counters.find((c) => c.id === db.settings.defaultCounterId) ?? counters[0])?.id
@@ -150,6 +156,8 @@ function portalSession(db: Db, user: PortalUser, role: Role): Session {
     companyId,
   };
 }
+
+const OPERATOR_VIEWS: Role[] = ["Operator Admin", "Teller", "Passenger"];
 
 /** Active counters a company's Teller may use: those assigned to it, or open to any company. */
 function countersFor(db: Db, companyId?: string) {
@@ -185,8 +193,8 @@ function ViewAs({ db, session, user }: { db: Db; session: Session; user: PortalU
         value={session.role}
         onChange={(e) => signIn(portalSession(db, user, e.target.value as Role))}
       >
-        {/* An operator's portal login is its Operator Admin, never a Teller (entry 71). */}
-        {ROLES.filter((r) => !isOperator(user) || r === "Operator Admin").map((r) => (
+        {/* An operator's portal login: its own Operator Admin, Teller or a Passenger (entry 78). */}
+        {ROLES.filter((r) => !isOperator(user) || OPERATOR_VIEWS.includes(r)).map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>
@@ -298,11 +306,13 @@ function Shell({ children }: { children: ReactNode }) {
   // On the site, the portal sign-in is the sign-in: signed out there means back to it.
   // Operators stay on their own company, also after the data is swapped for real PITX data.
   const operatorCompany = user && isOperator(user) ? operatorCompanyId(db, user) : undefined;
+  const sameAccount = !!session && !!user && (session.account ?? session.name) === user.name;
   const sessionStale =
     !!user &&
     (!session ||
-      session.name !== user.name ||
-      (isOperator(user) && (session.role !== "Operator Admin" || session.companyId !== operatorCompany)));
+      !sameAccount ||
+      (isOperator(user) &&
+        (!OPERATOR_VIEWS.includes(session.role) || (isCompanyRole(session.role) && session.companyId !== operatorCompany))));
   useEffect(() => {
     if (!onSite) return;
     if (!user) {
@@ -311,9 +321,14 @@ function Shell({ children }: { children: ReactNode }) {
       addOperatorCompany(user);
     } else if (sessionStale) {
       // Same person: keep the role they picked. Someone else: start as PITX Admin.
-      signIn(portalSession(db, user, session && session.name === user.name ? session.role : "PITX Admin"));
+      signIn(portalSession(db, user, sameAccount && session ? session.role : "PITX Admin"));
     }
-  }, [onSite, user, session, db, operatorCompany, sessionStale]);
+  }, [onSite, user, session, db, operatorCompany, sessionStale, sameAccount]);
+
+  // A company login always has a trip still to book today (entry 78).
+  useEffect(() => {
+    if (session?.companyId) topUpSessionCompany();
+  }, [session?.companyId]);
 
   // Menus (account, row menus) close on a click outside them or Esc (entry 65).
   useEffect(() => {
@@ -343,9 +358,12 @@ function Shell({ children }: { children: ReactNode }) {
   }, [onSite, signedIn]);
   useEffect(() => {
     if (!onSite || !signedIn) return;
-    // Passengers always, and staff by default (entry 43), use the sample month, so there are
-    // trips and sales to work with today. "Refresh from PITX" switches staff to real trips.
-    if (passengerView || dataChoice() !== "pitx") {
+    // A Passenger uses the same data as staff (entry 78): switching to Passenger no longer swaps
+    // the trips, so a booking made online is the one the teller sees at the booth.
+    if (passengerView) return;
+    // Staff by default (entry 43) use the sample month, so there are trips and sales to work
+    // with today. "Refresh from PITX" switches staff to real trips.
+    if (dataChoice() !== "pitx") {
       if (getDb().source === "pitx") {
         restoreSampleData();
         liveState = "idle"; // choosing PITX data again reads PITX

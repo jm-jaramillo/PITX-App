@@ -386,6 +386,7 @@ export interface Session {
   role: Role;
   counterId?: string;
   companyId?: string; // Set for operator staff, who only see their own company
+  account?: string; // The portal sign-in behind this session (entry 78), e.g. genesis.ops viewing as its teller
 }
 
 export interface AuditEntry {

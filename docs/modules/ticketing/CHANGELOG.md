@@ -37,6 +37,29 @@ sections 2 and 3).
 
 ---
 
+## 78 · One operator login books, issues and manages (genesis.ops) (3 Dec)
+
+Asked: "DATA FOR TICKETING DIFF USERS IS NOT CONNECTING. NOT LINKED. add sample data for genesis.ops so i can book as passenger and issue as teller/operator under genesis.ops user".
+
+**Why it wasn't linked**
+
+| Cause | Before | Now |
+|---|---|---|
+| Operator login locked | genesis.ops could only be Operator Admin (entry 71) | View as **Operator Admin, Teller or Passenger**, all for Genesis |
+| Passenger swapped the data | Switching to Passenger loaded the sample set again, so after "Refresh from PITX" a booking and the teller's trips were in different data | Passenger uses the same data as staff. No swap |
+| Teller name | A portal name isn't on the teller list, so selling could be blocked | Teller view signs in as the company's first teller, e.g. **GNSIS Teller 1**. The portal account is kept on the session |
+| No trip left today | Genesis's 2 trips today (04:00, 11:00) had left | Any company login with no trip still to leave today gets 2 sample trips later today (same route and bus, e.g. 19:00 and 21:00 to Clark). Sample data only, not after 10 pm |
+
+**Try it as genesis.ops**
+1. Account menu, View as **Passenger**: Book a trip, Clark International Airport, 19:00.
+2. View as **Teller**: POS shows the same trip with one seat fewer. Manifest and Tickets show the booking.
+3. View as **Operator Admin**: Overview, Reports and Manifest include it.
+
+- Still per browser: data lives in this browser's storage, so a booking on one device or browser doesn't show on another. Sharing across devices needs a server database.
+- Checked: in the preview, GNSIS Teller 1 sees 19:00 and 21:00 Clark trips with 53 seats left, and Passenger sees "Clark International Airport · 2 trips". New genesis test 6 of 6. Typecheck, lint, and alerts, book, reserve, fees, rules, seed, report, stale, today, status, group and booth tests pass. The fees test now counts fees on the added trips.
+
+---
+
 ## 77 · Sales by route group, with total (3 Dec)
 
 Asked: "like reporting is split per labazon et al on how its reported not just basic ticket sales, aside from the total".

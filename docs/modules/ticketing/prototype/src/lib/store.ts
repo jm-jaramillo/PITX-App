@@ -10,7 +10,7 @@ import { sells, setsUnits } from "./roles";
 import { getLayout, parseBlockedSeats, prioritySeats } from "./seat-layouts";
 import { addDays, OPENING_CHECKS, SAMPLE_DAYS, SAMPLE_RULES, seedDb } from "./seed";
 import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, VEHICLE_TYPES, feeRules, type VehicleType } from "./terminal-fees";
-import { withUserSamples } from "./user-samples";
+import { topUpToday, withUserSamples } from "./user-samples";
 import type {
   ApprovalRequest,
   AuditEntry,
@@ -214,6 +214,15 @@ export function signIn(session: Session) {
   const current = withUserSamples(load(), session);
   const next = { ...current, session };
   commit({ ...next, audit: [...current.audit, entry(next, "Sign in", session.role)] });
+}
+
+/** On each page load: the signed-in company gets later trips today if all of today's have left (entry 78). Sample data only. */
+export function topUpSessionCompany() {
+  const current = load();
+  const companyId = current.session?.companyId;
+  if (!companyId || current.source === "pitx") return;
+  const next = topUpToday(current, companyId);
+  if (next !== current) commit(next);
 }
 
 export function signOut() {
