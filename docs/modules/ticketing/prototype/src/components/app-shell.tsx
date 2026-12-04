@@ -60,13 +60,15 @@ function initials(name: string): string {
 type LiveState = "idle" | "loading" | "loaded" | "empty";
 let liveState: LiveState = "idle";
 
-// Which data staff work with (entry 43): the sample month (default) or real PITX trips.
+// Which data everyone works with (entry 80): the approved trips from Trip Scheduling by
+// default, so tickets are sold on real approved trips. The sample month only by choice, or
+// when no approved trip could be read.
 const DATA_KEY = "pitx-tms-data";
 function dataChoice(): "sample" | "pitx" {
   try {
-    return localStorage.getItem(DATA_KEY) === "pitx" ? "pitx" : "sample";
+    return localStorage.getItem(DATA_KEY) === "sample" ? "sample" : "pitx";
   } catch {
-    return "sample";
+    return "pitx";
   }
 }
 function setDataChoice(choice: "sample" | "pitx") {
@@ -84,11 +86,6 @@ async function refreshLive(setState: (state: LiveState) => void) {
   liveState = "loading";
   setState(liveState);
   const result = await loadLive(getDb());
-  // Switched to the Passenger view while reading: that view keeps the sample week.
-  if (getDb().session?.role === "Passenger") {
-    liveState = "idle";
-    return setState(liveState);
-  }
   if (result) replaceData(result.db);
   liveState = result ? "loaded" : "empty";
   setState(liveState);
@@ -363,7 +360,6 @@ function Shell({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<LiveState>(liveState);
   const [navCollapsed, setNavCollapsed] = useState(() => window.innerWidth < 860);
   const signedIn = !!session && !!user;
-  const passengerView = session?.role === "Passenger";
   useEffect(() => {
     if (!onSite || !signedIn || logosRead) return;
     logosRead = true;
@@ -371,11 +367,8 @@ function Shell({ children }: { children: ReactNode }) {
   }, [onSite, signedIn]);
   useEffect(() => {
     if (!onSite || !signedIn) return;
-    // A Passenger uses the same data as staff (entry 78): switching to Passenger no longer swaps
-    // the trips, so a booking made online is the one the teller sees at the booth.
-    if (passengerView) return;
-    // Staff by default (entry 43) use the sample month, so there are trips and sales to work
-    // with today. "Refresh from PITX" switches staff to real trips.
+    // Everyone, Passenger included, uses the same data (entries 78, 80): a booking made online
+    // is the one the teller sees at the booth. Approved trips unless sample data was chosen.
     if (dataChoice() !== "pitx") {
       if (getDb().source === "pitx") {
         restoreSampleData();
@@ -385,7 +378,7 @@ function Shell({ children }: { children: ReactNode }) {
     }
     if (liveState !== "idle") return;
     refreshLive(setLive);
-  }, [onSite, signedIn, passengerView]);
+  }, [onSite, signedIn]);
 
   if (!session || (onSite && (!user || sessionStale))) {
     return onSite ? <p className="p-6 text-sm text-slate-500">Signing in…</p> : <SignIn />;
@@ -395,9 +388,9 @@ function Shell({ children }: { children: ReactNode }) {
   // Shown under each page title (PageTitle), where TS pages put their callouts.
   const notice =
     db.source === "pitx"
-      ? `Real PITX trips, operators and plates from Trip Scheduling (read ${dateTimeManila(db.loadedAt ?? "")}). Passengers and sales are made up, and fares are placeholders. Sales are saved in this browser only.`
+      ? `Approved trips, operators and plates from Trip Scheduling (read ${dateTimeManila(db.loadedAt ?? "")}). Seats follow each approved bus. Fares are placeholders. Sales are saved in this browser only.`
       : live === "empty"
-        ? "Sample data: no real trips are open to your account. Sales are saved in this browser only."
+        ? "Sample data: no approved trips could be read for your account. Sales are saved in this browser only."
         : "Prototype: dummy data saved in this browser only. No real payments yet.";
   // The other PITX App modules are staff tools: a passenger never sees links to them.
   const showModules = onSite && session.role !== "Passenger";
@@ -464,7 +457,7 @@ function Shell({ children }: { children: ReactNode }) {
                   {counter ? ` · ${counter.code}` : ""}
                 </p>
                 {onSite && user && <ViewAs db={db} session={session} user={user} />}
-                {onSite && session.role === "PITX Admin" && (
+                {onSite && session.role !== "Passenger" && (
                   <button
                     type="button"
                     className="btn-link"
@@ -474,10 +467,10 @@ function Shell({ children }: { children: ReactNode }) {
                       refreshLive(setLive);
                     }}
                   >
-                    {live === "loading" ? "Reading PITX…" : "Refresh from PITX"}
+                    {live === "loading" ? "Reading approved trips…" : db.source === "pitx" ? "Refresh approved trips" : "Use approved trips"}
                   </button>
                 )}
-                {onSite && session.role === "PITX Admin" && db.source === "pitx" && (
+                {onSite && session.role !== "Passenger" && db.source === "pitx" && (
                   <button
                     type="button"
                     className="btn-link"
@@ -487,7 +480,7 @@ function Shell({ children }: { children: ReactNode }) {
                       liveState = "idle";
                     }}
                   >
-                    Use sample data
+                    Use sample data (testing)
                   </button>
                 )}
                 {session.role === "PITX Admin" && (

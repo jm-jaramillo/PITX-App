@@ -48,8 +48,32 @@ export const SEAT_LAYOUTS: SeatLayout[] = [
   build("66", "66 seater (2x3, 13 rows)", [...repeat(12, [2, 0, 3]), [2, 1, 3]]),
 ];
 
+/**
+ * A seat map for any seat count from Trip Scheduling's vehicle (entry 80), so a 30 seater
+ * sells 30 and a 46 seater 46. Up to 36 seats 2x1, up to 60 2x2, above that 2x3; the
+ * odd seats go to a short bench or the back row.
+ */
+function layoutFor(seats: number): SeatLayout {
+  const per = seats <= 36 ? 3 : seats <= 60 ? 4 : 5;
+  const full: Bench = per === 3 ? [1, 0, 2] : per === 4 ? [2, 0, 2] : [2, 0, 3];
+  const rows = Math.floor(seats / per);
+  const extra = seats % per;
+  let benches: Bench[] = repeat(rows, full);
+  if (extra === 1) benches = [...repeat(rows - 1, full), [full[0], 1, full[2]]];
+  else if (extra > 1) benches = [[Math.min(extra, 2), 0, Math.max(0, extra - 2)], ...benches];
+  const style = per === 3 ? "2x1" : per === 4 ? "2x2" : "2x3";
+  return build(String(seats), `${seats} seater (${style}, ${benches.length} rows)`, benches);
+}
+
+const made = new Map<string, SeatLayout>();
+
 export function getLayout(id: string | undefined): SeatLayout | undefined {
-  return SEAT_LAYOUTS.find((l) => l.id === id);
+  const known = SEAT_LAYOUTS.find((l) => l.id === id);
+  if (known || !id || !/^\d+$/.test(id)) return known;
+  const seats = Number(id);
+  if (seats < 10 || seats > 80) return undefined;
+  if (!made.has(id)) made.set(id, layoutFor(seats));
+  return made.get(id);
 }
 
 /** Reads a list such as "44, 45" into the seat numbers that exist on the layout. */

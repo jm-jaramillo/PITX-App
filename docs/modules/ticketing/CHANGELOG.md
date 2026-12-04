@@ -37,6 +37,24 @@ sections 2 and 3).
 
 ---
 
+## 80 · Tickets sell on approved trips, seats from the approved bus (4 Dec)
+
+Asked: "ideally the ticket ur selling comes from the approved trips... with the approved plate no, the corresponding seat configuration is already there... so u can sell ie 30 seats for a 30 seater bus and 46 for a 46 seater. so all those live selling trips should be available."
+
+| | Before | Now |
+|---|---|---|
+| Trips on the site | Sample month by default; approved trips only after PITX Admin clicked "Refresh from PITX" | **Approved trips from Trip Scheduling by default**, for every role, Passenger included |
+| Seat map | Only 26, 36, 45, 49, 53, 61, 63 and 66 seaters; any other count showed "Seat map not set" | **Any seat count from 10 to 80** from the approved bus: up to 36 seats 2x1, up to 60 2x2, above 60 2x3, odd seats on a short bench or the back row. The 8 PITX layouts stay as they are |
+| Sales on approved trips | Made-up sales filled them | **None**: every seat is open to sell. Only sales made in this browser stay |
+| Sample trips | Added to a company with no trips, even on approved data | Only on sample data |
+
+- An approved trip needs its plate to sell: the plate's bus gives the seat map. No plate means no bus yet (Bus Assignment).
+- Account menu (all staff): **Refresh approved trips**, and **Use sample data (testing)** to go back to the sample month in this browser. If no approved trip can be read, the sample month shows, as before.
+- Fares are still placeholders (not in Trip Scheduling yet).
+- Checked: new approved test 15 of 15 (30 seater sells 30, 46 sells 46, seat maps from 11 to 80 numbered in full, plate kept, no made-up sales). In the preview a 46 seater shows 46 of 46 open, seats 1 to 46. Typecheck, lint and all 13 other test sets pass. Not yet checked with real approved trips on the site: the feed needs the portal sign-in.
+
+---
+
 ## 79 · Switching role opens that role's home page (4 Dec)
 
 Asked: "when i change passenger, maybe the page loads to default home. not like this" (Operator Admin showed "Your role can't open this page").

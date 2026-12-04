@@ -1,5 +1,4 @@
-import { addDemoSales, isOldDemoTicket } from "./demo-sales";
-import { withUserSamples } from "./user-samples";
+import { isOldDemoTicket } from "./demo-sales";
 import { todayManila } from "./format";
 import { baseCode, SAMPLE_OPERATORS } from "./operator-routes";
 import { portalAccessToken, SUPABASE_ANON_KEY, SUPABASE_URL } from "./portal";
@@ -14,9 +13,9 @@ import type { Bus, BusType, Company, Db, Route, SeatMark, Town, Trip } from "./t
 //   tos_vehicle_masterfile()  approved vehicles per operator (PITX staff only)
 //   list_seat_trips(date)     approved trips whose bus has a seat map (anyone)
 //   get_trip_seats(booking)   seats passengers requested on a trip (anyone)
-// Fares, PTU/TIN and seat maps for buses without one are not in those modules:
-// they get placeholders. Trips with no sales
-// get made-up ones (demo-sales.ts). Sales stay in the browser, like the rest of the demo.
+// Fares and PTU/TIN are not in those modules: they get placeholders. The seat map follows
+// the approved vehicle's seat count (seat-layouts.ts). No made-up sales on real trips
+// (entry 80): every seat of an approved trip is open to sell. Sales stay in the browser.
 
 const DAYS = 7; // today and the next six days, the same week as the sample data
 
@@ -343,12 +342,10 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
   );
 
   const tripIds = new Set(trips.map((t) => t.id));
-  // Sample tickets from an older generator are made again (entry 36). Real sales stay.
-  const kept = base.tickets.filter((t) => tripIds.has(t.tripId));
-  const tickets = kept.filter((t) => !isOldDemoTicket(t.id));
-  const remade = tickets.length < kept.length;
+  // Only sales made in this browser stay: no sample tickets on real trips (entry 80).
+  const tickets = base.tickets.filter((t) => tripIds.has(t.tripId) && !t.id.startsWith("demo-") && !isOldDemoTicket(t.id));
   const ticketIds = new Set(tickets.map((t) => t.id));
-  const made: Db = addDemoSales({
+  const db: Db = {
     ...base,
     source: "pitx",
     loadedAt: new Date().toISOString(),
@@ -362,8 +359,6 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
     tickets,
     requests: base.requests.filter((r) => ticketIds.has(r.ticketId)),
     audit: base.audit.filter((a) => (!a.tripId || tripIds.has(a.tripId)) && !(a.ticketId && isOldDemoTicket(a.ticketId))),
-  });
-  // Remade samples: give the signed-in teller their share of today's sales again.
-  const db = remade && base.session ? withUserSamples(made, base.session) : made;
+  };
   return { db, trips: trips.length, staffFeed };
 }

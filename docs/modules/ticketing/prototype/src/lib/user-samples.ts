@@ -127,7 +127,8 @@ export function topUpToday(db: Db, companyId: string, now = Date.now()): Db {
 export function withUserSamples(db: Db, session: Session): Db {
   let next = db;
   const today = todayManila();
-  if (session.companyId) next = topUpToday(addCompanyTrips(next, session.companyId), session.companyId);
+  // Approved trips from Trip Scheduling are never padded with sample trips (entry 80).
+  if (session.companyId && db.source !== "pitx") next = topUpToday(addCompanyTrips(next, session.companyId), session.companyId);
 
   const tripOf = (id: string) => next.trips.find((t) => t.id === id);
   const companyOf = (trip?: Trip) => next.routes.find((r) => r.id === trip?.routeId)?.companyId;
