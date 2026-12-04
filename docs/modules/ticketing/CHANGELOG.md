@@ -37,6 +37,30 @@ sections 2 and 3).
 
 ---
 
+## 81 · Sample data by default again; no cash online; Genesis name and seat count fixes (4 Dec)
+
+Asked, in order: "no more cash payment option for online booking." · "i just approved the balanga as admin, and now im as passenger, its instantly fully booked?" (shown as Saulog Transit) · "all" (fixes A to C) · "have sample data for ticketing demo (incl passengers)".
+
+**Demo data**
+- The demo opens on the **sample month** again, for every role, Passenger included (trips, sales, passenger bookings). **Use approved trips** in the account menu switches the browser to Trip Scheduling's approved trips (entry 80). A choice made before this entry starts over on sample data.
+- Approved trips that can't be read, or an operator with no approved trips of its own: back to the sample month, never data an earlier sign-in left in the browser (that leftover data showed the "Saulog Transit, 107 sold of 0 seats" screen).
+
+**Online booking: no cash**
+- Payment is GCash, Maya or card only. A passenger who pays cash buys at the booth. Cash reservations made before still show in My trips and at the POS.
+
+**Approved trip shown as Saulog, fully booked** (Genesis BAL1700, plate DNW9008)
+
+| Cause | Fix |
+|---|---|
+| DNW9008 is registered under trade name "Saulog Transit, Inc." in the vehicle masterfile, and the company name came from the vehicle first | **A.** The approved booking names the company: Genesis Transport Service Inc. No near-name guessing on approved trips |
+| Trip Scheduling only sends a bus's seat count when it is one of the 8 standard layouts, so this bus came with 0 seats | **B.** A bus with no seat count shows "Not on sale yet: seat count to follow" (On Hold), not Fully booked |
+| | **C.** New migration `supabase/migrations/202612041000_ticketing_seat_layouts_any_capacity.sql`: seat_layouts rows for every capacity from 10 to 80 (2x1 up to 36, 2x2 up to 60, 2x3 above), so list_seat_trips sends any seat count. **Not applied yet**: run it in the Supabase SQL editor. It also lets Trip Scheduling's passenger seat requests accept those buses |
+| | **D.** To check: DNW9008's seating capacity in the Trip Scheduling vehicle masterfile. If blank, no migration helps |
+
+- Checked: typecheck, lint and all 14 test sets.
+
+---
+
 ## 80 · Tickets sell on approved trips, seats from the approved bus (4 Dec)
 
 Asked: "ideally the ticket ur selling comes from the approved trips... with the approved plate no, the corresponding seat configuration is already there... so u can sell ie 30 seats for a 30 seater bus and 46 for a 46 seater. so all those live selling trips should be available."

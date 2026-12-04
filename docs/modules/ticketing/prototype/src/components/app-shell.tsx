@@ -24,6 +24,7 @@ import {
   signOut,
   storageFull,
   topUpSessionCompany,
+  tripCompanyId,
   useDb,
   useHydrated,
 } from "@/lib/store";
@@ -60,20 +61,20 @@ function initials(name: string): string {
 type LiveState = "idle" | "loading" | "loaded" | "empty";
 let liveState: LiveState = "idle";
 
-// Which data everyone works with (entry 80): the approved trips from Trip Scheduling by
-// default, so tickets are sold on real approved trips. The sample month only by choice, or
-// when no approved trip could be read.
-const DATA_KEY = "pitx-tms-data";
+// Which data everyone works with, Passenger included (entry 81): the sample month by default,
+// with trips, sales and passengers to demo. "Use approved trips" in the account menu switches
+// this browser to Trip Scheduling's approved trips (entry 80).
+const DATA_KEY_V = "pitx-tms-data-81"; // a choice made before entry 81 starts over on sample data
 function dataChoice(): "sample" | "pitx" {
   try {
-    return localStorage.getItem(DATA_KEY) === "sample" ? "sample" : "pitx";
+    return localStorage.getItem(DATA_KEY_V) === "pitx" ? "pitx" : "sample";
   } catch {
-    return "pitx";
+    return "sample";
   }
 }
 function setDataChoice(choice: "sample" | "pitx") {
   try {
-    localStorage.setItem(DATA_KEY, choice);
+    localStorage.setItem(DATA_KEY_V, choice);
   } catch {
     // Storage blocked: the choice lasts this page only.
   }
@@ -82,12 +83,22 @@ function setDataChoice(choice: "sample" | "pitx") {
 // Operator logos from Trip Scheduling, read once per page load (entry 50).
 let logosRead = false;
 
-async function refreshLive(setState: (state: LiveState) => void) {
+async function refreshLive(setState: (state: LiveState) => void, user: PortalUser | null) {
   liveState = "loading";
   setState(liveState);
   const result = await loadLive(getDb());
-  if (result) replaceData(result.db);
-  liveState = result ? "loaded" : "empty";
+  // An operator with no approved trips of its own gets the sample month, where its company
+  // has trips to test with, never another operator's trips (entry 81).
+  const company = result && user && isOperator(user) ? operatorCompanyId(result.db, user, false) : undefined;
+  const own = !result || !user || !isOperator(user) || (!!company && result.db.trips.some((t) => tripCompanyId(result.db, t) === company));
+  if (result && own) {
+    replaceData(result.db);
+    liveState = "loaded";
+  } else {
+    // Nothing approved to read: back to the sample month, not data an earlier sign-in left here.
+    if (getDb().source === "pitx") restoreSampleData();
+    liveState = "empty";
+  }
   setState(liveState);
 }
 
@@ -101,7 +112,8 @@ const letters = (text: string | undefined) => (text ?? "").toUpperCase().replace
  * The operator's own company: by operator id (real PITX data), else by name, else by the
  * Trip Scheduling account ("dltb.ops" is DLTB), else by the distinctive words in the name.
  */
-function operatorCompanyId(db: Db, user: PortalUser): string | undefined {
+// No name guessing on approved trips (entry 81): a near match could be another operator.
+function operatorCompanyId(db: Db, user: PortalUser, guess = db.source !== "pitx"): string | undefined {
   const byId = user.operatorId ? companyIdForOperator(user.operatorId) : "";
   const name = letters(user.name);
   const account = SAMPLE_OPERATORS.find(
@@ -111,7 +123,7 @@ function operatorCompanyId(db: Db, user: PortalUser): string | undefined {
     db.companies.find((c) => c.id === byId) ??
     db.companies.find((c) => letters(c.name) === name || letters(c.description) === name) ??
     db.companies.find((c) => !!account && c.id === `co-${account.code}`) ??
-    bestNameMatch(db.companies, user.name)
+    (guess ? bestNameMatch(db.companies, user.name) : undefined)
   )?.id;
 }
 
@@ -377,7 +389,7 @@ function Shell({ children }: { children: ReactNode }) {
       return;
     }
     if (liveState !== "idle") return;
-    refreshLive(setLive);
+    refreshLive(setLive, portalUser());
   }, [onSite, signedIn]);
 
   if (!session || (onSite && (!user || sessionStale))) {
@@ -390,7 +402,9 @@ function Shell({ children }: { children: ReactNode }) {
     db.source === "pitx"
       ? `Approved trips, operators and plates from Trip Scheduling (read ${dateTimeManila(db.loadedAt ?? "")}). Seats follow each approved bus. Fares are placeholders. Sales are saved in this browser only.`
       : live === "empty"
-        ? "Sample data: no approved trips could be read for your account. Sales are saved in this browser only."
+        ? user && isOperator(user)
+          ? "Sample data: your company has no approved trips in Trip Scheduling yet, so these are sample trips to test with. Sales are saved in this browser only."
+          : "Sample data: no approved trips could be read for your account. Sales are saved in this browser only."
         : "Prototype: dummy data saved in this browser only. No real payments yet.";
   // The other PITX App modules are staff tools: a passenger never sees links to them.
   const showModules = onSite && session.role !== "Passenger";
@@ -464,7 +478,7 @@ function Shell({ children }: { children: ReactNode }) {
                     disabled={live === "loading"}
                     onClick={() => {
                       setDataChoice("pitx");
-                      refreshLive(setLive);
+                      refreshLive(setLive, user);
                     }}
                   >
                     {live === "loading" ? "Reading approved trips…" : db.source === "pitx" ? "Refresh approved trips" : "Use approved trips"}
@@ -490,7 +504,7 @@ function Shell({ children }: { children: ReactNode }) {
                     onClick={() => {
                       if (window.confirm("Reset all demo data? Tickets and changes in this browser will be lost.")) {
                         resetDemoData();
-                        if (onSite && dataChoice() === "pitx") refreshLive(setLive);
+                        if (onSite && dataChoice() === "pitx") refreshLive(setLive, user);
                       }
                     }}
                   >

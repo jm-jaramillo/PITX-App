@@ -224,7 +224,7 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
         id,
         companyId: company.id,
         code: layoutId ? `S${layoutId}` : "UNSET",
-        description: layoutId ? `${layoutId} seater` : "Seat map not set",
+        description: layoutId ? `${layoutId} seater` : "Seat count to follow",
         layoutId,
         remark: layoutId ? undefined : "Set the seating capacity in Trip Scheduling, or pick a layout here.",
         status: "Active",
@@ -266,6 +266,9 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
     return bus;
   };
 
+  // The approved booking names the company first (entry 81): a vehicle registered under
+  // another trade name (DNW9008 as "Saulog Transit") no longer renames Genesis.
+  for (const r of rows) companyFor(r.operator_id, r.operator_name, r.trade_name);
   for (const v of vehicles ?? []) {
     if (v.plate_no) busFor(companyFor(v.operator_id, v.operator_name, v.trade_name), v.plate_no, null, v.body_number, v.bus_type);
   }

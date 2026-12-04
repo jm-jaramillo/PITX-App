@@ -43,7 +43,8 @@ import { FARE_TYPES, type Db, type FareType, type Reservation, type Trip } from 
 // The passenger's own booking, laid out like buying a cinema ticket:
 //   1 Route: where to and when      2 Trip: the departure (like a screening time)
 //   3 Seats: on the bus seat plan   4 Passengers: names and discounts
-//   5 Payment: GCash, Maya or card, then the e-ticket. Cash is paid to the teller at the booth.
+//   5 Payment: GCash, Maya or card, then the e-ticket. No cash online (entry 81): a passenger
+//     who wants to pay cash buys at the booth. Cash reservations made before still show.
 // Entry 43: a month calendar for the date, passenger types picked first (rows 1 and 2 are
 // for senior citizens and PWDs only), no "from" prices or cheapest sort (fares are the same
 // across operators), names in proper case, and cash payment.
@@ -62,7 +63,6 @@ const WALLETS: { id: Wallet; label: string; note: string }[] = [
   { id: "GCash", label: "GCash", note: "E-wallet" },
   { id: "Maya", label: "Maya", note: "E-wallet" },
   { id: "Card", label: "Credit or debit card", note: "Visa, Mastercard" },
-  { id: "Cash", label: "Cash", note: "Reserve now, pay the teller at PITX" },
 ];
 
 const FARE_INFO: Record<FareType, { label: string; note: string; idLabel?: string; law?: string }> = {
@@ -904,7 +904,7 @@ export default function BookPage() {
                   const capacity = tripSeating(db, t).layout?.seats ?? 0;
                   const soldOut = a.status !== "Available" && a.status !== "Last Few Seats";
                   const short = !soldOut && a.left < count;
-                  const fill = capacity ? Math.round(((capacity - a.left) / capacity) * 100) : 100;
+                  const fill = capacity ? Math.round(((capacity - a.left) / capacity) * 100) : 0;
                   const arrangement = tripSeating(db, t).layout?.label.match(/\d+x\d+/)?.[0];
                   return (
                     <button
@@ -954,7 +954,9 @@ export default function BookPage() {
                           <span className={short ? "font-semibold text-red-700" : a.status === "Last Few Seats" ? "font-semibold text-amber-700" : "text-slate-600"}>
                             {a.status === "Sold Out"
                               ? "0 seats left"
-                              : soldOut
+                              : t.busId && !tripSeating(db, t).layout
+                                ? "Not on sale yet: seat count to follow"
+                                : soldOut
                               ? a.status
                               : short
                                 ? `Only ${a.left} left, you need ${count}`

@@ -282,7 +282,8 @@ export function ticketAvailability(data: Db, trip: Trip): { status: Availability
   // Seats under an unpaid cash reservation (entry 45) aren't open either.
   const reserved = activeHolds(trip).filter((h) => h.holder.startsWith("reservation|")).length;
   const left = trip.busId ? Math.max(0, capacity - takenSeats(data, trip.id).size - reserved) : 0;
-  if (!trip.busId || trip.stopSelling) return { status: "On-Hold", left };
+  // No seat count for the bus yet (entry 81): not on sale, rather than shown as fully booked.
+  if (!trip.busId || trip.stopSelling || !tripSeating(data, trip).layout) return { status: "On-Hold", left };
   if (left === 0) return { status: "Sold Out", left };
   return { status: left <= capacity * LAST_FEW_SHARE ? "Last Few Seats" : "Available", left };
 }
