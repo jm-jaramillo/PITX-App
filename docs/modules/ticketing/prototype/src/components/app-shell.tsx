@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CompanyMark } from "@/components/company-logo";
 import { DemoNotice } from "@/components/page-title";
@@ -186,12 +186,18 @@ function addOperatorCompany(user: PortalUser) {
 
 /** On the site: which demo role to view as. Replaces the demo's own sign-in. */
 function ViewAs({ db, session, user }: { db: Db; session: Session; user: PortalUser }) {
+  const router = useRouter();
   return (
     <label style={{ margin: "8px 0" }}>
       View as
       <select
         value={session.role}
-        onChange={(e) => signIn(portalSession(db, user, e.target.value as Role))}
+        onChange={(e) => {
+          // A new role opens on its own home page (entry 79), e.g. Passenger on Book a Trip.
+          const next = portalSession(db, user, e.target.value as Role);
+          signIn(next);
+          router.push(homeFor(next.role));
+        }}
       >
         {/* An operator's portal login: its own Operator Admin, Teller or a Passenger (entry 78). */}
         {ROLES.filter((r) => !isOperator(user) || OPERATOR_VIEWS.includes(r)).map((r) => (
@@ -296,6 +302,7 @@ function SignIn() {
 
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const db = useDb();
   const session = db.session;
   const counter = db.counters.find((c) => c.id === session?.counterId);
@@ -329,6 +336,12 @@ function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (session?.companyId) topUpSessionCompany();
   }, [session?.companyId]);
+
+  // A page this role can't open goes to the role's home page instead of a dead end (entry 79).
+  const blocked = !!session && !canAccess(session.role, pathname);
+  useEffect(() => {
+    if (blocked && session) router.replace(homeFor(session.role));
+  }, [blocked, session, router]);
 
   // Menus (account, row menus) close on a click outside them or Esc (entry 65).
   useEffect(() => {

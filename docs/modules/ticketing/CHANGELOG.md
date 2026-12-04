@@ -37,6 +37,16 @@ sections 2 and 3).
 
 ---
 
+## 79 · Switching role opens that role's home page (4 Dec)
+
+Asked: "when i change passenger, maybe the page loads to default home. not like this" (Operator Admin showed "Your role can't open this page").
+
+- **View as** now opens the new role's home page: Passenger on Book a Trip, Operator Admin and PITX Admin on Overview, Teller on its first menu item.
+- Any page a role can't open now goes straight to that role's home page instead of the "Your role can't open this page" message (e.g. an old link or the back button).
+- Checked in the preview: Passenger on Overview goes to Book a Trip; GNSIS Operator Admin on Book a Trip goes to Overview. Typecheck and lint pass.
+
+---
+
 ## 78 · One operator login books, issues and manages (genesis.ops) (3 Dec)
 
 Asked: "DATA FOR TICKETING DIFF USERS IS NOT CONNECTING. NOT LINKED. add sample data for genesis.ops so i can book as passenger and issue as teller/operator under genesis.ops user".
