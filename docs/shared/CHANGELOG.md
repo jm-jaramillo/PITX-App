@@ -4,8 +4,13 @@ Changes to `docs/shared/`, `supabase/functions/` and `core` migrations.
 Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 
 ## 2026-12-04 - Sidebar: minimize to an icon rail, smooth slide in and out (@Jcbllanto16)
-- **Minimize button:** `platform.js` `renderNav` adds a **Minimize** button at the bottom of
-  the sidebar. It shrinks the menu to a 76 px icon rail and back.
+- **Minimize button:** `platform.js` `renderNav` adds a small icon button («) in the sidebar
+  header. It sits at the right of the module-name line under the PITX logo, and shrinks the
+  menu to a 76 px icon rail.
+  - In the rail, only the button stays at the top, centred, showing », and it expands the
+    menu again.
+  - The module name now shows on one line (a `<br>` in a module's brand label becomes a
+    space).
   - The choice is remembered per browser (`localStorage` key `pitx-sidebar-mini`).
   - Each link has a `title` tooltip, so its name shows on hover in the rail.
   - Link text is now wrapped in `<span class="label">`.
@@ -18,9 +23,11 @@ Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 - **Phones (≤ 600 px):** the rail does not apply there. The minimize button is hidden, and
   the overlay sidebar behaves as before. Between 600 and 860 px (e.g. a laptop with
   Windows display scaling), the overlay sidebar can be minimized too.
-- **Same-day fix:**
+- **Same-day fixes:**
   - The button was first hidden below 860 px, so it didn't show on scaled laptop screens.
-  - The PITX logo was clipped. Its width allowance is now 260 px.
+  - The PITX logo was clipped. It now shows in full (206 px).
+  - The button first sat at the bottom of the sidebar as a labelled "Minimize" row. It moved
+    to the header so the menu stays clean.
 - **Affects every module's sidebar** (Trip Scheduling, TOS, Ticketing). No module code changed.
 - **Tested** locally with the real `platform.js` and `styles.css` on a TOS page:
   - minimize: 236 → 76 px in about 0.3 s, eased

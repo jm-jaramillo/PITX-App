@@ -108,7 +108,10 @@ export function renderNav(profile, { brand = "PITX", links = [] } = {}) {
   host.innerHTML = `
     <div class="sidebar-brand">
       <a href="${new URL("index.html", ROOT_URL).href}" class="brand-link" aria-label="PITX modules"><img src="${LOGO_URL}" alt="PITX" /></a>
-      <span class="unit">${brand}</span>
+      <span class="unit">${brand.replace(/<br\s*\/?>/gi, " ")}</span>
+      <button type="button" class="sidebar-mini-btn" id="sidebar-mini" aria-pressed="false" title="Minimize menu" aria-label="Minimize menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/></svg>
+      </button>
     </div>
     <nav class="sidebar-links">
       ${allModules}
@@ -121,9 +124,6 @@ export function renderNav(profile, { brand = "PITX", links = [] } = {}) {
         )
         .join("")}
     </nav>
-    <button type="button" class="sidebar-mini-btn" id="sidebar-mini" aria-pressed="false" title="Minimize menu">
-      <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span><span class="label">Minimize</span>
-    </button>
   `;
 
   // The topbar isn't part of any page's static markup - it's injected
