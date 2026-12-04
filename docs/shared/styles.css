@@ -3263,3 +3263,110 @@ body.kiosk .sidebar, body.kiosk .toolbar, body.kiosk .mode-switch { display: non
 }
 
 .request-card.is-focused { outline: 2px solid var(--blue, #2f5fd0); outline-offset: 2px; }
+
+/* ------------------------------------------- sidebar: minimize + smooth motion
+   Minimize (the button at the bottom of the sidebar) shrinks the menu to an
+   icon rail; the ☰ button in the top bar still hides it completely. Both move
+   with the same easing, and the page beside it glides along with it. Nothing
+   animates until renderNav() adds .is-ready, so a page never slides on load. */
+.sidebar {
+  --sb-w: 236px;
+  --sb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  width: var(--sb-w);
+  overflow-x: hidden;
+  transition: none;
+}
+.sidebar.is-ready {
+  transition: width 0.34s var(--sb-ease), margin-left 0.34s var(--sb-ease), box-shadow 0.34s ease;
+}
+.sidebar.is-collapsed {
+  margin-left: calc(-1 * var(--sb-w));
+  box-shadow: none;
+}
+.sidebar.is-mini {
+  --sb-w: 76px;
+}
+
+.sidebar-links a .label,
+.sidebar-mini-btn .label,
+.sidebar-brand .unit {
+  transition: opacity 0.2s ease 0.08s, transform 0.34s var(--sb-ease);
+}
+.sidebar.is-mini .sidebar-links a .label,
+.sidebar.is-mini .sidebar-mini-btn .label,
+.sidebar.is-mini .sidebar-brand .unit {
+  opacity: 0;
+  transform: translateX(-8px);
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.34s var(--sb-ease);
+}
+.sidebar.is-mini .sidebar-links {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.sidebar.is-mini .sidebar-links a {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+/* the PITX mark narrows to its first letter in the rail */
+.sidebar-brand .brand-link {
+  flex: 0 0 auto;
+  max-width: 200px;
+  overflow: hidden;
+  transition: max-width 0.34s var(--sb-ease);
+}
+.sidebar.is-mini .sidebar-brand .brand-link {
+  max-width: 16px;
+}
+.sidebar.is-mini .sidebar-brand {
+  padding-left: 30px;
+  padding-right: 0;
+}
+.sidebar-brand { transition: padding 0.34s var(--sb-ease); }
+.sidebar-links { transition: padding 0.34s var(--sb-ease); }
+.sidebar-links a { transition-property: background-color, color, border-color, padding; transition-duration: 0.28s, 0.2s, 0.2s, 0.34s; }
+
+.sidebar-mini-btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 8px 12px 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--bar-rule, rgb(255 255 255 / 12%));
+  border-radius: 999px;
+  background: none;
+  color: var(--bar-text-dim);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, margin 0.34s var(--sb-ease), padding 0.34s var(--sb-ease);
+}
+.sidebar-mini-btn:hover { background: var(--bar-chip); color: #fff; }
+.sidebar-mini-btn:focus-visible { outline: 2px solid var(--blue-dot, #4c8dff); outline-offset: 2px; }
+.sidebar-mini-btn .icon { flex: 0 0 auto; width: 18px; height: 18px; display: inline-flex; }
+.sidebar-mini-btn .icon svg { width: 18px; height: 18px; transition: transform 0.34s var(--sb-ease); }
+.sidebar.is-mini .sidebar-mini-btn { margin-left: 14px; margin-right: 14px; padding-left: 14px; padding-right: 14px; }
+.sidebar.is-mini .sidebar-mini-btn .icon svg { transform: rotate(180deg); }
+
+/* phones / small tablets: the sidebar is an overlay that slides in and out;
+   the rail does not apply there */
+@media (max-width: 860px) {
+  .sidebar.is-mini { --sb-w: 236px; }
+  .sidebar.is-mini .sidebar-links a .label,
+  .sidebar.is-mini .sidebar-mini-btn .label,
+  .sidebar.is-mini .sidebar-brand .unit { opacity: 1; transform: none; pointer-events: auto; }
+  .sidebar.is-mini .sidebar-brand .brand-link { max-width: 200px; }
+  .sidebar.is-mini .sidebar-brand { padding: 20px 18px 16px; }
+  .sidebar-mini-btn { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.is-ready,
+  .sidebar-links a .label, .sidebar-mini-btn .label, .sidebar-brand .unit,
+  .sidebar-brand, .sidebar-brand .brand-link, .sidebar-links, .sidebar-links a,
+  .sidebar-mini-btn, .sidebar-mini-btn .icon svg { transition: none !important; }
+}

@@ -101,7 +101,7 @@ export function renderNav(profile, { brand = "PITX", links = [] } = {}) {
   const mods = modulesFor(profile.role);
   const allModules =
     mods.length > 1
-      ? `<a href="${new URL("index.html", ROOT_URL).href}"><span class="icon">${ICONS.overview}</span>All modules</a>`
+      ? `<a href="${new URL("index.html", ROOT_URL).href}" title="All modules"><span class="icon">${ICONS.overview}</span><span class="label">All modules</span></a>`
       : "";
   const displayName = profile.operator_name || profile.username;
 
@@ -115,12 +115,15 @@ export function renderNav(profile, { brand = "PITX", links = [] } = {}) {
       ${links
         .map(
           (l) =>
-            `<a href="${l.href}"${
+            `<a href="${l.href}" title="${escapeHtml(l.label)}"${
               l.href === here ? ' aria-current="page"' : ""
-            }><span class="icon">${l.icon}</span>${escapeHtml(l.label)}</a>`
+            }><span class="icon">${l.icon}</span><span class="label">${escapeHtml(l.label)}</span></a>`
         )
         .join("")}
     </nav>
+    <button type="button" class="sidebar-mini-btn" id="sidebar-mini" aria-pressed="false" title="Minimize menu">
+      <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span><span class="label">Minimize</span>
+    </button>
   `;
 
   // The topbar isn't part of any page's static markup - it's injected
@@ -155,11 +158,30 @@ export function renderNav(profile, { brand = "PITX", links = [] } = {}) {
   // class open from there. Desktop starts expanded.
   if (window.innerWidth < 860) host.classList.add("is-collapsed");
 
+  // Minimized = an icon-only rail (desktop). Remembered per browser. Applied
+  // before transitions are switched on, so a page never animates on load.
+  const miniBtn = document.getElementById("sidebar-mini");
+  const setMini = (on) => {
+    host.classList.toggle("is-mini", on);
+    miniBtn.setAttribute("aria-pressed", String(on));
+    miniBtn.title = on ? "Expand menu" : "Minimize menu";
+    miniBtn.setAttribute("aria-label", miniBtn.title);
+  };
+  let mini = false;
+  try { mini = localStorage.getItem("pitx-sidebar-mini") === "1"; } catch {}
+  setMini(mini);
+  requestAnimationFrame(() => requestAnimationFrame(() => host.classList.add("is-ready")));
+
   tidyPageHead();
   if (profile.role === "operator") showHeaderPhoto(profile);
   document.getElementById("sign-out").addEventListener("click", signOut);
   document.getElementById("sidebar-toggle").addEventListener("click", () => {
     host.classList.toggle("is-collapsed");
+  });
+  miniBtn.addEventListener("click", () => {
+    const on = !host.classList.contains("is-mini");
+    setMini(on);
+    try { localStorage.setItem("pitx-sidebar-mini", on ? "1" : "0"); } catch {}
   });
   initNotifications(profile);
 }

@@ -3,6 +3,29 @@
 Changes to `docs/shared/`, `supabase/functions/` and `core` migrations.
 Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 
+## 2026-12-04 - Sidebar: minimize to an icon rail, smooth slide in and out (@Jcbllanto16)
+- **Minimize button:** `platform.js` `renderNav` adds a **Minimize** button at the bottom of
+  the sidebar. It shrinks the menu to a 76 px icon rail and back.
+  - The choice is remembered per browser (`localStorage` key `pitx-sidebar-mini`).
+  - Each link has a `title` tooltip, so its name shows on hover in the rail.
+  - Link text is now wrapped in `<span class="label">`.
+- **Unchanged:** the ☰ button in the top bar still hides the sidebar completely.
+- **Motion:** `styles.css` (new block at the end) moves the sidebar width, its margin when
+  hidden, the labels and the PITX mark with one easing curve,
+  `cubic-bezier(0.22, 1, 0.36, 1)` over 0.34 s, so the page beside it glides along.
+  - Nothing animates on page load: `renderNav` adds `.is-ready` after the first frame.
+  - Turned off for `prefers-reduced-motion`.
+- **Phones (≤ 860 px):** the rail does not apply there. The minimize button is hidden, and
+  the overlay sidebar behaves as before.
+- **Affects every module's sidebar** (Trip Scheduling, TOS, Ticketing). No module code changed.
+- **Tested** locally with the real `platform.js` and `styles.css` on a TOS page:
+  - minimize: 236 → 76 px in about 0.3 s, eased
+  - expand back
+  - ☰ hide and show
+  - the state survives a reload, with no animation on load
+  - icons centred in the rail
+  - phone width: the minimize button is hidden and ☰ opens the full menu
+
 ## 2026-11-19 - Operator photo in the top bar (@jm-jaramillo)
 - `platform.js`: for operators, `renderNav` now calls `showHeaderPhoto`, which replaces the
   initials in the account avatar with the operator's approved profile photo
