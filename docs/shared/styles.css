@@ -3312,7 +3312,7 @@ body.kiosk .sidebar, body.kiosk .toolbar, body.kiosk .mode-switch { display: non
 /* the PITX mark narrows to its first letter in the rail */
 .sidebar-brand .brand-link {
   flex: 0 0 auto;
-  max-width: 200px;
+  max-width: 260px;
   overflow: hidden;
   transition: max-width 0.34s var(--sb-ease);
 }
@@ -3352,14 +3352,14 @@ body.kiosk .sidebar, body.kiosk .toolbar, body.kiosk .mode-switch { display: non
 .sidebar.is-mini .sidebar-mini-btn { margin-left: 14px; margin-right: 14px; padding-left: 14px; padding-right: 14px; }
 .sidebar.is-mini .sidebar-mini-btn .icon svg { transform: rotate(180deg); }
 
-/* phones / small tablets: the sidebar is an overlay that slides in and out;
-   the rail does not apply there */
-@media (max-width: 860px) {
+/* phones: the sidebar is an overlay that slides in and out; the rail does not
+   apply there. (Between 600 and 860 px the overlay can still be minimized.) */
+@media (max-width: 600px) {
   .sidebar.is-mini { --sb-w: 236px; }
   .sidebar.is-mini .sidebar-links a .label,
   .sidebar.is-mini .sidebar-mini-btn .label,
   .sidebar.is-mini .sidebar-brand .unit { opacity: 1; transform: none; pointer-events: auto; }
-  .sidebar.is-mini .sidebar-brand .brand-link { max-width: 200px; }
+  .sidebar.is-mini .sidebar-brand .brand-link { max-width: 260px; }
   .sidebar.is-mini .sidebar-brand { padding: 20px 18px 16px; }
   .sidebar-mini-btn { display: none; }
 }

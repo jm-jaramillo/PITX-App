@@ -15,8 +15,12 @@ Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
   `cubic-bezier(0.22, 1, 0.36, 1)` over 0.34 s, so the page beside it glides along.
   - Nothing animates on page load: `renderNav` adds `.is-ready` after the first frame.
   - Turned off for `prefers-reduced-motion`.
-- **Phones (≤ 860 px):** the rail does not apply there. The minimize button is hidden, and
-  the overlay sidebar behaves as before.
+- **Phones (≤ 600 px):** the rail does not apply there. The minimize button is hidden, and
+  the overlay sidebar behaves as before. Between 600 and 860 px (e.g. a laptop with
+  Windows display scaling), the overlay sidebar can be minimized too.
+- **Same-day fix:**
+  - The button was first hidden below 860 px, so it didn't show on scaled laptop screens.
+  - The PITX logo was clipped. Its width allowance is now 260 px.
 - **Affects every module's sidebar** (Trip Scheduling, TOS, Ticketing). No module code changed.
 - **Tested** locally with the real `platform.js` and `styles.css` on a TOS page:
   - minimize: 236 → 76 px in about 0.3 s, eased
