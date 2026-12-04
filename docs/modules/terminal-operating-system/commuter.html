@@ -11,7 +11,27 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261119-1" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261203-1" />
+    <style>
+      .cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+      .cm-card { background: var(--card, #fff); border: 1px solid var(--divider); border-radius: 10px; padding: 14px; display: grid; gap: 10px; border-top: 4px solid var(--divider); }
+      .cm-card.short { border-top-color: var(--red-ink); }
+      .cm-card.watch { border-top-color: #d08a00; }
+      .cm-card.ok { border-top-color: var(--blue); }
+      .cm-card h3 { margin: 0; font-size: 16px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+      .cm-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .cm-nums div { display: grid; gap: 2px; }
+      .cm-nums b { font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+      .cm-nums span, .cm-row span { font-size: 12px; color: var(--label); }
+      .cm-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; border-top: 1px solid var(--divider); padding-top: 6px; }
+      .cm-row b { font-variant-numeric: tabular-nums; }
+      .cm-alerts { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+      .cm-alerts li { background: var(--red-soft, #fde7ea); color: var(--red-ink); border-radius: 8px; padding: 8px 12px; font-weight: 600; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+      .cm-alerts li small { font-weight: 500; opacity: .8; }
+      .cm-paste { width: 100%; min-height: 140px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+      tr.bad td { background: var(--red-soft, #fde7ea); }
+      .cm-flag { color: var(--red-ink); font-weight: 700; }
+    </style>
   </head>
   <body>
     <div class="app-shell">
@@ -22,71 +42,130 @@
             <div>
               <p class="eyebrow" id="eyebrow">Terminal Operations &middot; Commuter</p>
               <h1>Commuter dispatch</h1>
-              <p class="subtle" id="sub">
+              <p class="subtle">
                 Commuter buses don't go through the barriers or the gate rules. The ANPR cameras on the commuter lanes
-                only log their plates, so dispatches can be counted per route.
+                log their plates, and TOS compares the units seen with the demand plan for each route.
               </p>
             </div>
             <div class="tos-head-right">
               <span id="live"></span>
+              <a class="btn-outline" href="commuter-board.html" target="_blank" rel="noopener">Open display board</a>
               <button type="button" class="btn-outline" data-act="refresh">Refresh</button>
             </div>
           </div>
 
-          <div class="toolbar" style="margin-bottom: 14px; flex-wrap: wrap; gap: 10px; align-items: center">
-            <div class="tos-seg" role="group" aria-label="Period" id="mode"></div>
-            <div class="tos-actions" id="pick" style="align-items: center"></div>
-            <label class="subtle" style="display: inline-flex; gap: 6px; align-items: center">
-              <input type="checkbox" id="tests" /> Include test reads
-            </label>
-          </div>
-
+          <div class="tos-seg" role="tablist" aria-label="Commuter sections" id="tabs" style="margin-bottom: 14px"></div>
           <div class="hidden" id="message"></div>
-          <p class="subtle hidden" id="note" style="margin: 0 0 12px"></p>
-          <div class="kpis" id="kpis"></div>
 
-          <div class="tos-split" style="grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr)">
-            <section class="table-wrap">
-              <div class="tos-panel-head">
-                <h3>Dispatches per route</h3>
-                <button type="button" class="btn-outline" data-act="csv">Export CSV</button>
-              </div>
-              <div id="routes" style="overflow-x: auto"></div>
-            </section>
-            <section class="table-wrap">
-              <div class="tos-panel-head"><h3 id="chart-title">Dispatches per hour</h3></div>
-              <div class="tos-chart" id="chart" style="padding: 14px 16px"></div>
-            </section>
+          <!-- Live: supply, plan and shortages for this hour -->
+          <div data-tab="live">
+            <div class="toolbar" style="margin-bottom: 12px; flex-wrap: wrap; gap: 10px; align-items: center">
+              <span class="subtle" id="live-hour"></span>
+              <button type="button" class="btn-outline" data-act="alerts" id="alerts-btn">Turn on shortage alerts</button>
+              <label class="subtle" style="display: inline-flex; gap: 6px; align-items: center">
+                <input type="checkbox" id="live-tests" /> Include test reads
+              </label>
+            </div>
+            <ul class="cm-alerts" id="alerts"></ul>
+            <p class="subtle hidden" id="live-note" style="margin: 0 0 12px"></p>
+            <div class="cm-grid" id="cards"></div>
           </div>
 
-          <section class="table-wrap" style="margin-top: 18px">
-            <div class="tos-panel-head">
-              <h3>Plates with no route</h3>
-              <span class="subtle">Not in Trip Scheduling's vehicle masterfile. Tag each plate once; earlier reads move to that route too.</span>
+          <!-- Dispatch history -->
+          <div data-tab="history" class="hidden">
+            <div class="toolbar" style="margin-bottom: 14px; flex-wrap: wrap; gap: 10px; align-items: center">
+              <div class="tos-seg" role="group" aria-label="Period" id="mode"></div>
+              <div class="tos-actions" id="pick" style="align-items: center"></div>
+              <label class="subtle" style="display: inline-flex; gap: 6px; align-items: center">
+                <input type="checkbox" id="tests" /> Include test reads
+              </label>
             </div>
-            <datalist id="route-options"></datalist>
-            <div id="noroute" style="overflow-x: auto"></div>
-          </section>
+            <p class="subtle hidden" id="note" style="margin: 0 0 12px"></p>
+            <div class="kpis" id="kpis"></div>
 
-          <div class="tos-split" style="margin-top: 18px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr)">
-            <section class="table-wrap">
-              <div class="tos-panel-head"><h3>Latest reads</h3><span class="subtle">Newest first, up to 50</span></div>
-              <div id="recent" style="overflow-x: auto"></div>
-            </section>
-            <section class="card" style="margin-top: 0; align-self: start">
-              <p class="card-label">Test a commuter read</p>
-              <p class="subtle" style="margin-top: -6px">
-                Sends a plate as if a commuter camera read it, marked as a test. Tests are left out of the counts
-                unless "Include test reads" is ticked.
-              </p>
-              <form class="tos-actions" id="test-form" style="flex-wrap: wrap; gap: 8px">
-                <select id="test-gate" aria-label="Commuter lane"></select>
-                <input id="test-plate" type="text" maxlength="12" placeholder="Plate, e.g. ABC 1234" aria-label="Plate" required style="max-width: 180px" />
-                <button type="submit" class="btn-primary">Send test read</button>
-              </form>
-              <div class="tos-actions" style="margin-top: 10px">
-                <button type="button" class="btn-outline" data-act="clear-tests">Clear commuter test reads</button>
+            <div class="tos-split" style="grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr)">
+              <section class="table-wrap">
+                <div class="tos-panel-head">
+                  <h3>Dispatches per route</h3>
+                  <button type="button" class="btn-outline" data-act="csv">Export CSV</button>
+                </div>
+                <div id="routes" style="overflow-x: auto"></div>
+              </section>
+              <section class="table-wrap">
+                <div class="tos-panel-head"><h3 id="chart-title">Dispatches per hour</h3></div>
+                <div class="tos-chart" id="chart" style="padding: 14px 16px"></div>
+              </section>
+            </div>
+
+            <section class="table-wrap" style="margin-top: 18px">
+              <div class="tos-panel-head">
+                <h3>Plates with no route</h3>
+                <span class="subtle">Not in Trip Scheduling's vehicle masterfile. Tag each plate once; earlier reads move to that route too.</span>
               </div>
+              <datalist id="route-options"></datalist>
+              <div id="noroute" style="overflow-x: auto"></div>
+            </section>
+
+            <div class="tos-split" style="margin-top: 18px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr)">
+              <section class="table-wrap">
+                <div class="tos-panel-head"><h3>Latest reads</h3><span class="subtle">Newest first, up to 50</span></div>
+                <div id="recent" style="overflow-x: auto"></div>
+              </section>
+              <section class="card" style="margin-top: 0; align-self: start">
+                <p class="card-label">Test a commuter read</p>
+                <p class="subtle" style="margin-top: -6px">
+                  Sends a plate as if a commuter camera read it, marked as a test. Tests are left out of the counts
+                  unless "Include test reads" is ticked.
+                </p>
+                <form class="tos-actions" id="test-form" style="flex-wrap: wrap; gap: 8px">
+                  <select id="test-gate" aria-label="Commuter lane"></select>
+                  <input id="test-plate" type="text" maxlength="12" placeholder="Plate, e.g. ABC 1234" aria-label="Plate" required style="max-width: 180px" />
+                  <button type="submit" class="btn-primary">Send test read</button>
+                </form>
+                <div class="tos-actions" style="margin-top: 10px">
+                  <button type="button" class="btn-outline" data-act="clear-tests">Clear commuter test reads</button>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <!-- Demand plan -->
+          <div data-tab="plan" class="hidden">
+            <section class="card" style="margin-top: 0">
+              <p class="card-label">Upload the demand sheet</p>
+              <p class="subtle" style="margin-top: -6px">
+                Copy the rows from Excel (with the header row) and paste them here, or choose a CSV file. Columns:
+                <b>Route</b>, <b>Time</b> (e.g. 7-8 PM or 19), <b>Pax/Hr</b>, <b>Headway</b> (min) and <b>Capacity</b>
+                (pax per unit), plus <b>Day</b> (Weekday / Weekend) if the plan differs by day. TOS works out the rest.
+              </p>
+              <textarea id="paste" class="cm-paste" placeholder="Route&#9;Time&#9;Pax/Hr&#9;Headway&#9;Capacity&#10;Dasma&#9;7-8 PM&#9;330&#9;12&#9;66"></textarea>
+              <div class="tos-actions" style="margin-top: 8px; flex-wrap: wrap; gap: 8px; align-items: center">
+                <input type="file" id="csv-file" accept=".csv,.txt,text/csv,text/plain" aria-label="CSV file" />
+                <button type="button" class="btn-outline" data-act="preview">Check rows</button>
+                <button type="button" class="btn-primary" data-act="save-replace" disabled>Replace the plan</button>
+                <button type="button" class="btn-outline" data-act="save-merge" disabled>Add to the plan</button>
+                <span class="subtle" id="paste-note"></span>
+              </div>
+              <div id="preview" style="overflow-x: auto; margin-top: 10px"></div>
+            </section>
+
+            <section class="card">
+              <p class="card-label">Formula settings</p>
+              <form class="tos-actions" id="opts-form" style="flex-wrap: wrap; gap: 12px; align-items: center">
+                <label style="display: inline-flex; gap: 6px; align-items: center">Space per waiting passenger
+                  <input id="opt-sqm" type="number" min="0.05" max="9.99" step="0.01" style="width: 90px" /> sqm</label>
+                <label style="display: inline-flex; gap: 6px; align-items: center">
+                  <input type="checkbox" id="opt-round" /> Round the arrival rate up (as the demand sheet does)</label>
+                <button type="submit" class="btn-outline">Save settings</button>
+              </form>
+            </section>
+
+            <section class="table-wrap" style="margin-top: 18px">
+              <div class="tos-panel-head">
+                <h3>Current plan</h3>
+                <span class="subtle" id="plan-note"></span>
+              </div>
+              <div id="plan" style="overflow-x: auto"></div>
             </section>
           </div>
         </main>
@@ -94,32 +173,157 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, liveText, supabase, manilaToday, act, downloadCsv, formatDateTime } from "./assets/tos.js?v=20261119-1";
+      import { guardPage, renderNav, escapeHtml, showMessage, liveText, supabase, manilaToday, act, downloadCsv, formatDateTime, toast } from "./assets/tos.js?v=20261203-1";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
       renderNav(profile);
 
-      /* ---- period: Today (refreshes every 20 s), one Day, or one Month. Kept in the link. */
+      const pad = (n) => String(n).padStart(2, "0");
+      const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "—");
+      const num = (v, d = 0) => (v == null ? "—" : Number(v).toLocaleString("en-PH", { maximumFractionDigits: d, minimumFractionDigits: 0 }));
+      // 19 -> "7-8 PM", 11 -> "11 AM-12 PM" (the demand sheet's style)
+      const hourLabel = (h) => {
+        const f = (x) => ((x + 11) % 12) + 1, ap = (x) => (x < 12 ? "AM" : "PM"), e = (h + 1) % 24;
+        return ap(h) === ap(e) ? `${f(h)}-${f(e)} ${ap(e)}` : `${f(h)} ${ap(h)}-${f(e)} ${ap(e)}`;
+      };
+      const routeName = (r) => (r ? escapeHtml(r) : `<span class="subtle">No route yet</span>`);
+
+      /* ---- tabs: Live / Dispatch history / Demand plan, kept in the link (#live, #history, #plan) */
+      const TABS = [["live", "Live"], ["history", "Dispatch history"], ["plan", "Demand plan"]];
+      let tab = "live";
+      function showTab(name) {
+        tab = TABS.some(([k]) => k === name) ? name : "live";
+        document.getElementById("tabs").innerHTML = TABS.map(
+          ([k, l]) => `<button type="button" role="tab" data-tab-btn="${k}" aria-pressed="${k === tab}" aria-selected="${k === tab}">${l}</button>`
+        ).join("");
+        document.querySelectorAll("[data-tab]").forEach((el) => el.classList.toggle("hidden", el.dataset.tab !== tab));
+        if (location.hash.slice(1) !== tab) history.replaceState(null, "", location.pathname + location.search + (tab === "live" ? "" : `#${tab}`));
+        if (tab === "live") loadLive();
+        if (tab === "history") setPeriod();
+        if (tab === "plan") loadPlan();
+      }
+      document.getElementById("tabs").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-tab-btn]");
+        if (b) showTab(b.dataset.tabBtn);
+      });
+
+      /* ================================================================ LIVE */
+      let L = null;
+      let liveAt = null;
+      let liveErr = null;
+      let liveTests = false;
+      let lastStatus = {};                // route -> status, to spot new shortages
+      const alerts = [];                  // newest first
+      let alertsOn = false;
+      try { alertsOn = localStorage.getItem("tos-commuter-alerts") === "1"; } catch {}
+
+      async function loadLive() {
+        const { data, error } = await supabase.rpc("tos_commuter_live", { p_include_tests: liveTests });
+        if (error) {
+          liveErr = error;
+          showMessage("message", `Could not load live commuter data: ${error.message}`);
+        } else {
+          L = data;
+          liveErr = null;
+          liveAt = new Date();
+          showMessage("message", "");
+          checkAlerts();
+        }
+        renderLive();
+      }
+
+      function beep() {
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(ctx.destination);
+          o.start(); o.stop(ctx.currentTime + 0.35);
+        } catch {}
+      }
+
+      // A route that becomes "short" raises one alert (on screen, sound, desktop notification).
+      function checkAlerts() {
+        const first = Object.keys(lastStatus).length === 0;
+        for (const r of L.routes) {
+          const key = r.route ?? "";
+          if (r.status === "short" && lastStatus[key] !== "short" && !first) {
+            const msg = `${r.route ?? "No route"}: short ${r.units_short} unit${r.units_short === 1 ? "" : "s"} this hour`;
+            alerts.unshift({ at: new Date(), msg });
+            if (alertsOn) {
+              beep();
+              try { if (Notification?.permission === "granted") new Notification("PITX commuter shortage", { body: msg }); } catch {}
+            }
+          }
+          lastStatus[key] = r.status;
+        }
+        if (first) for (const r of L.routes) if (r.status === "short") alerts.unshift({ at: new Date(), msg: `${r.route ?? "No route"}: short ${r.units_short} unit${r.units_short === 1 ? "" : "s"} this hour` });
+        alerts.splice(8);
+      }
+
+      const STATUS = { short: ["Short of units", "s-bad"], watch: ["Units waiting, dispatch pace low", "s-sched"], ok: ["On plan", "s-ok"], no_plan: ["No plan for this hour", "s-done"] };
+      function renderLive() {
+        document.getElementById("live").innerHTML = liveText(liveAt, liveErr);
+        if (!L) return;
+        document.getElementById("live-hour").textContent =
+          `This hour: ${hourLabel(L.hour)} · ${L.day_type === "weekend" ? "weekend" : "weekday"} plan · last 60 minutes of camera reads`;
+        document.getElementById("alerts-btn").textContent = alertsOn ? "Shortage alerts on (sound + desktop)" : "Turn on shortage alerts";
+        document.getElementById("alerts").innerHTML = alerts
+          .map((a) => `<li><span>${escapeHtml(a.msg)}</span><small>${a.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small></li>`)
+          .join("");
+        const note = document.getElementById("live-note");
+        note.classList.toggle("hidden", L.has_plan && L.routes.length > 0);
+        note.textContent = !L.has_plan
+          ? "No demand plan yet. Upload the demand sheet on the Demand plan tab to see shortages per route."
+          : "No plan rows for this hour and no commuter units seen in the last hour.";
+        document.getElementById("cards").innerHTML = L.routes
+          .map((r) => {
+            const [label, cls] = STATUS[r.status];
+            const p = r.plan, a = r.actual;
+            return `<article class="cm-card ${r.status}">
+              <h3><span>${routeName(r.route)}</span><span class="tos-pill ${cls}">${label}</span></h3>
+              <div class="cm-nums">
+                <div><b>${r.units_inside}</b><span>units waiting${r.next_plate ? ` · next ${escapeHtml(r.next_plate)}` : ""}</span></div>
+                <div><b>${r.dispatched_60}${p ? ` / ${p.units_needed}` : ""}</b><span>dispatched in 60 min${p ? " / needed per hour" : ""}</span></div>
+                <div><b class="${r.units_short ? "cm-flag" : ""}">${r.units_short ?? "—"}</b><span>units short</span></div>
+              </div>
+              ${p ? `
+              <div class="cm-row"><span>Headway plan / actual</span><b>${num(p.headway_min, 1)} / ${r.actual_headway == null ? "none" : num(r.actual_headway, 1)} min</b></div>
+              <div class="cm-row"><span>Demand</span><b>${num(p.pax_per_hour)} pax/hr · ${num(p.lambda, 2)} pax/min · ${num(p.capacity)} per unit</b></div>
+              <div class="cm-row"><span>Queue plan / actual</span><b>${num(p.queue)} / ${num(a.queue)} pax</b></div>
+              <div class="cm-row"><span>Left behind plan / actual</span><b class="${a.leftover > 0 ? "cm-flag" : ""}">${num(p.leftover)} / ${num(a.leftover)} pax</b></div>
+              <div class="cm-row"><span>Queue space (extra)</span><b>${num(a.queue_sqm)} sqm${a.extra_sqm > 0 ? ` (+${num(a.extra_sqm)})` : ""}</b></div>
+              <div class="cm-row"><span>Wait plan / actual</span><b class="${a.wait != null && a.wait > p.wait ? "cm-flag" : ""}">${num(p.wait)} / ${a.wait == null ? "no dispatch yet" : num(a.wait)} min</b></div>`
+              : `<div class="cm-row"><span>No demand plan for this route this hour</span><b>—</b></div>`}
+              ${r.last_dispatch_at ? `<div class="cm-row"><span>Last dispatch</span><b>${hhmm(r.last_dispatch_at)}</b></div>` : ""}
+            </article>`;
+          })
+          .join("");
+      }
+
+      document.getElementById("live-tests").addEventListener("change", (e) => {
+        liveTests = e.target.checked;
+        lastStatus = {};
+        alerts.length = 0;
+        loadLive();
+      });
+
+      /* ===================================================== DISPATCH HISTORY */
       const today = manilaToday();
       const q = new URLSearchParams(location.search);
       let mode = q.get("month") ? "month" : q.get("day") && q.get("day") !== today ? "day" : "today";
       let day = q.get("day") || today;
       let month = q.get("month") || today.slice(0, 7);
       let includeTests = q.get("tests") === "1";
-      let R = null; // tos_commuter_dispatch result
-      let updatedAt = null;
-      let loadError = null;
+      let R = null;
       let clearArmed = false;
 
       const MODES = [["today", "Today"], ["day", "Day"], ["month", "Month"]];
-      const pad = (n) => String(n).padStart(2, "0");
       const monthEnd = (m) => { const [y, mo] = m.split("-").map(Number); return `${m}-${pad(new Date(Date.UTC(y, mo, 0)).getUTCDate())}`; };
       const shiftDay = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
       const shiftMonth = (m, n) => { const [y, mo] = m.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + n, 1)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`; };
       const dayLabel = (d) => new Date(`${d}T12:00:00+08:00`).toLocaleDateString("en-PH", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
       const monthLabel = (m) => new Date(`${m}-15T12:00:00+08:00`).toLocaleDateString("en-PH", { month: "long", year: "numeric" });
-      const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "—");
       const range = () => (mode === "month" ? [`${month}-01`, monthEnd(month)] : mode === "day" ? [day, day] : [today, today]);
 
       function saveUrl() {
@@ -127,7 +331,7 @@
         if (mode === "day") p.set("day", day);
         if (mode === "month") p.set("month", month);
         if (includeTests) p.set("tests", "1");
-        history.replaceState(null, "", p.toString() ? `?${p}` : location.pathname);
+        history.replaceState(null, "", (p.toString() ? `?${p}` : location.pathname) + (tab === "live" ? "" : `#${tab}`));
       }
 
       function renderControls() {
@@ -145,24 +349,19 @@
             <input type="month" id="month" value="${month}" />
             <button type="button" class="btn-outline" data-step="1" aria-label="Next month">›</button>`;
         document.getElementById("tests").checked = includeTests;
-        document.getElementById("live").classList.toggle("hidden", mode !== "today");
         const period = mode === "today" ? "Today" : mode === "day" ? dayLabel(day) : monthLabel(month);
         document.getElementById("eyebrow").textContent = `Terminal Operations · Commuter · ${period}`;
       }
 
-      async function load() {
+      async function loadHistory() {
         const [from, to] = range();
         const { data, error } = await supabase.rpc("tos_commuter_dispatch", { p_from: from, p_to: to, p_include_tests: includeTests });
-        if (error) {
-          loadError = error;
-          showMessage("message", `Could not load commuter reads: ${error.message}`);
-        } else {
+        if (error) showMessage("message", `Could not load commuter reads: ${error.message}`);
+        else {
           R = data;
-          loadError = null;
-          updatedAt = new Date();
           showMessage("message", "");
         }
-        render();
+        renderHistory();
       }
 
       async function setPeriod() {
@@ -170,12 +369,11 @@
         saveUrl();
         renderControls();
         document.getElementById("kpis").innerHTML = `<p class="tos-none">Loading…</p>`;
-        await load();
+        await loadHistory();
       }
 
       const kpi = (label, value, sub) =>
         `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-value"><strong style="font-size:26px">${value}</strong></div><div class="subtle">${sub}</div></div>`;
-      const routeName = (r) => (r ? escapeHtml(r) : `<span class="subtle">No route yet</span>`);
 
       function drawBars(bars, aria, labelEvery) {
         const W = 720, H = 230, pl = 34, pb = 26, pt = 10;
@@ -196,8 +394,7 @@
         return svg + "</svg>";
       }
 
-      function render() {
-        document.getElementById("live").innerHTML = liveText(updatedAt, loadError);
+      function renderHistory() {
         if (!R) return;
         const t = R.totals;
         document.getElementById("kpis").innerHTML = [
@@ -210,7 +407,6 @@
         note.classList.toggle("hidden", !!(t.dispatches || t.entries));
         note.textContent = `No commuter reads in this period. The commuter cameras (${R.gates.map((g) => g.name).join(", ")}) are not connected yet; use "Test a commuter read" to try the page.`;
 
-        // Per route
         document.getElementById("routes").innerHTML = R.routes.length
           ? `<table><thead><tr><th>Route</th><th class="tos-num">Dispatches</th><th class="tos-num">Entries</th><th class="tos-num">Buses</th><th>Busiest hour</th><th>First / last dispatch</th></tr></thead><tbody>${R.routes
               .map(
@@ -221,7 +417,6 @@
               .join("")}</tbody></table>`
           : `<p class="tos-none">No commuter reads in this period.</p>`;
 
-        // Chart
         const perDay = mode === "month";
         document.getElementById("chart-title").textContent = perDay ? "Dispatches per day" : "Dispatches per hour";
         const cur = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
@@ -230,7 +425,6 @@
           : R.hourly.filter((h) => h.hour >= 4 || h.dispatches > 0).map((h) => ({ label: pad(h.hour), v: +h.dispatches, hl: mode === "today" && h.hour === cur }));
         document.getElementById("chart").innerHTML = drawBars(bars, document.getElementById("chart-title").textContent, perDay ? 3 : 2);
 
-        // Plates with no route
         document.getElementById("route-options").innerHTML = R.route_options.map((r) => `<option value="${escapeHtml(r)}"></option>`).join("");
         document.getElementById("noroute").innerHTML = R.no_route.length
           ? `<table><thead><tr><th>Plate</th><th class="tos-num">Reads</th><th>Last seen</th><th style="min-width:420px">Tag to a route</th></tr></thead><tbody>${R.no_route
@@ -244,7 +438,6 @@
               .join("")}</tbody></table>`
           : `<p class="tos-none">Every plate read in this period has a route.</p>`;
 
-        // Latest reads
         const laneName = (id) => R.gates.find((g) => g.id === id)?.name ?? id;
         document.getElementById("recent").innerHTML = R.recent.length
           ? `<table><thead><tr><th>Time</th><th>Lane</th><th>Plate</th><th>Route</th></tr></thead><tbody>${R.recent
@@ -256,15 +449,178 @@
               .join("")}</tbody></table>`
           : `<p class="tos-none">No commuter reads in this period.</p>`;
 
-        // Test form lanes
         const sel = document.getElementById("test-gate");
         if (!sel.options.length) sel.innerHTML = R.gates.map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join("");
-        document.querySelector('[data-act="clear-tests"]').textContent = clearArmed ? "Delete all commuter test reads" : "Clear commuter test reads";
-        document.querySelector('[data-act="clear-tests"]').className = clearArmed ? "btn-danger-outline" : "btn-outline";
+        const clr = document.querySelector('[data-act="clear-tests"]');
+        clr.textContent = clearArmed ? "Delete all commuter test reads" : "Clear commuter test reads";
+        clr.className = clearArmed ? "btn-danger-outline" : "btn-outline";
       }
 
+      /* ========================================================= DEMAND PLAN */
+      let P = null;          // tos_commuter_demand result
+      let parsed = [];       // rows from the paste box
+
+      async function loadPlan() {
+        const { data, error } = await supabase.rpc("tos_commuter_demand");
+        if (error) return showMessage("message", `Could not load the demand plan: ${error.message}`);
+        P = data;
+        document.getElementById("opt-sqm").value = P.sqm_per_pax;
+        document.getElementById("opt-round").checked = !!P.round_lambda;
+        renderPlan();
+      }
+
+      // PITX's formulas, the same as tos_commuter_live in the database.
+      function calc(r, sqm, round) {
+        const lambda = round ? Math.ceil(r.pax_per_hour / 60) : r.pax_per_hour / 60;
+        const queue = lambda * r.headway_min;
+        const left = Math.max(0, queue - r.capacity);
+        return { lambda, queue, space: queue * sqm, left, extra: left * sqm, wait: r.headway_min / 2 + (left / r.capacity) * r.headway_min };
+      }
+
+      const DAY = { all: "Every day", weekday: "Weekday", weekend: "Weekend" };
+      function planTable(rows, withErrors) {
+        const sqm = Number(document.getElementById("opt-sqm").value) || P?.sqm_per_pax || 0.45;
+        const round = document.getElementById("opt-round").checked;
+        return `<table><thead><tr><th>Route</th><th>Day</th><th>Time</th><th class="tos-num">Pax/Hr</th><th class="tos-num">Headway (min)</th><th class="tos-num">Capacity</th>
+          <th class="tos-num">Arrival rate λ (pax/min)</th><th class="tos-num">Queue (pax)</th><th class="tos-num">Queue space (sqm)</th><th class="tos-num">Leftover (pax)</th>
+          <th class="tos-num">Add'l space (sqm)</th><th class="tos-num">Wait (min)</th>${withErrors ? "<th>Check</th>" : ""}</tr></thead><tbody>${rows
+          .map((r) => {
+            if (r.error) return `<tr class="bad"><td colspan="12">${escapeHtml(r.raw)}</td><td class="cm-flag">${escapeHtml(r.error)}</td></tr>`;
+            const c = calc(r, sqm, round);
+            return `<tr><td class="cell-strong">${escapeHtml(r.route)}</td><td>${DAY[r.day_type] ?? r.day_type}</td><td>${hourLabel(r.hour)}</td>
+              <td class="tos-num">${num(r.pax_per_hour)}</td><td class="tos-num">${num(r.headway_min, 1)}</td><td class="tos-num">${num(r.capacity)}</td>
+              <td class="tos-num">${num(c.lambda, 2)}</td><td class="tos-num">${num(c.queue)}</td><td class="tos-num">${num(c.space)}</td>
+              <td class="tos-num ${c.left > 0 ? "cm-flag" : ""}">${num(c.left)}</td><td class="tos-num">${num(c.extra)}</td>
+              <td class="tos-num ${c.left > 0 ? "cm-flag" : ""}">${num(c.wait)}</td>${withErrors ? "<td>OK</td>" : ""}</tr>`;
+          })
+          .join("")}</tbody></table>`;
+      }
+
+      function renderPlan() {
+        if (!P) return;
+        document.getElementById("plan-note").textContent = P.rows.length
+          ? `${P.rows.length} row${P.rows.length === 1 ? "" : "s"} · ${new Set(P.rows.map((r) => r.route)).size} routes`
+          : "";
+        document.getElementById("plan").innerHTML = P.rows.length ? planTable(P.rows, false) : `<p class="tos-none">No demand plan yet. Paste the demand sheet above.</p>`;
+        if (parsed.length) document.getElementById("preview").innerHTML = planTable(parsed, true);
+      }
+
+      // "7-8 PM", "6 PM-7 PM", "19", "07:00", "7:00-8:00" -> start hour 0-23
+      function parseHour(s) {
+        s = String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+        const to24 = (h, ap) => (ap ? (h % 12) + (ap === "pm" ? 12 : 0) : h);
+        let m = s.match(/^(\d{1,2})(?::\d{2})?\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::\d{2})?\s*(am|pm)?$/);
+        if (m) {
+          const [, a, ap1, b, ap2] = m;
+          if (ap1) return to24(+a, ap1);
+          if (ap2) return (to24(+b, ap2) + 23) % 24;
+          return +a;
+        }
+        m = s.match(/^(\d{1,2})(?::\d{2})?\s*(am|pm)?$/);
+        if (m) return to24(+m[1], m[2]);
+        return null;
+      }
+      function parseDay(s) {
+        s = String(s ?? "").trim().toLowerCase();
+        if (!s || s === "all" || s.startsWith("every") || s === "daily") return "all";
+        if (s.startsWith("weekend") || s.startsWith("sat") || s.startsWith("sun")) return "weekend";
+        if (s.startsWith("weekday") || s.startsWith("mon")) return "weekday";
+        return null;
+      }
+      function splitLine(line, sep) {
+        if (sep === "\t") return line.split("\t");
+        const out = []; let cur = "", q = false;
+        for (const ch of line) {
+          if (ch === '"') q = !q;
+          else if (ch === "," && !q) { out.push(cur); cur = ""; }
+          else cur += ch;
+        }
+        out.push(cur);
+        return out;
+      }
+      function parseSheet(text) {
+        const lines = text.split(/\r?\n/).filter((l) => l.trim());
+        if (!lines.length) return [];
+        const sep = lines[0].includes("\t") ? "\t" : ",";
+        const head = splitLine(lines[0], sep).map((h) => h.trim().toLowerCase());
+        const find = (re) => head.findIndex((h) => re.test(h));
+        let col = { route: find(/route/), day: find(/^day|day type/), time: find(/time|hour/), pax: find(/pax|demand/), headway: find(/headway/), cap: find(/capacity|cap\b|seats|pax per unit/) };
+        let body = lines.slice(1);
+        if (col.route < 0) { col = { route: 0, day: -1, time: 1, pax: 2, headway: 3, cap: 4 }; body = lines; } // no header: Route, Time, Pax/Hr, Headway, Capacity
+        if (col.cap === col.pax) col.cap = -1;
+        return body.map((line) => {
+          const c = splitLine(line, sep).map((x) => x.trim());
+          const n = (i) => (i < 0 || c[i] == null || c[i] === "" ? NaN : Number(c[i].replace(/,/g, "")));
+          const row = { raw: line.replace(/\t/g, " · "), route: c[col.route] ?? "", day_type: col.day < 0 ? "all" : parseDay(c[col.day]), hour: parseHour(c[col.time]),
+                        pax_per_hour: n(col.pax), headway_min: n(col.headway), capacity: n(col.cap) };
+          if (!row.route) row.error = "No route";
+          else if (row.hour == null || row.hour < 0 || row.hour > 23) row.error = `Time not understood: "${c[col.time] ?? ""}"`;
+          else if (!row.day_type) row.error = `Day not understood: "${c[col.day]}"`;
+          else if (!Number.isInteger(row.pax_per_hour) || row.pax_per_hour < 0) row.error = "Pax/Hr must be a whole number";
+          else if (!(row.headway_min > 0)) row.error = "Headway must be above 0";
+          else if (col.cap < 0) row.error = "Add a Capacity column (pax per unit)";
+          else if (!Number.isInteger(row.capacity) || row.capacity <= 0) row.error = "Capacity must be a whole number above 0";
+          return row;
+        });
+      }
+
+      function previewPaste() {
+        parsed = parseSheet(document.getElementById("paste").value);
+        const bad = parsed.filter((r) => r.error).length;
+        document.getElementById("paste-note").textContent = parsed.length
+          ? `${parsed.length - bad} row${parsed.length - bad === 1 ? "" : "s"} ready${bad ? `, ${bad} to fix (red)` : ""}`
+          : "Nothing to read yet.";
+        document.querySelector('[data-act="save-replace"]').disabled = !parsed.length || bad > 0;
+        document.querySelector('[data-act="save-merge"]').disabled = !parsed.length || bad > 0;
+        document.getElementById("preview").innerHTML = parsed.length ? planTable(parsed, true) : "";
+      }
+
+      async function savePlan(replace) {
+        const rows = parsed.map(({ route, day_type, hour, pax_per_hour, headway_min, capacity }) => ({ route, day_type, hour, pax_per_hour, headway_min, capacity }));
+        const n = await act("tos_commuter_set_demand", { p_rows: rows, p_replace: replace },
+          (k) => `${k} plan row${k === 1 ? "" : "s"} saved${replace ? "; the old plan was replaced" : ""}.`);
+        if (n == null) return;
+        parsed = [];
+        document.getElementById("paste").value = "";
+        document.getElementById("preview").innerHTML = "";
+        document.getElementById("paste-note").textContent = "";
+        document.querySelector('[data-act="save-replace"]').disabled = true;
+        document.querySelector('[data-act="save-merge"]').disabled = true;
+        await loadPlan();
+      }
+
+      document.getElementById("csv-file").addEventListener("change", async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        if (/\.xlsx?$/i.test(f.name)) return toast("For an Excel file, copy the rows and paste them into the box, or save it as CSV first.");
+        document.getElementById("paste").value = await f.text();
+        previewPaste();
+      });
+      document.getElementById("opts-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const saved = await act("tos_commuter_set_options",
+          { p_sqm_per_pax: Number(document.getElementById("opt-sqm").value), p_round_lambda: document.getElementById("opt-round").checked },
+          (r) => `Saved: ${r.sqm_per_pax} sqm per passenger, arrival rate ${r.round_lambda ? "rounded up" : "exact"}.`);
+        if (saved) loadPlan();
+      });
+      document.getElementById("opt-round").addEventListener("change", renderPlan);
+      document.getElementById("opt-sqm").addEventListener("input", renderPlan);
+
+      /* ============================================================ EVENTS */
       document.addEventListener("click", async (e) => {
-        if (e.target.closest('[data-act="refresh"]')) return load();
+        if (e.target.closest('[data-act="refresh"]')) return tab === "live" ? loadLive() : tab === "history" ? loadHistory() : loadPlan();
+        if (e.target.closest('[data-act="alerts"]')) {
+          alertsOn = !alertsOn;
+          try { localStorage.setItem("tos-commuter-alerts", alertsOn ? "1" : "0"); } catch {}
+          if (alertsOn) {
+            try { if (window.Notification && Notification.permission === "default") await Notification.requestPermission(); } catch {}
+            beep();
+          }
+          return renderLive();
+        }
+        if (e.target.closest('[data-act="preview"]')) return previewPaste();
+        if (e.target.closest('[data-act="save-replace"]')) return savePlan(true);
+        if (e.target.closest('[data-act="save-merge"]')) return savePlan(false);
         if (e.target.closest('[data-act="csv"]') && R) {
           const [from, to] = range();
           return downloadCsv(`commuter-dispatch-${from}${from === to ? "" : "-to-" + to}.csv`,
@@ -272,10 +628,10 @@
             R.routes.map((r) => [r.route || "No route yet", r.dispatches, r.entries, r.buses, r.busiest_hour == null ? "" : `${pad(r.busiest_hour)}:00`, r.first_at ?? "", r.last_at ?? ""]));
         }
         if (e.target.closest('[data-act="clear-tests"]')) {
-          if (!clearArmed) { clearArmed = true; return render(); }
+          if (!clearArmed) { clearArmed = true; return renderHistory(); }
           clearArmed = false;
           await act("tos_clear_commuter_tests", {}, (n) => `Removed ${n} commuter test read${n === 1 ? "" : "s"}.`);
-          return load();
+          return loadHistory();
         }
         const m = e.target.closest("[data-mode]");
         if (m) {
@@ -305,7 +661,7 @@
           tag.querySelector("button").disabled = true;
           await act("tos_tag_commuter_plate", { p_plate: tag.dataset.tag, p_route: f.get("route"), p_operator: f.get("operator") },
             (r) => `${r.plate} is now on ${r.route}. Its reads count there.`);
-          return load();
+          return loadHistory();
         }
         if (e.target.id === "test-form") {
           e.preventDefault();
@@ -315,7 +671,7 @@
             (r) => `${r.plate}: ${r.reason} (test).`);
           if (done) document.getElementById("test-plate").value = "";
           if (done && !includeTests) { includeTests = true; return setPeriod(); }
-          return load();
+          return loadHistory();
         }
       });
       document.getElementById("pick").addEventListener("change", (e) => {
@@ -328,11 +684,15 @@
         includeTests = e.target.checked;
         setPeriod();
       });
-      // Today keeps itself current while the page is visible (not while staff are typing a tag).
+
+      // Live and Today keep themselves current while the page is visible (not while staff are typing).
       setInterval(() => {
-        if (mode === "today" && document.visibilityState === "visible" && !document.activeElement?.closest?.("form")) load();
+        if (document.visibilityState !== "visible" || document.activeElement?.closest?.("form, textarea")) return;
+        if (tab === "live") loadLive();
+        else if (tab === "history" && mode === "today") loadHistory();
       }, 20000);
-      setPeriod();
+      window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+      showTab(location.hash.slice(1));
     </script>
   </body>
 </html>

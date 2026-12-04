@@ -402,6 +402,7 @@ Commits `cc8b40c`, `7dd16ea`, `e6b2986`
 | `202611121000_terminal-operating-system_bay_service.sql` | 17 |
 | `202611121200_terminal-operating-system_overview_punctuality.sql` | 18 |
 | `202611191000_terminal-operating-system_commuter_tracking.sql` | 19 |
+| `202612031000_terminal-operating-system_commuter_demand.sql` | 20 |
 
 ## Open items
 
@@ -543,5 +544,73 @@ Commits `cc8b40c`, `7dd16ea`, `e6b2986`
   - `tos_commuter_dispatch`, `tos_tag_commuter_plate`,
     `tos_commuter_test_read`, `tos_clear_commuter_tests`
 - Pages bumped to `?v=20261119-1`.
+
+---
+
+## 20 · Commuter demand plan, live supply, shortage alerts and display board (3 Dec)
+
+Steps 1-4 of the City PUV journey (supply, demand, matching, passenger info),
+on top of commuter tracking (entry 19). Step 5, demand-based loading, is not
+built yet.
+
+- **Commuter dispatch now has three tabs:**
+  - **Live:** one card per route for this hour.
+  - **Dispatch history:** the entry-19 page, unchanged.
+  - **Demand plan:** the uploaded plan and its settings.
+- **1 Supply, live:** *units waiting* per route are the plates whose latest
+  read is at a commuter entry camera (within 8 hours). The card also shows the
+  next unit to load (the oldest one waiting).
+- **2 Demand:** there are no people counters yet, so staff upload the demand
+  sheet. They paste it from Excel or choose a CSV, with the columns Route,
+  Time (e.g. "7-8 PM"), Pax/Hr, Headway, Capacity, and Day (optional).
+  - TOS checks each row; bad rows show in red, and saving is blocked until
+    they are fixed.
+  - The plan can be replaced or added to.
+  - TOS works out the rest with PITX's formulas:
+    - arrival rate λ = pax/hr ÷ 60
+    - queue = λ × headway
+    - queue space = queue × 0.45 sqm per pax
+    - leftover = max(0, queue − capacity)
+    - extra space = leftover × 0.45
+    - wait = headway/2 + (leftover ÷ capacity) × headway
+- **Settings on the Demand plan tab:**
+  - **space per passenger** (default 0.45 sqm)
+  - **"Round the arrival rate up"**: the February demand sheet rounds λ up for
+    some routes (Naic, Tanza, MOA) but not others. Off (exact) matches Dasma,
+    Cavite City, Lancaster, Trece and GMA; on matches Naic, Tanza and MOA.
+- **3 Matching:** each route this hour is compared with the cameras' last 60
+  minutes.
+  - Inputs: units needed (pax/hr ÷ capacity, rounded up), units dispatched,
+    units waiting, and the actual headway (60 ÷ dispatches).
+  - The queue, leftover and wait are recalculated with the actual headway.
+  - Status: **Short of units** (dispatched + waiting < needed), **Units
+    waiting, dispatch pace low**, **On plan**, or **No plan for this hour**.
+- **Shortage alerts:** a route that turns short appears at the top of the Live
+  tab. With **Turn on shortage alerts**, it also beeps and shows a desktop
+  notification to anyone on that page. Alerts by SMS or Viber are not built.
+- **4 Passenger info:** the new **Commuter board** (`commuter-board.html`,
+  opened from the Commuter dispatch page) is a concourse display. It shows,
+  per route, units waiting, the next unit, the expected wait, and a remark
+  (LOADING / WAITING FOR UNITS / FEW UNITS · LONGER WAIT). It refreshes every
+  20 seconds.
+- **Route names in the plan must match the route names the cameras resolve
+  to,** from the vehicle masterfile or staff tags (e.g. "DASMA" in both).
+  Routes are stored in capitals.
+- **Tested:**
+  - In rolled-back transactions on live data, with simulated camera reads for
+    the current hour:
+    - Dasma 5 dispatched of 5 needed → On plan
+    - Naic 10 dispatched + 3 waiting of 24 needed → Short of 11
+    - MOA 2 + 3 waiting of 5 → Units waiting
+    - routes with no units seen → Short
+  - With rounding on, the February table's Naic, Tanza and MOA rows came out
+    exactly (Tanza: queue 60, leftover 32, wait 49).
+  - Locally with fake data: the Live, Demand plan (paste, row check, save) and
+    Commuter board pages.
+- **Migration** `202612031000_terminal-operating-system_commuter_demand.sql`:
+  - `tos.commuter_demand`
+  - rules `commuter_sqm_per_pax` and `commuter_round_lambda`
+  - `tos_commuter_demand`, `tos_commuter_set_demand`,
+    `tos_commuter_set_options`, `tos_commuter_live`
 
 ---

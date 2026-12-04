@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Commuter board · PITX Terminal Operations</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../shared/styles.css" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261203-1" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="nav"></aside>
+      <div class="app-content">
+        <main class="wrap">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">Terminal Operations &middot; Concourse</p>
+              <h1>Commuter board</h1>
+              <p class="subtle">
+                What the commuter concourse screens show: units waiting per route, the next unit to load and the
+                expected wait, from the commuter cameras and the demand plan. Refreshes every 20 seconds.
+              </p>
+            </div>
+            <div class="tos-head-right"><span id="live"></span></div>
+          </div>
+
+          <div class="hidden" id="message"></div>
+          <div class="tos-board">
+            <div class="tos-board-top">
+              <div class="tos-board-ttl">City buses &amp; jeeps<small>Mga sasakyan papuntang lungsod · Parañaque Integrated Terminal Exchange</small></div>
+              <div class="tos-board-clock" id="clock">--:--</div>
+            </div>
+            <div class="tos-board-scroll" id="rows"></div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script type="module">
+      import { guardPage, renderNav, escapeHtml, showMessage, liveText, supabase } from "./assets/tos.js?v=20261203-1";
+
+      const profile = await guardPage("staff");
+      if (!profile) throw new Error("unauthorised");
+      renderNav(profile);
+
+      let L = null;
+      let updatedAt = null;
+      let loadError = null;
+
+      async function load() {
+        const { data, error } = await supabase.rpc("tos_commuter_live", { p_include_tests: false });
+        if (error) {
+          loadError = error;
+          showMessage("message", `Could not load the commuter board: ${error.message}`);
+        } else {
+          L = data;
+          loadError = null;
+          updatedAt = new Date();
+          showMessage("message", "");
+        }
+        render();
+      }
+
+      // Passenger-facing remark per route: blue while units are there, red when the route is short.
+      function remark(r) {
+        if (r.status === "short") return r.units_inside ? ["FEW UNITS · LONGER WAIT", "r-bad"] : ["WAITING FOR UNITS", "r-bad"];
+        if (r.units_inside > 0) return ["LOADING", "r-board"];
+        return ["ON SCHEDULE", "r-ontime"];
+      }
+
+      function render() {
+        document.getElementById("live").innerHTML = liveText(updatedAt, loadError);
+        document.getElementById("clock").textContent = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" });
+        if (!L) return;
+        const rows = L.routes.filter((r) => r.route && (r.plan || r.units_inside > 0));
+        document.getElementById("rows").innerHTML = rows.length
+          ? `<table><thead><tr><th>Route</th><th>Units waiting</th><th>Next unit</th><th>Expected wait</th><th>Remarks</th></tr></thead><tbody>${rows
+              .map((r) => {
+                const [text, cls] = remark(r);
+                const wait = r.actual?.wait ?? r.plan?.wait;
+                return `<tr><td class="dest">${escapeHtml(r.route)}</td><td class="etd">${r.units_inside}</td>
+                  <td>${r.next_plate ? `<span class="bay-chip">${escapeHtml(r.next_plate)}</span>` : "—"}</td>
+                  <td class="etd">${wait == null ? "—" : `${Math.max(1, Math.round(wait))} min`}</td>
+                  <td><span class="tos-remark ${cls}">${text}</span></td></tr>`;
+              })
+              .join("")}</tbody></table>`
+          : `<p class="tos-board-empty">No commuter routes to show yet.</p>`;
+      }
+
+      setInterval(() => document.visibilityState === "visible" && load(), 20000);
+      setInterval(render, 1000);
+      load();
+    </script>
+  </body>
+</html>
