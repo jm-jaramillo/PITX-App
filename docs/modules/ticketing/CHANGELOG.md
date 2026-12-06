@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 82 · Book a Trip: search by destination, bus company as a separate filter (6 Dec)
+
+Asked: "The search bar should search by destination first, with a separate filter for bus company."
+
+| | Before (entry 59) | Now |
+|---|---|---|
+| Search box | "To or bus company": town, province or company name in one box | **To**: town or province only |
+| Bus company | Typed in the same box | **Bus company** dropdown beside To: All bus companies, or any company with an open trip in the booking window |
+| Company picked, nothing typed | n/a | Lists every place that company goes on the date. One place goes straight to its trips |
+| Company and destination | n/a | Only that company's places and trips. The trip list opens on that company; All operators is still there |
+| Calendar | Trip days of the place or company typed | Trip days to the place, by the company, or both |
+
+- Changing the company clears the open province. "All bus companies" button next to the company name resets it.
+- Checked: typecheck, lint, all 14 test sets, and in the browser as Passenger (A. Arandia Line + Legazpi City shows its 5:00 PM trip only).
+
 ## 81 · Sample data by default again; no cash online; Genesis name and seat count fixes (4 Dec)
 
 Asked, in order: "no more cash payment option for online booking." · "i just approved the balanga as admin, and now im as passenger, its instantly fully booked?" (shown as Saulog Transit) · "all" (fixes A to C) · "have sample data for ticketing demo (incl passengers)".
