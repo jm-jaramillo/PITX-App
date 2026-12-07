@@ -994,11 +994,12 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                       {classOf(trip)} · {trip.bay || "Bay to follow"}
                     </p>
                   </div>
+                  {/* The hold timer sits in the header so the seat map never jumps (entry 105). */}
+                  {holdUntil && passengers.length > 0 && <HoldPill seconds={secondsLeft} />}
                   <button type="button" aria-label="Close" onClick={closeSeats} className="px-1 text-2xl leading-none text-white/80 hover:text-white">
                     ×
                   </button>
                 </div>
-                {holdUntil && passengers.length > 0 && <HoldBanner seconds={secondsLeft} />}
                 <div className="min-h-0 flex-1 overflow-y-auto p-4">
                   <p className="mb-1 text-center text-sm font-semibold">
                     <span className={passengers.length === count ? "text-green-700" : "text-slate-700"}>
@@ -1459,6 +1460,25 @@ function HoldBanner({ seconds, rounded = false }: { seconds: number; rounded?: b
         . Finish your booking before time runs out.
       </span>
     </div>
+  );
+}
+
+/** Compact seats-held timer for the seat picker header (entry 105). Red in the last 2 minutes. */
+function HoldPill({ seconds }: { seconds: number }) {
+  const low = seconds < 120;
+  return (
+    <span
+      role="timer"
+      aria-label={`Seats held for ${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`}
+      title="Your seats are held. Finish your booking before time runs out."
+      className={`flex shrink-0 items-center gap-1.5 self-center rounded-full px-2.5 py-1 text-sm font-bold tabular-nums text-white ${low ? "bg-red-600" : "bg-green-600"}`}
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+        <circle cx="12" cy="13" r="8" />
+        <path d="M12 9v4l2.5 2M9.5 2.5h5" />
+      </svg>
+      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+    </span>
   );
 }
 

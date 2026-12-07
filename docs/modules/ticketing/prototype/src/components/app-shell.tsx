@@ -27,6 +27,8 @@ import {
   signOut,
   storageFull,
   topUpSessionCompany,
+  tellerLabel,
+  tellerShort,
   tripCompanyId,
   useDb,
   useHydrated,
@@ -232,7 +234,9 @@ function SignIn() {
   const [companyId, setCompanyId] = useState("");
   const counters = countersFor(db, companyId || undefined);
   const [picked, setCounterId] = useState(db.settings.defaultCounterId);
-  const counterId = counters.some((c) => c.id === picked) ? picked : (counters[0]?.id ?? "");
+  // A teller profile sits at one counter of one booth (entry 105), so its booth comes with it.
+  const profileBooth = role === "Teller" && companyId && name ? companyTellers(db, companyId).find((t) => t.name === name)?.counterId : undefined;
+  const counterId = profileBooth ?? (counters.some((c) => c.id === picked) ? picked : (counters[0]?.id ?? ""));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -289,13 +293,18 @@ function SignIn() {
               Teller
               <select required value={name} disabled={!companyId} onChange={(e) => setName(e.target.value)}>
                 <option value="">{companyId ? "Select one" : "Pick the bus company first"}</option>
-                {(companyId ? companyTellers(db, companyId).filter((t) => t.active && !t.closed) : []).map((t) => (
-                  <option key={t.name}>{t.name}</option>
-                ))}
+                {(companyId ? companyTellers(db, companyId).filter((t) => t.active && !t.closed) : [])
+                  .map((t) => ({ t, label: tellerLabel(db, t.name, companyId) }))
+                  .sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true }))
+                  .map(({ t, label }) => (
+                    <option key={t.name} value={t.name}>
+                      {label}
+                    </option>
+                  ))}
               </select>
             </label>
           )}
-          {needsCounter && (
+          {needsCounter && !profileBooth && (
             <label>
               Counter
               <select required value={counterId} onChange={(e) => setCounterId(e.target.value)}>
@@ -513,7 +522,7 @@ function Shell({ children }: { children: ReactNode }) {
                 <p className="truncate text-base font-semibold text-slate-900">{properCase(company.name)}</p>
                 <p className="truncate text-xs text-slate-500">
                   {company.code}
-                  {counter ? ` · ${counter.code}` : ""}
+                  {session.role === "Teller" ? ` · ${tellerShort(db, session.name, company.id)}` : counter ? ` · ${counter.code}` : ""}
                 </p>
               </div>
             </div>
@@ -525,7 +534,7 @@ function Shell({ children }: { children: ReactNode }) {
                 {avatar}
               </summary>
               <div className="row-menu-pop account-pop">
-                <p className="account-name">{session.name}</p>
+                <p className="account-name">{session.role === "Teller" ? tellerLabel(db, session.name, session.companyId) : session.name}</p>
                 <p className="account-role">
                   {session.role}
                   {company ? ` · ${company.code}` : ""}

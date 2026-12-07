@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType } from "react";
 import { properCase, todayManila } from "@/lib/format";
-import { closingCompanyId, flagCounter, shiftAt, useDb } from "@/lib/store";
+import { closingCompanyId, flagCounter, shiftAt, tellerShort, useDb } from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
 import { periodTitle } from "@/components/period-picker";
 import { CompanyMark } from "@/components/company-logo";
@@ -86,7 +86,7 @@ export default function TellerMonitorPage() {
       <button
         className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:border-amber-400 hover:text-amber-800"
         onClick={() => {
-          const note = window.prompt(`What did you see at ${r.teller}'s booth?`, "");
+          const note = window.prompt(`What did you see at ${tellerShort(db, r.teller)}?`, "");
           if (note !== null) setError(flagCounter({ teller: r.teller, counterId: r.counterId, companyId: r.companyId, note }, today));
         }}
       >
@@ -186,7 +186,7 @@ export default function TellerMonitorPage() {
                   return (
                     <tr key={`${r.teller}|${r.counterId}`} className="border-t border-slate-100">
                       <td className="px-3 py-2 pl-12 font-medium">
-                        {r.teller}
+                        {tellerShort(db, r.teller)}
                         {/* Who is on shift at this teller profile now (entry 99). */}
                         {(() => {
                           const now = shiftAt(db, r.companyId, r.teller);

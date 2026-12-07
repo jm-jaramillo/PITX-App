@@ -7,7 +7,7 @@ import { InvoiceReceipt } from "@/components/invoice-email";
 import { dateTimeManila, peso, properCase } from "@/lib/format";
 import { asset } from "@/lib/paths";
 import { routeName } from "@/lib/reports";
-import { DEFAULT_CHECK_IN_MINUTES } from "@/lib/store";
+import { DEFAULT_CHECK_IN_MINUTES, tellerShort } from "@/lib/store";
 import { codeOfTripNo, tripCode } from "@/lib/trip-routes";
 import type { Db, Ticket } from "@/lib/types";
 
@@ -198,7 +198,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           <Field label="Mode of payment">{ticket.paymentMethod}</Field>
           <Field label="Issued at">
             {counter ? `${counter.description} (${counter.code})` : "Online"}
-            <span className="block text-[11px] font-normal text-slate-500">{ticket.soldBy ?? "Online booking"}</span>
+            <span className="block text-[11px] font-normal text-slate-500">{ticket.soldBy ? tellerShort(db, ticket.soldBy) : "Online booking"}</span>
           </Field>
           <Field label="Date of issue">{dateTimeManila(ticket.issuedAt)}</Field>
         </dl>

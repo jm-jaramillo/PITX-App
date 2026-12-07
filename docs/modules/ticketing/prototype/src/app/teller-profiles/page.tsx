@@ -2,13 +2,26 @@
 
 import { useState, type FormEvent } from "react";
 import { properCase } from "@/lib/format";
-import { companyTellers, createTellerProfile, savePitxProfile, shiftAt, useDb } from "@/lib/store";
+import {
+  boothCounters,
+  companyTellers,
+  counterNoOf,
+  createTellerProfile,
+  savePitxProfile,
+  setBoothCounters,
+  shiftAt,
+  useDb,
+} from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
 import { CompanyMark } from "@/components/company-logo";
+import type { Company, TellerAccess } from "@/lib/types";
 
-// Teller Profiles (entry 99), for the PITX Admin: one profile per booth account an operator
-// leases. The operator then sets what each profile may do and who may sell on it (Teller Access).
-// Closing a profile (e.g. the lease ended) stops it at once and ends any open shift.
+// Teller Profiles (entry 99), for the PITX Admin. Entry 105: a booth is one area with a set
+// number of counters (PCs), like a cinema box office. Each teller profile sits at one counter,
+// "Ticket Booth 1 · Counter 3", leased to one bus company. Free counters show as Vacant.
+// Closing a profile (e.g. the lease ended) stops it at once, ends any open shift and frees the counter.
+
+type Row = { company: Company; t: TellerAccess };
 
 export default function TellerProfilesPage() {
   const db = useDb();
@@ -25,18 +38,22 @@ export default function TellerProfilesPage() {
     setError(createTellerProfile(companyId, counterId));
   }
 
-  // Every profile with its company, grouped by booth in PITX order; no booth set goes last (entry 101).
-  const all = companies
-    .filter((c) => !filter || c.id === filter)
-    .flatMap((company) => companyTellers(db, company.id).map((t) => ({ company, t })));
-  const byName = (x: (typeof all)[number], y: (typeof all)[number]) => x.company.code.localeCompare(y.company.code) || x.t.name.localeCompare(y.t.name, undefined, { numeric: true });
-  const groups = [
-    ...booths.map((b) => ({ id: b.id, label: `${b.description} (${b.code})`, rows: all.filter((r) => r.t.counterId === b.id).sort(byName) })),
-    { id: "none", label: "No booth set", rows: all.filter((r) => !r.t.counterId || !booths.some((b) => b.id === r.t.counterId)).sort(byName) },
-  ].filter((g) => g.rows.length);
+  const all: Row[] = companies.flatMap((company) => companyTellers(db, company.id).map((t) => ({ company, t })));
+  const shown = (r: Row) => !filter || r.company.id === filter;
+  const noOf = (r: Row) => counterNoOf(db, r.company.id, r.t.name);
+
+  const groups = booths.map((b) => {
+    const open = all.filter((r) => r.t.counterId === b.id && !r.t.closed);
+    const count = boothCounters(db, b.id);
+    const slots = Array.from({ length: count }, (_, i) => ({ no: i + 1, row: open.find((r) => noOf(r) === i + 1) }));
+    const closed = all.filter((r) => r.t.counterId === b.id && r.t.closed);
+    return { b, count, slots, closed, used: open.length, companies: new Set(open.map((r) => r.company.id)).size };
+  });
+  const noBooth = all.filter((r) => !r.t.counterId || !booths.some((b) => b.id === r.t.counterId)).filter(shown);
+
   return (
     <div className="space-y-4">
-      <PageTitle sub="Make a teller profile for each booth account an operator leases. The operator adds its staff, who sign in to the profile with their ID no. and PIN.">
+      <PageTitle sub="Each booth has a set number of counters (PCs). Give each counter to a bus company. The operator adds its staff, who sign in at the counter with their ID no. and PIN.">
         Teller Profiles
       </PageTitle>
 
@@ -52,18 +69,20 @@ export default function TellerProfilesPage() {
             ))}
           </select>
         </label>
-        <label className="min-w-40">
+        <label className="min-w-48">
           Booth
           <select required value={counterId} onChange={(e) => setCounterId(e.target.value)}>
-            {booths.map((b) => (
+            {groups.map(({ b, count, used }) => (
               <option key={b.id} value={b.id}>
-                {b.code} · {b.description}
+                {b.description} · {count - used} free
               </option>
             ))}
           </select>
         </label>
-        <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">Make teller profile</button>
-        <p className="w-full text-xs text-slate-500">Named after the operator, e.g. A&amp;B Teller 3. New profiles can sell; refunds stay off until the operator turns them on.</p>
+        <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">Give a counter</button>
+        <p className="w-full text-xs text-slate-500">
+          Takes the lowest free counter at that booth, e.g. Ticket Booth 1 · Counter 3. New counters can sell, refund and void until the operator stops them.
+        </p>
       </form>
 
       {error && (
@@ -90,75 +109,173 @@ export default function TellerProfilesPage() {
         <table className="w-full text-sm">
           <thead className="text-left text-xs">
             <tr>
-              <th className="px-3 py-2">Teller profile</th>
-              <th className="px-3 py-2">Booth</th>
+              <th className="px-3 py-2">Counter</th>
+              <th className="px-3 py-2">Bus company</th>
               <th className="px-3 py-2">Operator setting</th>
               <th className="px-3 py-2">On shift now</th>
-              <th className="px-3 py-2 text-right">Profile</th>
+              <th className="px-3 py-2 text-right">Counter</th>
             </tr>
           </thead>
-          {/* Grouped by booth, TB1 first (entry 101), each profile with its bus company. */}
-          {groups.map((g) => (
-            <tbody key={g.id}>
+          {groups.map(({ b, count, slots, closed, used, companies: nCo }) => {
+            const visible = slots.filter((s) => (filter ? s.row && shown(s.row) : true));
+            const closedShown = closed.filter(shown);
+            if (filter && visible.length === 0 && closedShown.length === 0) return null;
+            return (
+              <tbody key={b.id}>
+                <tr className="border-t border-slate-200 bg-slate-50">
+                  <td colSpan={5} className="px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-semibold">
+                        {b.description} ({b.code})
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        {used} of {count} counters in use · {nCo} bus compan{nCo === 1 ? "y" : "ies"}
+                      </span>
+                      <label className="ml-auto flex items-center gap-2 text-xs normal-case text-slate-600">
+                        Counters
+                        <input
+                          type="number"
+                          min={1}
+                          max={50}
+                          defaultValue={count}
+                          key={count}
+                          aria-label={`Counters at ${b.description}`}
+                          className="!mt-0 !w-20"
+                          onBlur={(e) => {
+                            const n = Number(e.target.value);
+                            if (n !== count) setError(setBoothCounters(b.id, n));
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </td>
+                </tr>
+                {visible.map(({ no, row }) =>
+                  row ? (
+                    <ProfileRow key={no} db={db} no={no} row={row} count={count} taken={slots.filter((s) => s.row).map((s) => s.no)} booths={booths} setError={setError} />
+                  ) : (
+                    <tr key={no} className="border-t border-slate-100 text-slate-400">
+                      <td className="px-3 py-2 pl-6 font-medium">Counter {no}</td>
+                      <td className="px-3 py-2" colSpan={4}>
+                        Vacant
+                      </td>
+                    </tr>
+                  ),
+                )}
+                {closedShown.map((row) => (
+                  <ProfileRow key={`${row.company.id}|${row.t.name}`} db={db} row={row} count={count} taken={[]} booths={booths} setError={setError} />
+                ))}
+              </tbody>
+            );
+          })}
+          {noBooth.length > 0 && (
+            <tbody>
               <tr className="border-t border-slate-200 bg-slate-50">
-                <td colSpan={5} className="px-3 py-2">
-                  <span className="font-semibold">{g.label}</span>
-                  <span className="text-xs text-slate-500">
-                    {" "}
-                    · {g.rows.length} teller profile{g.rows.length === 1 ? "" : "s"} · {new Set(g.rows.map((r) => r.company.id)).size} bus compan
-                    {new Set(g.rows.map((r) => r.company.id)).size === 1 ? "y" : "ies"}
-                  </span>
+                <td colSpan={5} className="px-3 py-2 font-semibold">
+                  No booth set
                 </td>
               </tr>
-              {g.rows.map(({ company: c, t }) => {
-                const now = shiftAt(db, c.id, t.name);
-                return (
-                  <tr key={`${c.id}|${t.name}`} className={`border-t border-slate-100 ${t.closed ? "bg-slate-50 text-slate-500" : ""}`}>
-                    <td className="px-3 py-2 pl-6">
-                      <span className="flex items-center gap-2 font-medium">
-                        <CompanyMark company={c} size={24} />
-                        {t.name}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2">
-                      <select
-                        aria-label={`Booth for ${t.name}`}
-                        className="!mt-0 !w-auto"
-                        value={t.counterId ?? ""}
-                        onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterId: e.target.value }))}
-                      >
-                        <option value="" disabled>
-                          Pick a booth
-                        </option>
-                        {booths.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.code}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-3 py-2">{t.closed ? "-" : t.active && t.sell ? (t.refund ? "Sells, refunds" : "Sells") : "Stopped by operator"}</td>
-                    <td className="px-3 py-2">{now ? `${now.staffName} · ${now.idNo}` : <span className="text-slate-400">Nobody</span>}</td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        className={`rounded border px-2.5 py-1 text-xs font-semibold ${t.closed ? "border-slate-300" : "border-red-300 text-red-700"}`}
-                        onClick={() => {
-                          if (!t.closed && !window.confirm(`Close ${t.name}? It stops selling at once and ends any open shift.`)) return;
-                          setError(savePitxProfile(c.id, t.name, { closed: !t.closed }));
-                        }}
-                      >
-                        {t.closed ? "Reopen" : "Close"}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {noBooth.map((row) => (
+                <ProfileRow key={`${row.company.id}|${row.t.name}`} db={db} row={row} count={0} taken={[]} booths={booths} setError={setError} />
+              ))}
             </tbody>
-          ))
-          }
+          )}
         </table>
       </div>
     </div>
+  );
+}
+
+function ProfileRow({
+  db,
+  no,
+  row: { company: c, t },
+  count,
+  taken,
+  booths,
+  setError,
+}: {
+  db: ReturnType<typeof useDb>;
+  no?: number;
+  row: Row;
+  count: number;
+  taken: number[];
+  booths: { id: string; code: string; description: string }[];
+  setError: (e: string | null) => void;
+}) {
+  const now = shiftAt(db, c.id, t.name);
+  const free = Array.from({ length: count }, (_, i) => i + 1).filter((n) => n === no || !taken.includes(n));
+  return (
+    <tr className={`border-t border-slate-100 ${t.closed ? "bg-slate-50 text-slate-500" : ""}`}>
+      <td className="px-3 py-2 pl-6">
+        {t.closed ? (
+          <span className="text-xs font-semibold uppercase text-slate-500">Closed</span>
+        ) : no ? (
+          <span className="flex items-center gap-2">
+            <select
+              aria-label={`Counter no. for ${c.code}`}
+              className="!mt-0 !w-auto font-semibold"
+              value={no}
+              onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterNo: Number(e.target.value) }))}
+            >
+              {free.map((n) => (
+                <option key={n} value={n}>
+                  Counter {n}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={`Booth for ${c.code} counter ${no}`}
+              className="!mt-0 !w-auto text-xs"
+              value={t.counterId ?? ""}
+              onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterId: e.target.value }))}
+            >
+              {booths.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code}
+                </option>
+              ))}
+            </select>
+          </span>
+        ) : (
+          <select
+            aria-label={`Booth for ${t.name}`}
+            className="!mt-0 !w-auto"
+            value=""
+            onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterId: e.target.value }))}
+          >
+            <option value="" disabled>
+              Pick a booth
+            </option>
+            {booths.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code}
+              </option>
+            ))}
+          </select>
+        )}
+      </td>
+      <td className="px-3 py-2">
+        <span className="flex items-center gap-2 font-medium" title={`Profile key: ${t.name}`}>
+          <CompanyMark company={c} size={24} />
+          {c.code}
+          <span className="hidden truncate text-xs font-normal text-slate-500 lg:inline">{properCase(c.name)}</span>
+        </span>
+      </td>
+      <td className="px-3 py-2">{t.closed ? "-" : t.active && t.sell ? "Sells, refunds, voids" : "Stopped by operator"}</td>
+      <td className="px-3 py-2">{now ? `${now.staffName} · ${now.idNo}` : <span className="text-slate-400">Nobody</span>}</td>
+      <td className="px-3 py-2 text-right">
+        <button
+          type="button"
+          className={`rounded border px-2.5 py-1 text-xs font-semibold ${t.closed ? "border-slate-300" : "border-red-300 text-red-700"}`}
+          onClick={() => {
+            if (!t.closed && !window.confirm(`Close ${c.code}'s counter${no ? ` ${no}` : ""}? It stops selling at once, ends any open shift and frees the counter.`)) return;
+            setError(savePitxProfile(c.id, t.name, { closed: !t.closed }));
+          }}
+        >
+          {t.closed ? "Reopen" : "Close"}
+        </button>
+      </td>
+    </tr>
   );
 }

@@ -7,7 +7,9 @@ import { UpcomingBookings } from "@/components/upcoming-bookings";
 import { peso, properCase, todayManila } from "@/lib/format";
 import { ticketHref } from "@/lib/paths";
 import { averageTicketTime, minSec } from "@/lib/reports";
-import { departurePassed, routeDemand, scopedTickets, scopedTrips, seatCapacity, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
+import type { ReactNode } from "react";
+import { departurePassed, openShift, routeDemand, scopedTickets, scopedTrips, seatCapacity, ticketAvailability, ticketProblems, tripCompanyId, useDb } from "@/lib/store";
+import { routeName } from "@/lib/reports";
 import { BoardedIcon, GlobeIcon, PesoIcon, RefundIcon, SeatIcon, TicketIcon } from "@/components/ui-icons";
 import { RouteDemandTable } from "@/components/route-demand";
 import { RouteSales } from "@/components/route-sales";
@@ -32,13 +34,6 @@ export default function OverviewPage() {
   const problems = ticketProblems(db, today);
   const company = db.companies.find((c) => c.id === db.session?.companyId);
 
-  // Ticket counts with an icon each (entry 69). Revenue is in the headline cards above them.
-  const ticketGroups = [
-    { label: "Tickets sold", value: String(sold.length), unit: "tickets", Icon: TicketIcon, tone: "bg-blue-50 text-blue-700" },
-    { label: "Online", value: String(sold.filter((t) => t.source === "Online").length), unit: "tickets", Icon: GlobeIcon, tone: "bg-sky-50 text-sky-700" },
-    { label: "Boarded", value: String(tickets.filter((t) => t.status === "Boarded").length), unit: "passengers", Icon: BoardedIcon, tone: "bg-emerald-50 text-emerald-700" },
-    { label: "Refunded / voided", value: String(tickets.length - sold.length), unit: "tickets", Icon: RefundIcon, tone: "bg-red-50 text-red-700" },
-  ];
   // Seat sales against actual revenue, first on the page (entry 69): seats sold over seats on
   // trips with a unit, and the fares taken over the full-fare value of those seats.
   const running = trips.filter((t) => t.status !== "Cancelled" && t.busId);
@@ -75,14 +70,33 @@ export default function OverviewPage() {
   ];
   const demand = isTeller ? [] : routeDemand(db, from, to);
 
+  // The teller's own counter (entry 104): their sales, this shift and refunds.
+  const shift = openShift(db);
+  const mine = tickets.filter((t) => t.source === "Counter" && t.soldBy === db.session?.name);
+  const mineSold = mine.filter((t) => t.status !== "Voided");
+  const shiftSold = shift ? mineSold.filter((t) => t.staffIdNo === shift.idNo && t.issuedAt >= shift.startedAt).length : 0;
+  const online_ = sold.filter((t) => t.source === "Online").length;
+  const boarded = tickets.filter((t) => t.status === "Boarded").length;
+  const voided = tickets.length - sold.length;
+  // Next trips to sell today, soonest first, for the teller (entry 104).
+  const nextTrips = from === today
+    ? toLeave
+        .filter((t) => t.date === today)
+        .map((t) => ({ trip: t, a: ticketAvailability(db, t) }))
+        .filter(({ a }) => a.left > 0)
+        .slice(0, 8)
+    : [];
+  const timeTone = (sec: number) => (sec <= target ? "text-emerald-700" : "text-red-700");
+  const timeNote = (sec: number) => (sec <= target ? "On target" : `${minSec(sec - target)} over target`);
+
   // Graphs: tickets sold by departure hour, how people paid, and (PITX Admin) by company.
   const hours = new Map<number, number>();
   for (const trip of trips) {
     const hour = Number(trip.time.slice(0, 2));
-    hours.set(hour, (hours.get(hour) ?? 0) + sold.filter((t) => t.tripId === trip.id).length);
+    hours.set(hour, (hours.get(hour) ?? 0) + (isTeller ? mineSold : sold).filter((t) => t.tripId === trip.id).length);
   }
   const byPayment = PAYMENT_METHODS.map((m) => {
-    const rows = sold.filter((t) => t.paymentMethod === m);
+    const rows = (isTeller ? mineSold : sold).filter((t) => t.paymentMethod === m);
     // Tellers count their cash blind at Close Sales, so they see ticket counts, not pesos.
     return { label: m, value: isTeller ? rows.length : rows.reduce((sum, t) => sum + t.fare, 0) };
   });
@@ -94,8 +108,8 @@ export default function OverviewPage() {
     }))
     .filter((c) => c.value > 0)
     .sort((a, b) => b.value - a.value);
-  const topCompanies = companyTotals.length > 8
-    ? [...companyTotals.slice(0, 7), { label: "Other", title: "Other companies", value: companyTotals.slice(7).reduce((s2, c) => s2 + c.value, 0) }]
+  const topCompanies = companyTotals.length > 10
+    ? [...companyTotals.slice(0, 9), { label: "Other", title: `${companyTotals.length - 9} other companies`, value: companyTotals.slice(9).reduce((s2, c) => s2 + c.value, 0), muted: true }]
     : companyTotals;
 
   return (
@@ -107,84 +121,101 @@ export default function OverviewPage() {
         Overview
       </PageTitle>
 
-      <section className={`grid gap-3 ${isTeller ? "" : "md:grid-cols-2"}`}>
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-blue-50 text-blue-700">
-              <SeatIcon />
-            </span>
-            Seat sales
-          </div>
-          <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">
-            {seatsSold.toLocaleString()} <span className="text-base font-medium text-slate-500">of {seatsOffered.toLocaleString()} seats</span>
+      {/* One KPI strip for the day (entry 104): seats, money, tickets, ticket time. */}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
+        <Kpi icon={<SeatIcon />} tone="bg-blue-50 text-blue-700" label="Seat sales">
+          <p className="text-3xl font-bold tabular-nums text-slate-900">
+            {pct(seatsSold, seatsOffered)}% <span className="text-sm font-medium text-slate-500">{seatsSold.toLocaleString()} of {seatsOffered.toLocaleString()}</span>
           </p>
-          <div className="mt-3 h-3 rounded-full bg-slate-100">
-            <div className="h-3 rounded-full" style={{ width: `${Math.min(100, pct(seatsSold, seatsOffered))}%`, background: "var(--color-brand)" }} />
-          </div>
-          <p className="mt-2 text-sm text-slate-600">
-            <b className="text-slate-900">{pct(seatsSold, seatsOffered)}% sold</b> {toLeave.length > 0 && <> · {openSeats.toLocaleString()} still open on {trips_(toLeave.length)} to leave</>}
-            {left.length > 0 && unsoldSeats > 0 && <> · {unsoldSeats.toLocaleString()} went unsold on {trips_(left.length)} that left</>}
-            {toLeave.length === 0 && <> · no more trips to sell</>}
+          <Meter value={pct(seatsSold, seatsOffered)} color="var(--color-brand)" />
+          <p className="text-xs text-slate-600">
+            {toLeave.length > 0 ? <>{openSeats.toLocaleString()} open on {trips_(toLeave.length)} to leave</> : "No more trips to sell"}
+            {left.length > 0 && unsoldSeats > 0 && <> · {unsoldSeats.toLocaleString()} unsold on {trips_(left.length)} gone</>}
           </p>
-        </div>
-        {/* Tellers count their cash blind at Close Sales, so they don't see the sales total. */}
-        {!isTeller && (
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-emerald-50 text-emerald-700">
-                <PesoIcon />
-              </span>
-              Actual revenue
-            </div>
-            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{peso(revenue)}</p>
-            <div className="mt-3 h-3 rounded-full bg-slate-100">
-              <div className="h-3 rounded-full bg-emerald-600" style={{ width: `${Math.min(100, pct(revenue, fullValue))}%` }} />
-            </div>
-            <p className="mt-2 text-sm text-slate-600">
-              <b className="text-slate-900">{pct(revenue, fullValue)}% of {peso(fullValue)}</b>, the value if every seat sold at the regular fare · average fare{" "}
-              {sold.length ? peso(revenue / sold.length) : "-"}
-            </p>
-          </div>
+        </Kpi>
+
+        {isTeller ? (
+          <>
+            <Kpi icon={<TicketIcon className="h-5 w-5" />} tone="bg-sky-50 text-sky-700" label="Your tickets">
+              <p className="text-3xl font-bold tabular-nums text-slate-900">
+                {mineSold.length} <span className="text-sm font-medium text-slate-500">sold at this teller</span>
+              </p>
+              <p className="text-xs text-slate-600">
+                {shift ? <>This shift ({shift.staffName}): <b>{shiftSold}</b></> : "No shift open"}
+                {from === today && <> · <Link className="text-brand underline" href="/my-sales">My Sales</Link></>}
+              </p>
+            </Kpi>
+            <Kpi icon={<RefundIcon className="h-5 w-5" />} tone="bg-red-50 text-red-700" label="Refunded / voided">
+              <p className="text-3xl font-bold tabular-nums text-slate-900">
+                {mine.length - mineSold.length} <span className="text-sm font-medium text-slate-500">of your tickets</span>
+              </p>
+            </Kpi>
+          </>
+        ) : (
+          <>
+            <Kpi icon={<PesoIcon />} tone="bg-emerald-50 text-emerald-700" label="Actual revenue">
+              <p className="text-3xl font-bold tabular-nums text-slate-900">{peso(revenue)}</p>
+              <Meter value={pct(revenue, fullValue)} color="#047857" />
+              <p className="text-xs text-slate-600" title="The value if every seat sold at the regular fare">
+                {pct(revenue, fullValue)}% of {peso(fullValue)} full-fare value · avg {sold.length ? peso(revenue / sold.length) : "-"}
+              </p>
+            </Kpi>
+            <Kpi icon={<TicketIcon className="h-5 w-5" />} tone="bg-sky-50 text-sky-700" label="Tickets sold">
+              <p className="text-3xl font-bold tabular-nums text-slate-900">{sold.length.toLocaleString()}</p>
+              <ul className="grid grid-cols-3 gap-1 text-xs text-slate-600">
+                <li className="flex items-center gap-1" title="Bought online"><GlobeIcon className="h-3.5 w-3.5 text-sky-700" /> {online_.toLocaleString()} online</li>
+                <li className="flex items-center gap-1" title="Passengers boarded"><BoardedIcon className="h-3.5 w-3.5 text-emerald-700" /> {boarded.toLocaleString()} boarded</li>
+                <li className="flex items-center gap-1" title="Refunded or voided"><RefundIcon className="h-3.5 w-3.5 text-red-700" /> {voided.toLocaleString()} void</li>
+              </ul>
+            </Kpi>
+          </>
         )}
-      </section>
 
-      {/* Split the way PITX reports operations, with the total (entry 77). */}
-      <RouteGroupReport db={db} from={from} to={to} money={!isTeller} />
-
-      <section className="space-y-2">
-        <p className="section-head">Tickets</p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {ticketGroups.map((s) => (
-            <div key={s.label} className="kpi">
-              <div className="flex items-center gap-2">
-                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${s.tone}`}>
-                  <s.Icon className="h-4 w-4" />
+        <Kpi icon={<BoardedIcon className="h-5 w-5" />} tone="bg-violet-50 text-violet-700" label={isTeller ? "Your ticket time (KPI 11)" : "Ticket time (KPI 11)"}>
+          <ul className="space-y-1.5" title="KPI 11: on-site from the first seat picked to payment, online from the first seat held to payment">
+            {times.map(({ label, t }) => (
+              <li key={label} className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span className="text-xs text-slate-500">{label.replace(/^.*· /, "")}</span>
+                <span className="text-xl font-bold tabular-nums text-slate-900">{t.payments ? minSec(t.avgSeconds) : "-"}</span>
+                <span className={`w-full text-xs font-semibold ${t.payments ? timeTone(t.avgSeconds) : "text-slate-400"}`}>
+                  {t.payments ? `${timeNote(t.avgSeconds)} · ${t.payments} payments` : "No payments yet"}
                 </span>
-                <div className="kpi-label">{s.label}</div>
-              </div>
-              <div className="kpi-value">
-                <strong>{s.value}</strong>
-                {s.unit && <span>{s.unit}</span>}
-              </div>
-            </div>
-          ))}
-        </div>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-slate-500">Target {minSec(target)}</p>
+        </Kpi>
       </section>
 
-      <section className="space-y-2">
-        <p className="section-head">Ticketing and Boarding KPIs</p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {times.map(({ label, t }) => (
-            <div key={label} className="kpi" title="KPI 11: on-site from the first seat picked to payment, online from the first seat held to payment">
-              <div className="kpi-label">{label}</div>
-              <div className="kpi-value">
-                <strong>{t.payments ? minSec(t.avgSeconds) : "-"}</strong>
-                <span>{t.payments ? `${t.payments} payments · target ${minSec(target)}` : `target ${minSec(target)}`}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* Tellers: the next trips with seats to sell (entry 104). */}
+      {isTeller && from === today && (
+        <section className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <p className="section-head">Next trips to sell</p>
+            <Link href="/pos" className="text-sm font-semibold text-brand underline">Onsite Ticketing</Link>
+          </div>
+          {nextTrips.length === 0 ? (
+            <p className="text-sm text-slate-500">No more trips with open seats today.</p>
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {nextTrips.map(({ trip, a }) => (
+                <li key={trip.id}>
+                  <Link href="/pos" className="block rounded-xl border-2 border-slate-200 p-3 hover:border-brand">
+                    <span className="block text-2xl font-bold tabular-nums">{trip.time.slice(0, 5)}</span>
+                    <span className="block truncate text-sm font-semibold">{routeName(db.routes.find((r) => r.id === trip.routeId)?.description ?? "")}</span>
+                    <span className={`block text-xs ${a.status === "Available" ? "text-slate-500" : "font-semibold text-amber-700"}`}>
+                      {a.left} seats left{a.status === "Available" ? "" : ` · ${a.status}`}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Split the way PITX reports operations, with the total (entry 77). Company-wide, so not for tellers. */}
+      {!isTeller && <RouteGroupReport db={db} from={from} to={to} money />}
 
       {/* What is already sold for the week ahead (entry 66). */}
       <UpcomingBookings db={db} today={today} picked={from === to ? from : ""} onPick={(d) => setPeriod({ from: d, to: d })} />
@@ -194,11 +225,11 @@ export default function OverviewPage() {
 
       <section className="grid gap-3 lg:grid-cols-3">
         <div className="rounded-lg border border-slate-200 bg-white p-4 lg:col-span-2">
-          <p className="section-head mb-3">Tickets sold by departure hour</p>
+          <p className="section-head mb-3">{isTeller ? "Your tickets by departure hour" : "Tickets sold by departure hour"}</p>
           <HourBars data={hours} unit="tickets" />
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="section-head mb-3">{isTeller ? "Tickets by payment mode" : "Farebox revenue by payment mode"}</p>
+          <p className="section-head mb-3">{isTeller ? "Your tickets by payment mode" : "Farebox revenue by payment mode"}</p>
           <BarList data={byPayment} format={isTeller ? (v) => `${v} tickets` : peso} />
         </div>
         {isAdmin && topCompanies.length > 0 && (
@@ -236,6 +267,28 @@ export default function OverviewPage() {
         </div>
       )}
 
+    </div>
+  );
+}
+
+/** One card in the KPI strip (entry 104). */
+function Kpi({ icon, tone, label, children }: { icon: ReactNode; tone: string; label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${tone}`}>{icon}</span>
+        {label}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** A thin progress bar, 0 to 100. */
+function Meter({ value, color }: { value: number; color: string }) {
+  return (
+    <div className="h-2 rounded-full bg-slate-100" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-2 rounded-full" style={{ width: `${Math.min(100, value)}%`, background: color }} />
     </div>
   );
 }

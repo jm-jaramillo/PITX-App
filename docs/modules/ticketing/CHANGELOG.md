@@ -37,6 +37,77 @@ sections 2 and 3).
 
 ---
 
+## 106 · Refund and void come with selling (7 Dec)
+
+Asked: "basically tellers can both refund and void, i dont think we need to split that function pa."
+
+- The separate **Can refund / void** switch is gone from Teller Access. A counter that can sell can also refund and void.
+- The Operator Admin's one switch per counter is now **Can sell, refund, void**. Turning it off stops all three.
+- New counters from PITX start with refunds on. Teller Profiles shows "Sells, refunds, voids".
+- Refund rules and approvals on the ticket (time windows, percentages, PITX approval steps) are unchanged.
+- Typecheck, lint and the reserve, rules and shift tests pass.
+
+## 105 · Booths have counters, time log, hold timer in the header (7 Dec)
+
+Asked: "a ticket booth is like a cinema booth, multiple tellers. a teller is the one with PC teller 1-N ... another group of tellers far, thats another booth", "name each teller. like Ticket Booth 1, Counter 1, Counter 2", "the teller's log could also be their clock in and clock out", and "the 10min green timer moves the map below".
+
+**Booths and counters**
+
+- A booth is one area with a set number of counters (PCs). Each teller profile sits at one counter, given to one bus company: **Ticket Booth 1 · Counter 3**.
+- **Teller Profiles** (PITX Admin), per booth:
+  - Shows Counter 1 to N, each with its bus company or **Vacant**.
+  - Has a **Counters** box to set how many PCs the booth has. It can't go below a counter in use.
+  - Each counter's number and booth can be changed. **Close** frees the counter.
+- **Give a counter** takes the lowest free counter at the picked booth and says how many are free. It refuses when the booth is full.
+- Booths with no number set default to 6 counters, or more if they already have more profiles. Existing profiles are numbered in bus company order.
+- The counter name replaces "GNSIS Teller 1" in all of these:
+  - sign-in list
+  - top bar ("GNSIS · TB1 · Counter 10")
+  - account menu
+  - Start your shift
+  - Teller Access
+  - Teller Monitoring
+  - Reports
+  - boarding pass
+  - invoice
+- At sign-in, the booth comes from the counter, so the separate Counter pick is hidden for tellers.
+- Each profile keeps its own key behind the scenes, so past sales, shifts and reports stay linked.
+
+**Time log**
+
+- Start shift is the person's **clock in** and End shift their **clock out**. The buttons say so.
+- Teller Access "Shifts today · time log" shows the counter, staff, clock in, clock out, hours worked, tickets and the cash count.
+
+**Seat hold timer (online booking)**
+
+- The green "seats held" bar used to appear above the seat map on the first pick and push the map down. It is now a small timer pill in the trip header, so the map stays put. It turns red in the last 2 minutes.
+
+Checked in the browser:
+- PITX Admin, Teller Profiles: TB2 shows 6 counters. Give a counter for ARDIA took Counter 2, and counters 3 to 6 show Vacant.
+- Teller sign-in lists "Ticket Booth 1 · Counter 10" for GNSIS, and the top bar shows the counter.
+
+All 15 test sets, typecheck and lint pass.
+
+## 104 · Dashboards: one KPI strip per role, teller's own counter, clearer charts (7 Dec)
+
+Asked: "improve all dashboardings."
+
+- **Overview, all roles**: the headline cards, Tickets and KPI sections are one row of 4 KPI cards:
+  - Seat sales
+  - Revenue (or the teller's own tickets)
+  - Tickets
+  - Ticket time (KPI 11)
+- **Ticket time** now says **On target** in green, or how far **over target** in red, with the number of payments.
+- **Tickets** card shows online, boarded and voided counts with icons.
+- **Teller Overview** is about their own counter:
+  - Their tickets today and this shift, with a link to My Sales.
+  - Their refunds and their ticket time.
+  - **Next trips to sell**: today's departures with seats left, in big tiles.
+  - The company-wide route group table is gone for tellers. The hour and payment charts count their own sales.
+- **Hour chart** has hour labels (every 1 to 3 hours), dashed gridlines with values, and a line under it giving the busiest hour and the total.
+- **Bus company chart** shows the top 9 companies. "Other" is one gray bar that says how many companies it covers.
+- Checked in the browser as PITX Admin and as a GNSIS teller. Typecheck and lint pass.
+
 ## 103 · My Sales for tellers (7 Dec)
 
 Asked: "teller should also be able to see the seats he sold, so he can refund etc."

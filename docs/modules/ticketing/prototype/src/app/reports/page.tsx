@@ -17,7 +17,7 @@ import {
   saleTime,
   shiftRemittance,
 } from "@/lib/reports";
-import { routeDemand, scopedTickets, scopedTrips, tripCompanyId, useDb } from "@/lib/store";
+import { routeDemand, scopedTickets, scopedTrips, tellerShort, tripCompanyId, useDb } from "@/lib/store";
 import { CompanyRouteReport } from "@/components/company-report";
 import { MonthRace } from "@/components/month-race";
 import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip, fareLabel } from "@/lib/types";
@@ -609,7 +609,7 @@ function BoothReports({ from, to, companyId, target }: { from: string; to: strin
             <tbody>
               {remittance.map((r) => (
                 <tr key={r.key} className="border-t border-slate-100">
-                  <td className={th}>{r.teller}</td>
+                  <td className={th}>{tellerShort(db, r.teller)}</td>
                   <td className={th}>{r.counter}</td>
                   <td className={num}>{r.count}</td>
                   <td className={num}>{r.voided}</td>
@@ -665,7 +665,7 @@ function BoothReports({ from, to, companyId, target }: { from: string; to: strin
             <tbody>
               {kpi.map((r) => (
                 <tr key={r.key} className="border-t border-slate-100">
-                  <td className={th}>{r.teller}</td>
+                  <td className={th}>{tellerShort(db, r.teller)}</td>
                   <td className={th}>{r.counter}</td>
                   <td className={num}>{r.sales}</td>
                   <td className={r.avgSeconds > target ? `${num} font-semibold text-red-700` : num}>{minSec(r.avgSeconds)}</td>
@@ -699,7 +699,7 @@ function BoothReports({ from, to, companyId, target }: { from: string; to: strin
               {openings.map((o) => (
                 <tr key={o.id} className="border-t border-slate-100">
                   <td className={th}>{dateTimeManila(o.openedAt)}</td>
-                  <td className={th}>{o.teller}</td>
+                  <td className={th}>{tellerShort(db, o.teller)}</td>
                   <td className={th}>{db.counters.find((c) => c.id === o.counterId)?.code ?? "-"}</td>
                 </tr>
               ))}

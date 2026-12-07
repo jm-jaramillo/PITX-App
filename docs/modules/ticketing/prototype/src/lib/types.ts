@@ -61,6 +61,7 @@ export interface Counter {
   description: string;
   ticketCode: string;
   kiosk: boolean;
+  counterCount?: number; // How many teller counters (PCs) the booth has (entry 105)
   townId: string;
   allowInternet?: boolean;
   counterDisplay?: boolean;
@@ -323,6 +324,7 @@ export interface TellerAccess {
   companyId: string;
   name: string;
   counterId?: string; // Only this counter, when set
+  counterNo?: number; // Counter no. inside the booth, e.g. Ticket Booth 1 · Counter 3 (entry 105)
   sell: boolean;
   refund: boolean; // Refunds and voids
   reprint: boolean; // Reprint requests

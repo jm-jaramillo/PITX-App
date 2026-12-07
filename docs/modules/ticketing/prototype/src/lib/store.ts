@@ -693,9 +693,10 @@ export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint" | "mov
     const code = data.counters.find((c) => c.id === access.counterId)?.code ?? "another counter";
     return `Your Operator Admin assigned you to ${code}.`;
   }
-  if (what === "move" ? access.move === false : !access[what]) {
+  // Refunds and voids come with every working teller profile (entry 106): no separate switch.
+  if (what !== "refund" && (what === "move" ? access.move === false : !access[what])) {
     const label =
-      what === "sell" ? "sell tickets" : what === "refund" ? "refund or void tickets" : what === "move" ? "move passengers" : "request reprints";
+      what === "sell" ? "sell tickets" : what === "move" ? "move passengers" : "request reprints";
     return `Your Operator Admin hasn't allowed you to ${label}.`;
   }
   return null;
@@ -2051,29 +2052,154 @@ export function createTellerProfile(companyId: string, counterId: string): strin
   let n = 1;
   while (names.has(`${company.code} Teller ${n}`)) n++;
   const name = `${company.code} Teller ${n}`;
+  const no = freeCounter(current, counterId);
+  if (!no) return `All ${boothCounters(current, counterId)} counters at ${current.counters.find((c) => c.id === counterId)?.description} are taken. Close one or add a counter.`;
   const at = new Date().toISOString();
-  const profile: TellerAccess = { companyId, name, counterId, sell: true, refund: false, reprint: true, active: true, createdBy: current.session.name, updatedBy: current.session.name, updatedAt: at };
+  const profile: TellerAccess = { companyId, name, counterId, counterNo: no, sell: true, refund: true, reprint: true, active: true, createdBy: current.session.name, updatedBy: current.session.name, updatedAt: at };
   commit({
     ...current,
     tellerAccess: [...(current.tellerAccess ?? []), profile],
-    audit: [...current.audit, entry(current, "Teller profile made", `${name} at ${current.counters.find((c) => c.id === counterId)?.code}`)],
+    audit: [...current.audit, entry(current, "Teller profile made", `${current.counters.find((c) => c.id === counterId)?.description} · Counter ${no} for ${company.code} (${name})`)],
   });
   return null;
 }
 
 /** The PITX Admin moves a teller profile to another booth, or closes and reopens it. */
-export function savePitxProfile(companyId: string, name: string, change: { counterId?: string; closed?: boolean }): string | null {
+export function savePitxProfile(companyId: string, name: string, change: { counterId?: string; counterNo?: number; closed?: boolean }): string | null {
   const current = load();
   if (current.session?.role !== "PITX Admin") return "Only the PITX Admin changes teller profiles.";
   const profile = companyTellers(current, companyId).find((t) => t.name === name);
   if (!profile) return "Teller profile not found.";
   const at = new Date().toISOString();
-  const record: TellerAccess = { ...profile, ...change, updatedBy: current.session.name, updatedAt: at };
+  const booth = change.counterId ?? profile.counterId;
+  const others = counterNumbers(current);
+  const takenBy = (no: number) =>
+    [...others].find(([key, n]) => n === no && key !== tellerKey(companyId, name) && allTellers(current).find((t) => tellerKey(t.companyId, t.name) === key)?.counterId === booth);
+  let counterNo = change.counterNo ?? profile.counterNo;
+  if (booth && (change.counterId || change.closed === false || change.counterNo)) {
+    if (change.counterNo) {
+      if (change.counterNo > boothCounters(current, booth)) return `That booth only has ${boothCounters(current, booth)} counters.`;
+      if (takenBy(change.counterNo)) return `Counter ${change.counterNo} is already in use. Close or move that one first.`;
+    } else {
+      counterNo = freeCounter(current, booth, tellerKey(companyId, name));
+      if (!counterNo) return `All ${boothCounters(current, booth)} counters at that booth are taken. Close one or add a counter.`;
+    }
+  }
+  const record: TellerAccess = { ...profile, ...change, counterNo, updatedBy: current.session.name, updatedAt: at };
   commit({
     ...current,
     tellerAccess: [...(current.tellerAccess ?? []).filter((a) => !(a.companyId === companyId && a.name === name)), record],
     shifts: change.closed ? (current.shifts ?? []).map((x) => (!x.endedAt && x.companyId === companyId && x.teller === name ? { ...x, endedAt: at } : x)) : current.shifts,
-    audit: [...current.audit, entry(current, "Teller profile changed", `${name}: ${change.closed === undefined ? "" : change.closed ? "closed" : "reopened"}${change.counterId ? ` booth ${current.counters.find((c) => c.id === change.counterId)?.code}` : ""}`)],
+    audit: [...current.audit, entry(current, "Teller profile changed", `${name}: ${change.closed === undefined ? "" : change.closed ? "closed" : "reopened"}${change.counterId ? ` booth ${current.counters.find((c) => c.id === change.counterId)?.code}` : ""}${counterNo !== profile.counterNo ? ` counter ${counterNo}` : ""}`)],
+  });
+  return null;
+}
+
+// ---- Counters inside a booth (entry 105) ----
+// A booth is one area with a set number of counters (PCs), like a cinema box office. Each
+// teller profile sits at one counter: "Ticket Booth 1 · Counter 3". The profile keeps its own
+// key (e.g. GNSIS Teller 1) so sales, shifts and reports stay linked. Closed profiles free their counter.
+
+const DEFAULT_COUNTERS = 6;
+const counterCache = new WeakMap<Db, Map<string, number>>();
+const tellerKey = (companyId: string, name: string) => `${companyId}|${name}`;
+
+/** Every teller profile of every company. */
+export function allTellers(data: Db): TellerAccess[] {
+  return data.companies.flatMap((c) => companyTellers(data, c.id));
+}
+
+/** Each open profile's counter no. in its booth: the one saved, else the lowest free one. */
+export function counterNumbers(data: Db): Map<string, number> {
+  const hit = counterCache.get(data);
+  if (hit) return hit;
+  const out = new Map<string, number>();
+  const code = (id: string) => data.companies.find((c) => c.id === id)?.code ?? "";
+  const byBooth = new Map<string, TellerAccess[]>();
+  for (const t of allTellers(data)) if (!t.closed && t.counterId) byBooth.set(t.counterId, [...(byBooth.get(t.counterId) ?? []), t]);
+  for (const list of byBooth.values()) {
+    const used = new Set<number>();
+    for (const t of list) {
+      if (t.counterNo && !used.has(t.counterNo)) {
+        used.add(t.counterNo);
+        out.set(tellerKey(t.companyId, t.name), t.counterNo);
+      }
+    }
+    let n = 1;
+    const rest = list
+      .filter((t) => !out.has(tellerKey(t.companyId, t.name)))
+      .sort((x, y) => code(x.companyId).localeCompare(code(y.companyId)) || x.name.localeCompare(y.name, undefined, { numeric: true }));
+    for (const t of rest) {
+      while (used.has(n)) n++;
+      used.add(n);
+      out.set(tellerKey(t.companyId, t.name), n);
+    }
+  }
+  counterCache.set(data, out);
+  return out;
+}
+
+/** How many counters a booth has: the PITX Admin's number, else enough for its profiles (at least 6). */
+export function boothCounters(data: Db, counterId: string): number {
+  const set = data.counters.find((c) => c.id === counterId)?.counterCount;
+  if (set) return set;
+  const nums = allTellers(data)
+    .filter((t) => t.counterId === counterId && !t.closed)
+    .map((t) => counterNumbers(data).get(tellerKey(t.companyId, t.name)) ?? 0);
+  return Math.max(DEFAULT_COUNTERS, ...nums);
+}
+
+/** The lowest free counter at a booth, or 0 when all are taken. `except` is a profile moving within it. */
+export function freeCounter(data: Db, counterId: string, except?: string): number {
+  const nums = counterNumbers(data);
+  const used = new Set(
+    allTellers(data)
+      .filter((t) => t.counterId === counterId && !t.closed && tellerKey(t.companyId, t.name) !== except)
+      .map((t) => nums.get(tellerKey(t.companyId, t.name))),
+  );
+  const max = boothCounters(data, counterId);
+  for (let n = 1; n <= max; n++) if (!used.has(n)) return n;
+  return 0;
+}
+
+/** A teller profile's counter no., if it has a booth and is open. */
+export function counterNoOf(data: Db, companyId: string, name: string): number | undefined {
+  return counterNumbers(data).get(tellerKey(companyId, name));
+}
+
+/** "Ticket Booth 1 · Counter 3" for a teller profile; its own name when it has no booth or is closed. */
+export function tellerLabel(data: Db, name: string | undefined, companyId?: string): string {
+  if (!name) return "";
+  const t = allTellers(data).find((x) => x.name === name && (!companyId || x.companyId === companyId));
+  if (!t?.counterId) return name;
+  const no = counterNoOf(data, t.companyId, t.name);
+  const booth = data.counters.find((c) => c.id === t.counterId);
+  return booth && no ? `${booth.description} · Counter ${no}` : name;
+}
+
+/** Short form for tight spots: "TB1 · Counter 3". */
+export function tellerShort(data: Db, name: string | undefined, companyId?: string): string {
+  if (!name) return "";
+  const t = allTellers(data).find((x) => x.name === name && (!companyId || x.companyId === companyId));
+  const no = t ? counterNoOf(data, t.companyId, t.name) : undefined;
+  const booth = data.counters.find((c) => c.id === t?.counterId);
+  return booth && no ? `${booth.code} · Counter ${no}` : name;
+}
+
+/** The PITX Admin sets how many counters a booth has. Can't go below a counter in use. */
+export function setBoothCounters(counterId: string, count: number): string | null {
+  const current = load();
+  if (current.session?.role !== "PITX Admin") return "Only the PITX Admin sets booth counters.";
+  const booth = current.counters.find((c) => c.id === counterId);
+  if (!booth) return "Booth not found.";
+  if (!Number.isInteger(count) || count < 1 || count > 50) return "Enter 1 to 50 counters.";
+  const nums = counterNumbers(current);
+  const highest = Math.max(0, ...allTellers(current).filter((t) => t.counterId === counterId && !t.closed).map((t) => nums.get(tellerKey(t.companyId, t.name)) ?? 0));
+  if (count < highest) return `Counter ${highest} is in use. Move or close it first.`;
+  commit({
+    ...current,
+    counters: current.counters.map((c) => (c.id === counterId ? { ...c, counterCount: count } : c)),
+    audit: [...current.audit, entry(current, "Booth counters set", `${booth.description}: ${count} counters`)],
   });
   return null;
 }

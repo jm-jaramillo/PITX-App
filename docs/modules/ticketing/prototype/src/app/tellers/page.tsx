@@ -13,13 +13,14 @@ import {
   shiftCash,
   shiftTickets,
   useDb,
+  tellerShort,
 } from "@/lib/store";
 import { dateTimeManila, peso, todayManila } from "@/lib/format";
 import type { TellerAccess } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 
 // Teller Access (entries 70, 97, 99), for the Operator Admin:
-//   Teller profiles: the booth accounts PITX made for this operator. Can sell / Can refund.
+//   Teller profiles: the booth accounts PITX made for this operator. Can sell (refunds and voids come with it, entry 106).
 //   Staff: the people who sell, each with an ID no. and a 4-digit PIN. Reset PIN unlocks.
 //   Shifts today: who sold at which teller profile, from when to when, how many tickets.
 
@@ -81,7 +82,7 @@ export default function TellerAccessPage() {
             {flags.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  <b>{f.teller}</b> at {booth(f.counterId)}: {f.note}
+                  <b>{tellerShort(db, f.teller)}</b>: {f.note}
                   <span className="text-xs text-slate-500"> · {f.by}, {dateTimeManila(f.at)}</span>
                 </span>
                 <button className="rounded border border-amber-400 bg-white px-3 py-1 text-xs font-semibold" onClick={() => setError(resolveFlag(f.id))}>
@@ -110,8 +111,7 @@ export default function TellerAccessPage() {
               <th className="px-3 py-2">Teller profile</th>
               <th className="px-3 py-2">Booth</th>
               <th className="px-3 py-2">On shift now</th>
-              <th className="px-3 py-2 text-center">Can sell</th>
-              <th className="px-3 py-2 text-center">Can refund / void</th>
+              <th className="px-3 py-2 text-center" title="Selling includes refunds and voids">Can sell, refund, void</th>
             </tr>
           </thead>
           <tbody>
@@ -121,23 +121,20 @@ export default function TellerAccessPage() {
               return (
                 <tr key={t.name} className={`border-t border-slate-100 ${on ? "" : "bg-slate-50 text-slate-500"}`}>
                   <td className="px-3 py-2 font-medium">
-                    {t.name}
+                    {tellerShort(db, t.name, t.companyId)}
                     <div className="text-[11px] font-normal text-slate-500">{t.closed ? "Closed by PITX" : on ? "Selling" : "Stopped"}</div>
                   </td>
                   <td className="px-3 py-2">{booth(t.counterId)}</td>
                   <td className="px-3 py-2">{now ? `${now.staffName} · ${now.idNo} since ${time(now.startedAt)}` : <span className="text-slate-400">Nobody</span>}</td>
                   <td className="px-3 py-2 text-center">
-                    <Switch on={on} label={`${t.name} can sell`} disabled={t.closed} onChange={(v) => setError(saveTellerAccess({ ...t, active: v, sell: v }))} />
-                  </td>
-                  <td className="px-3 py-2 text-center">
-                    <Switch on={!!t.refund} label={`${t.name} can refund or void`} disabled={!on} onChange={(v) => setError(saveTellerAccess({ ...t, refund: v }))} />
+                    <Switch on={on} label={`${tellerShort(db, t.name, t.companyId)} can sell`} disabled={t.closed} onChange={(v) => setError(saveTellerAccess({ ...t, active: v, sell: v }))} />
                   </td>
                 </tr>
               );
             })}
             {tellers.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
                   No teller profiles yet. PITX makes them for your booths.
                 </td>
               </tr>
@@ -196,7 +193,7 @@ export default function TellerAccessPage() {
                     ) : !p.active ? (
                       "Off"
                     ) : now ? (
-                      <span className="text-emerald-800">On shift at {now.teller}</span>
+                      <span className="text-emerald-800">On shift at {tellerShort(db, now.teller, now.companyId)}</span>
                     ) : (
                       "Off shift"
                     )}
@@ -232,18 +229,19 @@ export default function TellerAccessPage() {
 
       <section className={card}>
         <div className={head}>
-          <h2 className="font-semibold">Shifts today</h2>
+          <h2 className="font-semibold">Shifts today · time log</h2>
           <p className="text-xs text-slate-500">
-            Who sold at which teller profile. Each person counts their cash at End shift without seeing the system figure. Tickets count those not voided.
+            Who sold at which counter. Start shift is their clock in and End shift their clock out. Each person counts their cash at End shift without seeing the system figure. Tickets count those not voided.
           </p>
         </div>
         <table className="w-full text-sm">
           <thead className="text-left text-xs">
             <tr>
-              <th className="px-3 py-2">Teller profile</th>
+              <th className="px-3 py-2">Counter</th>
               <th className="px-3 py-2">Staff</th>
-              <th className="px-3 py-2">Started</th>
-              <th className="px-3 py-2">Ended</th>
+              <th className="px-3 py-2">Clock in</th>
+              <th className="px-3 py-2">Clock out</th>
+              <th className="px-3 py-2 text-right">Hours</th>
               <th className="px-3 py-2 text-right">Tickets</th>
               <th className="px-3 py-2 text-right">Cash counted</th>
               <th className="px-3 py-2 text-right">System cash</th>
@@ -254,7 +252,7 @@ export default function TellerAccessPage() {
             {shifts.map((x) => (
               <tr key={x.id} className="border-t border-slate-100">
                 <td className="px-3 py-2">
-                  {x.teller} <span className="text-xs text-slate-500">· {booth(x.counterId)}</span>
+                  {tellerShort(db, x.teller, x.companyId)}
                 </td>
                 <td className="px-3 py-2">
                   {x.staffName} <span className="font-mono text-xs text-slate-500">{x.idNo}</span>
@@ -264,6 +262,8 @@ export default function TellerAccessPage() {
                   {x.endedAt ? time(x.endedAt) : <span className="font-semibold text-emerald-800">On shift</span>}
                   {x.leftOpen && <span className="ml-1 text-xs font-semibold text-amber-800">left open</span>}
                 </td>
+                {/* Start and End shift double as the person's clock in and clock out (entry 105). */}
+                <td className="px-3 py-2 text-right tabular-nums">{hoursWorked(x.startedAt, x.endedAt)}</td>
                 <td className="px-3 py-2 text-right font-semibold tabular-nums">{shiftTickets(db, x)}</td>
                 {(() => {
                   // Entry 100: the blind count against the system's cash for the shift.
@@ -285,7 +285,7 @@ export default function TellerAccessPage() {
             ))}
             {shifts.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
                   No shifts yet today.
                 </td>
               </tr>
@@ -295,4 +295,10 @@ export default function TellerAccessPage() {
       </section>
     </div>
   );
+}
+
+/** Hours and minutes between clock in and clock out (or now, while on shift). */
+function hoursWorked(from: string, to?: string): string {
+  const mins = Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 60000));
+  return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m`;
 }

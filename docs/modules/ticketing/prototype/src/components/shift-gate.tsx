@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { DEMO_PIN, companyStaff, endShift, openShift, startShift, unlockShift } from "@/lib/store";
+import { DEMO_PIN, companyStaff, endShift, openShift, startShift, tellerLabel, unlockShift } from "@/lib/store";
 import type { Db } from "@/lib/types";
 
 // Teller shifts (entry 99): the teller profile is the booth account; the person selling starts a
@@ -84,7 +84,7 @@ function PinForm({
           {error}
         </p>
       )}
-      <button className="w-full rounded-xl bg-brand px-4 py-3.5 text-lg font-semibold text-white">{idNo ? "Unlock" : "Start shift"}</button>
+      <button className="w-full rounded-xl bg-brand px-4 py-3.5 text-lg font-semibold text-white">{idNo ? "Unlock" : "Clock in · Start shift"}</button>
       {hint && <p className="text-xs text-slate-500">{hint}</p>}
     </form>
   );
@@ -99,7 +99,7 @@ export function ShiftGate({ db }: { db: Db }) {
   return (
     <PinForm
       title="Start your shift"
-      note={`${session.name} is signed in. Enter your own ID no. and PIN so your sales are under your name.`}
+      note={`${tellerLabel(db, session.name, session.companyId)} is signed in. Enter your own ID no. and PIN so your sales are under your name.`}
       onSubmit={(id, pin) => {
         const problem = startShift(id, pin);
         setError(problem);
@@ -193,7 +193,7 @@ function EndShiftForm({ name, onClose }: { name: string; onClose: () => void }) 
           <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-slate-300 px-4 py-3.5 font-semibold">
             Cancel
           </button>
-          <button className="flex-1 rounded-xl bg-brand px-4 py-3.5 font-semibold text-white">End shift</button>
+          <button className="flex-1 rounded-xl bg-brand px-4 py-3.5 font-semibold text-white">Clock out · End shift</button>
         </div>
       </form>
     </div>

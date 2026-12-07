@@ -2,6 +2,7 @@
 
 import { peso, properCase } from "@/lib/format";
 import { routeName, saleTime } from "@/lib/reports";
+import { tellerShort } from "@/lib/store";
 import { fareLabel, type Db, type Ticket } from "@/lib/types";
 
 // The invoice, laid out like a bus line's receipt (Victory Liner sample, entry 67): operator
@@ -78,7 +79,7 @@ export function InvoiceReceipt({ db, ticket, className = "" }: { db: Db; ticket:
       <Row label="DRIVER" value={trip?.driver || "To follow"} />
       <Row label="CONDUCTOR" value={trip?.conductor || "To follow"} />
       <Row label="SEAT" value={String(ticket.seatNo)} />
-      <Row label="ISSUED AT" value={counter ? `${counter.code} · ${ticket.soldBy ?? ""}` : "Online"} />
+      <Row label="ISSUED AT" value={counter ? (ticket.soldBy ? tellerShort(db, ticket.soldBy) : counter.code) : "Online"} />
       <Row label="PAYMENT" value={ticket.paymentMethod} />
       <Rule />
       <div className="grid grid-cols-[1.75rem_1fr_4rem_4rem]">
