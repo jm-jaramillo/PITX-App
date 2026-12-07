@@ -37,6 +37,18 @@ sections 2 and 3).
 
 ---
 
+## 90 · Phone menu: tap outside to close (7 Dec)
+
+Asked: "I cant tap outside and exit the black menu" (phone, menu open over Ticket Availability)
+
+| On a phone (860px and narrower) | Before | Now |
+|---|---|---|
+| Open menu | Covered the page, with no way to close it except the ☰ underneath it | A dark backdrop covers the rest of the page. **Tap it to close the menu** |
+| Tap a menu link | New page opened with the menu still over it | Menu closes as the page opens |
+
+- Applies to every page and role, not only Ticket Availability. Wider screens are unchanged (no backdrop; the menu sits beside the page).
+- Checked in the browser at 375px: backdrop tap closes the menu; tapping My Trips opens it with the menu closed. At 1024px: no backdrop, board table as before.
+
 ## 89 · Fix: Ticket Availability showed only destination names on wide screens (7 Dec)
 
 Asked: "wth is this" (board at 1917px: navy destination bands, no trip rows)

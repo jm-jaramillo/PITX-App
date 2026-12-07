@@ -375,6 +375,10 @@ function Shell({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<LiveState>(liveState);
   const [navCollapsed, setNavCollapsed] = useState(() => window.innerWidth < 860);
   const boardOnly = navCollapsed && pathname.startsWith("/availability");
+  /** On a phone the menu covers the page: close it after a tap outside or on a link (entry 90). */
+  function closeNavOnPhone() {
+    if (window.innerWidth <= 860) setNavCollapsed(true);
+  }
   /** Opens or closes the menu; the board re-fits its height once the slide ends. */
   function toggleNav() {
     setNavCollapsed((c) => !c);
@@ -420,6 +424,14 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app-shell">
+      {/* Phone (entry 90): the open menu sits over the page. Tap the dark area to close it. */}
+      {!navCollapsed && (
+        <div
+          aria-hidden
+          onClick={closeNavOnPhone}
+          className="no-print fixed inset-0 z-20 bg-black/40 min-[861px]:hidden"
+        />
+      )}
       <aside className={`sidebar no-print${navCollapsed ? " is-collapsed" : ""}`} id="nav">
         <div className="sidebar-brand">
           <a href={showModules ? portalUrl() : asset(homeFor(session.role))} className="brand-link" aria-label={showModules ? "PITX modules" : "Home"}>
@@ -442,7 +454,7 @@ function Shell({ children }: { children: ReactNode }) {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return (
               <Fragment key={item.href}>
-                <Link href={item.href} aria-current={active ? "page" : undefined}>
+                <Link href={item.href} aria-current={active ? "page" : undefined} onClick={closeNavOnPhone}>
                   <Icon name={NAV_ICONS[item.href] ?? "overview"} />
                   {item.label}
                 </Link>
