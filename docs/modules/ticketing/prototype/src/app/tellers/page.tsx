@@ -6,17 +6,28 @@ import { dateTimeManila } from "@/lib/format";
 import type { TellerAccess } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 
-// Teller Access (entry 70): the Operator Admin decides what each of its tellers may do. Tellers
-// who sold for the company show up on their own with everything allowed until changed here.
+// Teller Access (entries 70, 97): the Operator Admin controls its tellers' selling. Two switches
+// per teller: may sell (off stops them at the booth) and may refund or void. Reprint requests
+// and seat moves stay allowed. Tellers who sold for the company show up on their own.
 
-type Right = "sell" | "refund" | "reprint" | "move";
-const RIGHTS: { key: Right; label: string }[] = [
-  { key: "sell", label: "Sell" },
-  { key: "refund", label: "Refund / void" },
-  { key: "reprint", label: "Ask reprint" },
-  { key: "move", label: "Move seat" },
-];
-const has = (t: TellerAccess, key: Right) => (key === "move" ? t.move !== false : !!t[key]);
+/** A teller sells only when both on and allowed to sell. */
+const selling = (t: TellerAccess) => t.active && !!t.sell;
+
+function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full !p-0 transition disabled:opacity-40 ${on ? "bg-emerald-600" : "bg-slate-300"}`}
+    >
+      <span className={`inline-block h-5 w-5 shrink-0 rounded-full bg-white shadow transition ${on ? "translate-x-5" : "translate-x-0.5"}`} />
+    </button>
+  );
+}
 
 export default function TellerAccessPage() {
   const db = useDb();
@@ -44,7 +55,7 @@ export default function TellerAccessPage() {
 
   return (
     <div className="space-y-4">
-      <PageTitle sub="Set what each of your tellers may do and where. Changes apply on their next action.">Teller Access</PageTitle>
+      <PageTitle sub="Turn a teller off to stop them selling for you. Refunds and voids only for tellers you trust with cash. Changes apply on their next sale.">Teller Access</PageTitle>
 
       {flags.length > 0 && (
         <section className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4">
@@ -71,7 +82,7 @@ export default function TellerAccessPage() {
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">Add teller</button>
-        <p className="w-full text-xs text-slate-500">New tellers can sell and ask reprints. Turn on refunds once they are trained.</p>
+        <p className="w-full text-xs text-slate-500">New tellers can sell. Turn on refunds once they are trained.</p>
       </form>
 
       {error && (
@@ -85,62 +96,50 @@ export default function TellerAccessPage() {
           <thead className="text-left text-xs">
             <tr>
               <th className="px-3 py-2">Teller</th>
-              <th className="px-3 py-2">Counter</th>
-              {RIGHTS.map((r) => (
-                <th key={r.key} className="px-3 py-2 text-center">
-                  {r.label}
-                </th>
-              ))}
-              <th className="px-3 py-2 text-center">Access</th>
+              <th className="px-3 py-2">Booth</th>
+              <th className="px-3 py-2 text-center">Can sell</th>
+              <th className="px-3 py-2 text-center">Can refund / void</th>
             </tr>
           </thead>
           <tbody>
-            {tellers.map((t) => (
-              <tr key={t.name} className={`border-t border-slate-100 ${t.active ? "" : "bg-slate-50 text-slate-400"}`}>
-                <td className="px-3 py-2 font-medium">
-                  {t.name}
-                  {t.updatedBy && <div className="text-[11px] font-normal text-slate-500">Set by {t.updatedBy}</div>}
-                </td>
-                <td className="px-3 py-2">
-                  <select
-                    aria-label={`Counter for ${t.name}`}
-                    className="!mt-0 min-w-32 max-w-44"
-                    value={t.counterId ?? ""}
-                    onChange={(e) => save({ ...t, counterId: e.target.value || undefined })}
-                  >
-                    <option value="">Any of ours</option>
-                    {counters.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.code}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                {RIGHTS.map((r) => (
-                  <td key={r.key} className="px-3 py-2 text-center">
-                    <input
-                      type="checkbox"
-                      aria-label={`${r.label} for ${t.name}`}
-                      className="!mt-0 h-4 w-4"
-                      checked={has(t, r.key)}
-                      disabled={!t.active}
-                      onChange={(e) => save({ ...t, [r.key]: e.target.checked })}
-                    />
+            {tellers.map((t) => {
+              const on = selling(t);
+              return (
+                <tr key={t.name} className={`border-t border-slate-100 ${on ? "" : "bg-slate-50 text-slate-500"}`}>
+                  <td className="px-3 py-2 font-medium">
+                    {t.name}
+                    <div className="text-[11px] font-normal text-slate-500">
+                      {on ? "Selling" : "Stopped"}
+                      {t.updatedBy ? ` · set by ${t.updatedBy}` : ""}
+                    </div>
                   </td>
-                ))}
-                <td className="px-3 py-2 text-center">
-                  <button
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${t.active ? "bg-green-100 text-green-900" : "bg-slate-200 text-slate-600"}`}
-                    onClick={() => save({ ...t, active: !t.active })}
-                  >
-                    {t.active ? "On" : "Off"}
-                  </button>
-                </td>
-              </tr>
-            ))}
+                  <td className="px-3 py-2">
+                    <select
+                      aria-label={`Booth for ${t.name}`}
+                      className="!mt-0 min-w-32 max-w-44"
+                      value={t.counterId ?? ""}
+                      onChange={(e) => save({ ...t, counterId: e.target.value || undefined })}
+                    >
+                      <option value="">Any of our booths</option>
+                      {counters.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.code}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <Switch on={on} label={`${t.name} can sell`} onChange={(v) => save({ ...t, active: v, sell: v })} />
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <Switch on={!!t.refund} label={`${t.name} can refund or void`} disabled={!on} onChange={(v) => save({ ...t, refund: v })} />
+                  </td>
+                </tr>
+              );
+            })}
             {tellers.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
                   No tellers yet. Add one above.
                 </td>
               </tr>

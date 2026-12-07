@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 97 · Teller Access made simple (7 Dec)
+
+Asked: "idk the purpose of this, but i understand there should be a control from the operator's side in ticket selling of their tellers. maybe simpler"
+
+Purpose: the Operator Admin controls which of its tellers may sell its tickets, and at which booth.
+
+| Before | Now |
+|---|---|
+| Counter, Sell, Refund / void, Ask reprint, Move seat checkboxes, plus an Access On/Off button | **Booth**, **Can sell** switch, **Can refund / void** switch |
+
+- Can sell off stops the teller at the booth (Sell and Access together). The row turns grey and reads "Stopped".
+- Can refund / void stays off for new tellers until trained, and greys out while selling is off.
+- Reprint requests and seat moves stay allowed, with no setting.
+- Checked as Genesis Operator Admin: GNSIS Teller 2 switched off reads "Stopped · set by Demo Operator", then back on. Typecheck, lint, and the rules, status and booth tests pass.
+
 ## 96 · Live data from Trip Scheduling by default (7 Dec)
 
 Asked: "does the data flow from trip scheduling? make all real data coming from there. keep the demo data drop down."
