@@ -100,7 +100,10 @@ function TripTools({ trip }: { trip: Trip }) {
   );
 }
 
-export function TripList() {
+/** Keeps a picked day inside min and max (a teller's ±3 days, entry 94). */
+const clampDay = (d: string, min?: string, max?: string) => (min && d < min ? min : max && d > max ? max : d);
+
+export function TripList({ min, max }: { min?: string; max?: string } = {}) {
   const db = useDb();
   const [date, setDate] = useState(todayManila());
   const [destination, setDestination] = useState("");
@@ -136,7 +139,7 @@ export function TripList() {
         </label>
         <label>
           Date
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" value={date} min={min} max={max} onChange={(e) => setDate(clampDay(e.target.value || todayManila(), min, max))} />
         </label>
       </div>
 

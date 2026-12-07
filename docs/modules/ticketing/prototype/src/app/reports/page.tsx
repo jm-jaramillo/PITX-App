@@ -24,7 +24,8 @@ import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip, fareLabel } from "
 import { PageTitle } from "@/components/page-title";
 import { RouteDemandTable } from "@/components/route-demand";
 import { TripList } from "@/components/trip-list";
-import { PeriodPicker, periodTitle } from "@/components/period-picker";
+import { addDays } from "@/lib/seed";
+import { PeriodPicker, periodTitle, TELLER_CHOICES, TELLER_REPORT_DAYS } from "@/components/period-picker";
 
 // Reports (entry 35): Tickets Sold and Daily Trips merged in. One set of filters drives the
 // ticket list, passengers by route and the breakdowns. Farebox revenue = fares of tickets
@@ -134,6 +135,9 @@ export default function ReportsPage() {
   const isAdmin = role === "PITX Admin";
   const isTeller = role === "Teller";
   const money = !isTeller;
+  // A teller reports on today and 3 days either side only; Operator Admin and PITX Admin see any period (entry 94).
+  const minDay = isTeller ? addDays(today, -TELLER_REPORT_DAYS) : undefined;
+  const maxDay = isTeller ? addDays(today, TELLER_REPORT_DAYS) : undefined;
 
   const routeOf = (trip: Trip | undefined) => db.routes.find((r) => r.id === trip?.routeId);
   const tripOf = (t: Ticket) => db.trips.find((x) => x.id === t.tripId);
@@ -250,6 +254,7 @@ export default function ReportsPage() {
         <PeriodPicker
           value={{ from: f.from, to: f.to }}
           today={today}
+          {...(isTeller ? { choices: TELLER_CHOICES, min: minDay, max: maxDay } : {})}
           onChange={(p) => {
             setF({ ...f, from: p.from, to: p.to });
             setPage(0);
@@ -553,7 +558,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {tab === "Daily trips" && <TripList />}
+      {tab === "Daily trips" && <TripList min={minDay} max={maxDay} />}
 
       {/* This month against the months before (entry 66, moved from the Overview). */}
       {tab === "Month vs month" && !isTeller && <MonthRace db={db} today={today} companyId={companyId} showCompany={isAdmin && !companyId} />}

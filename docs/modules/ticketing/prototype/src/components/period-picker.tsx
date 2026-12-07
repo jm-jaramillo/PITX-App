@@ -30,12 +30,19 @@ export function periodPresets(today: string): { label: string; from: string; to:
     // Overview only (entry 66): trips ahead, for advance bookings.
     { label: "Tomorrow", from: addDays(today, 1), to: addDays(today, 1) },
     { label: "Next 7 days", from: addDays(today, 1), to: addDays(today, 7) },
+    // Teller Reports only (entry 94): today and 3 days either side.
+    { label: "Last 3 days", from: addDays(today, -3), to: today },
+    { label: "Next 3 days", from: today, to: addDays(today, 3) },
+    { label: "All 7 days (±3)", from: addDays(today, -3), to: addDays(today, 3) },
   ];
 }
 
 /** Reports and Terminal Fees: history. */
 export const REPORT_CHOICES = ["Today", "Yesterday", "This week", "Last 7 days", "This month", "Last month"];
 /** Overview (entry 66): the last week to the week ahead. Older history is in Reports. */
+/** A teller's Reports (entry 94): today and 3 days before and after, nothing older. */
+export const TELLER_REPORT_DAYS = 3;
+export const TELLER_CHOICES = ["Today", "Yesterday", "Tomorrow", "Last 3 days", "Next 3 days", "All 7 days (±3)"];
 export const OVERVIEW_CHOICES = ["Today", "Yesterday", "Last 7 days", "Tomorrow", "Next 7 days"];
 
 /** "Today", "Yesterday", "This month"... or the dates themselves. */
@@ -83,6 +90,8 @@ export function PeriodPicker({
   onChange,
   choices = REPORT_CHOICES,
   allowCustom = true,
+  min,
+  max,
   className = "",
 }: {
   value: Period;
@@ -90,8 +99,12 @@ export function PeriodPicker({
   onChange: (next: Period) => void;
   choices?: string[];
   allowCustom?: boolean;
+  /** Earliest and latest day that can be picked (entry 94). */
+  min?: string;
+  max?: string;
   className?: string;
 }) {
+  const clamp = (d: string) => (min && d < min ? min : max && d > max ? max : d);
   const presets = periodPresets(today).filter((p) => choices.includes(p.label));
   // On the 1st, Today and This month are the same dates: pick the first.
   const active = presets.find((p) => p.from === value.from && p.to === value.to)?.label ?? "";
@@ -129,8 +142,12 @@ export function PeriodPicker({
             aria-label="From"
             className="!w-auto rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
             value={value.from}
+            min={min}
             max={value.to}
-            onChange={(e) => onChange({ from: e.target.value || today, to: value.to < (e.target.value || today) ? e.target.value || today : value.to })}
+            onChange={(e) => {
+              const from = clamp(e.target.value || today);
+              onChange({ from, to: value.to < from ? from : value.to });
+            }}
           />
           <span className="text-slate-500">to</span>
           <input
@@ -139,7 +156,8 @@ export function PeriodPicker({
             className="!w-auto rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
             value={value.to}
             min={value.from}
-            onChange={(e) => onChange({ from: value.from, to: e.target.value || today })}
+            max={max}
+            onChange={(e) => onChange({ from: value.from, to: clamp(e.target.value || today) })}
           />
         </>
       )}

@@ -37,6 +37,18 @@ sections 2 and 3).
 
 ---
 
+## 94 · Teller Reports: today and 3 days either side (7 Dec)
+
+Asked: "maybe the operator admin can access multiple data, but for the teller only the today +-3 days (for the report only)"
+
+| Who | Report period |
+|---|---|
+| Teller | **Today, Yesterday, Tomorrow, Last 3 days, Next 3 days, All 7 days (±3)**, or custom dates inside today ±3 days. Daily trips is held to the same 7 days |
+| Operator Admin, PITX Admin | Unchanged: Today to Last month, plus any custom dates |
+
+- Reports only. Other teller pages are unchanged.
+- Checked in the browser: GNSIS Teller 1 on 7 Dec gets the 6 choices, custom dates run 4 to 10 Dec only. Typecheck and lint pass.
+
 ## 93 · Simpler teller Reports, Teller Monitoring by booth (7 Dec)
 
 Asked: "in this teller report, they should focus on their operator so no regional filter, make this dashboarrd simpler", "i want this collapsible. so L1 and L2 are tellers and specific booths", "Teller Monitor = Teller Monitoring"
