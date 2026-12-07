@@ -1763,7 +1763,9 @@ export function validateTicket(code: string, today: string): ValidationResult {
     tickets: current.tickets.map((t) => (t.id === boarded.id ? boarded : t)),
     audit: [
       ...current.audit,
-      { ...entry(current, "Boarded", `${boarded.ticketNo}, ${trip.tripNo}`, { ticketId: boarded.id }), by: "Automated gate" },
+      current.session
+        ? entry(current, "Boarded", `${boarded.ticketNo}, ${trip.tripNo} (QR scan)`, { ticketId: boarded.id })
+        : { ...entry(current, "Boarded", `${boarded.ticketNo}, ${trip.tripNo}`, { ticketId: boarded.id }), by: "Automated gate" },
     ],
   });
   return { ok: true, message: `Valid. Seat ${boarded.seatNo}, boarding at bay ${trip.bay || "-"}.`, ticket: boarded };
@@ -1846,7 +1848,11 @@ export const DEMO_PIN = "1234";
 
 /** Sample staff for every sample company, so the demo can start shifts (entry 99). */
 function withDemoStaff(data: Db): Db {
-  if (data.source === "pitx" || data.staff) return data;
+  if (data.source === "pitx") return data;
+  // Demo data from before entry 107 has staff but no shift history: add the sample shifts once.
+  if (data.staff) {
+    return (data.shifts ?? []).some((x) => x.id.startsWith("demo-shift-")) ? data : { ...data, shifts: [...demoShifts(data, data.staff), ...(data.shifts ?? [])] };
+  }
   const staff: TellerStaff[] = data.companies.flatMap((c) =>
     [0, 1, 2].map((n) => ({
       id: `staff-${c.id}-${n + 1}`,
@@ -1858,7 +1864,45 @@ function withDemoStaff(data: Db): Db {
       failedTries: 0,
     })),
   );
-  return { ...data, staff };
+  return { ...data, staff, shifts: [...demoShifts(data, staff), ...(data.shifts ?? [])] };
+}
+
+/**
+ * Sample clock-ins for the last 6 days (entry 107): at each company's first counter, an
+ * opening shift (about 5:30 AM to 1:30 PM) and a closing shift (about 1:30 PM to 9:30 PM),
+ * the 3 sample staff taking turns. All ended; none today.
+ */
+function demoShifts(data: Db, staff: TellerStaff[]): TellerShift[] {
+  const today = todayManila();
+  const at = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+08:00`).toISOString();
+  const out: TellerShift[] = [];
+  for (const c of data.companies) {
+    const team = staff.filter((p) => p.companyId === c.id);
+    const profile = companyTellers(data, c.id).find((t) => t.counterId);
+    if (!profile || team.length < 2) continue;
+    for (let d = 6; d >= 1; d--) {
+      const date = addDays(today, -d);
+      const wobble = (n: number) => String((c.code.length * 7 + d * 3 + n) % 12).padStart(2, "0");
+      const plan = [
+        { p: team[d % team.length], from: `05:${String(24 + Number(wobble(1))).padStart(2, "0")}`, to: `13:${String(28 + Number(wobble(2))).padStart(2, "0")}` },
+        { p: team[(d + 1) % team.length], from: `13:${String(30 + Number(wobble(3))).padStart(2, "0")}`, to: `21:${String(20 + Number(wobble(4))).padStart(2, "0")}` },
+      ];
+      for (const [i, x] of plan.entries()) {
+        out.push({
+          id: `demo-shift-${c.id}-${date}-${i}`,
+          date,
+          companyId: c.id,
+          teller: profile.name,
+          counterId: profile.counterId,
+          idNo: x.p.idNo,
+          staffName: x.p.name,
+          startedAt: at(date, x.from),
+          endedAt: at(date, x.to),
+        });
+      }
+    }
+  }
+  return out;
 }
 
 /** The shift open now at the signed-in teller profile. */
@@ -2202,4 +2246,18 @@ export function setBoothCounters(counterId: string, count: number): string | nul
     audit: [...current.audit, entry(current, "Booth counters set", `${booth.description}: ${count} counters`)],
   });
   return null;
+}
+
+// ---- Timekeeping (entry 107) ----
+
+/** Minutes between clock in and clock out; an open shift counts to now. */
+export function shiftMinutes(x: TellerShift, now = Date.now()): number {
+  return Math.max(0, Math.round(((x.endedAt ? Date.parse(x.endedAt) : now) - Date.parse(x.startedAt)) / 60000));
+}
+
+/** A company's shifts from one date to another, newest first. */
+export function companyShifts(data: Db, companyId: string, from: string, to: string): TellerShift[] {
+  return (data.shifts ?? [])
+    .filter((x) => x.companyId === companyId && x.date >= from && x.date <= to)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }

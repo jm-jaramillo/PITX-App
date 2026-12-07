@@ -37,6 +37,39 @@ sections 2 and 3).
 
 ---
 
+## 108 · Scan Boarding Pass, a phone QR scanner for PITX (7 Dec)
+
+Asked: "add a module to pitx cashier to like scan the boarding pass, maybe using a phone as an app and it reads the qr."
+
+- New **Scan Boarding Pass** page for PITX Cashier and PITX Admin, made for a phone.
+- **Start camera** opens the back camera, with a frame to aim at the boarding pass QR (the QR holds the ticket no.). The phone vibrates on each read.
+- The result is shown big:
+  - **BOARD ✓** (green) with the passenger, seat, trip time and destination. The ticket is marked **Boarded** at once.
+  - **STOP ✕** (red) with the reason: already boarded, wrong date, voided, trip departed or cancelled, too early, check-in closed, or not found.
+- The same QR held in front of the camera counts once (4 seconds apart).
+- **Or type the ticket no.** for a torn or dim pass.
+- **This session** lists the last 20 scans with OK or NO and the time.
+- Reads QRs with the phone's own reader where it has one (Chrome on Android). Elsewhere (iPhone) it uses **jsQR**, a small open-source QR reader (Apache-2.0, added to the prototype's packages).
+- The audit log names who scanned ("(QR scan)") instead of "Automated gate".
+- **As an app**: open the page on the phone, then use **Add to Home Screen**. The camera needs the site (https), not a plain file.
+- Checked:
+  - On a phone-size screen, as PITX Cashier, a typed ticket shows STOP for "Already boarded" and for "Wrong date".
+  - A new test boards a valid ticket, names the scanner in the audit and refuses the second scan.
+  - The camera itself was not tried, since the preview browser has no camera.
+
+## 107 · Timekeeping for operators (7 Dec)
+
+Asked: "add a module in operator to their timekeeping of employees."
+
+- New **Timekeeping** page for the Operator Admin. Start shift is each person's clock in and End shift their clock out, so the shift log is the time log.
+- Period: **Today**, **Last 7 days**, **Last 15 days**, **Last 30 days**, or any From and To dates. Pick one staff or everyone.
+- Cards: **Hours worked** (people, shifts), **On shift now**, and **Left open** (no clock out, ended when the next shift started, so the hours need checking).
+- **Per person**: days, shifts, hours, average per shift, tickets sold. On shift and left open are flagged.
+- **Every shift**: date, staff and ID no., counter, clock in, clock out, hours and tickets.
+- **Download CSV** for payroll: date, ID no., name, counter, clock in, clock out, hours (decimal), tickets and note.
+- Demo data gets sample shifts for the last 6 days: an opening shift (about 5:30 AM to 1:30 PM) and a closing shift (about 1:30 PM to 9:30 PM) at each company's first counter, with the 3 sample staff taking turns. Sample sales from before shifts aren't tied to a person, so past shifts show 0 tickets.
+- Checked in the browser as the GNSIS Operator Admin: 3 people, 96h 52m over the last 7 days, the person on shift shown. A new test checks the history, newest-first order and about 8-hour shifts.
+
 ## 106 · Refund and void come with selling (7 Dec)
 
 Asked: "basically tellers can both refund and void, i dont think we need to split that function pa."
