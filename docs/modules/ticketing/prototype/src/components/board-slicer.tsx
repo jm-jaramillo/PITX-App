@@ -15,7 +15,7 @@ const pill = (on: boolean) =>
  * Ticket Availability's slicers as a sub-menu under its sidebar link (entry 86): route group,
  * booth and full screen. All routes and All booths clear a pick (entry 87).
  */
-export function BoardSlicer({ db }: { db: Db }) {
+export function BoardSlicer({ db, onPick }: { db: Db; onPick?: () => void }) {
   const { group, booth } = useBoardFilter();
   const { groups, inGroup, shown } = boardView(db, booth, group);
   const booths = db.counters.filter((c) => c.status === "Active" && !c.kiosk);
@@ -30,7 +30,10 @@ export function BoardSlicer({ db }: { db: Db }) {
             type="button"
             role="tab"
             aria-selected={shown === id}
-            onClick={() => setBoardFilter({ group: id })}
+            onClick={() => {
+              setBoardFilter({ group: id });
+              onPick?.();
+            }}
             className={`flex items-center justify-between ${pill(shown === id)}`}
           >
             <span>{label}</span>
@@ -41,7 +44,10 @@ export function BoardSlicer({ db }: { db: Db }) {
       <p className={`${HEAD} mt-2`}>Booth</p>
       {/* Each booth with its floor and what it sells, in view without opening anything (entry 87). */}
       <div role="tablist" aria-label="Booth" className="flex flex-col gap-0.5">
-        <button type="button" role="tab" aria-selected={!booth} onClick={() => setBoardFilter({ booth: "" })} className={pill(!booth)}>
+        <button type="button" role="tab" aria-selected={!booth} onClick={() => {
+            setBoardFilter({ booth: "" });
+            onPick?.();
+          }} className={pill(!booth)}>
           All booths
         </button>
         {booths.map((c) => (
@@ -50,7 +56,10 @@ export function BoardSlicer({ db }: { db: Db }) {
             type="button"
             role="tab"
             aria-selected={booth === c.id}
-            onClick={() => setBoardFilter({ booth: c.id })}
+            onClick={() => {
+              setBoardFilter({ booth: c.id });
+              onPick?.();
+            }}
             className={pill(booth === c.id)}
           >
             <span className="block">
@@ -65,7 +74,10 @@ export function BoardSlicer({ db }: { db: Db }) {
       </div>
       <button
         type="button"
-        onClick={requestBoardFullscreen}
+        onClick={() => {
+          requestBoardFullscreen();
+          onPick?.();
+        }}
         className="mt-2 rounded-xl border border-[var(--bar-rule)] px-3 py-1.5 text-left font-semibold text-[var(--bar-text)] hover:bg-[var(--bar-chip)] hover:text-white"
       >
         ⛶ Full screen

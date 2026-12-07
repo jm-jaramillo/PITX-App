@@ -447,7 +447,10 @@ function Shell({ children }: { children: ReactNode }) {
                   {item.label}
                 </Link>
                 {/* Ticket Availability's slicers open under its link (entry 86). */}
-                {active && item.href === "/availability" && <BoardSlicer db={db} />}
+                {active && item.href === "/availability" && (
+                  // On a phone the menu covers the board: close it after a pick (entry 88).
+                  <BoardSlicer db={db} onPick={() => window.innerWidth < 860 && toggleNav()} />
+                )}
               </Fragment>
             );
           })}
@@ -461,7 +464,7 @@ function Shell({ children }: { children: ReactNode }) {
             type="button"
             aria-label="Open menu"
             onClick={toggleNav}
-            className="no-print fixed left-2 top-2 z-40 rounded-full bg-[var(--bar)] px-3 py-1.5 text-white opacity-70 shadow hover:opacity-100"
+            className="no-print fixed bottom-4 right-4 z-40 rounded-full bg-[var(--bar)] px-4 py-2.5 text-lg text-white opacity-90 shadow-lg hover:opacity-100 sm:bottom-auto sm:right-auto sm:left-2 sm:top-2 sm:px-3 sm:py-1.5 sm:text-base sm:opacity-70"
           >
             &#9776;
           </button>

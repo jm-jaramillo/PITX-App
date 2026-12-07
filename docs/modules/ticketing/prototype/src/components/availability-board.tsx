@@ -128,36 +128,54 @@ export function AvailabilityBoard({ db }: { db: Db }) {
   // North to south by group, then A to Z (entry 87).
   const rank = (d: string) => (ROUTE_GROUPS as readonly string[]).indexOf(routeGroupOf(d) ?? "Other");
   const destinations = [...new Set(trips.map(destinationOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  /** A destination's trips by time, with what each row shows (wide table and phone rows). */
+  const rowsFor = (d: string) =>
+    trips
+      .filter((t) => destinationOf(t) === d)
+      .sort((a, b) => a.time.localeCompare(b.time))
+      .map((t) => {
+        const { status, left } = ticketAvailability(db, t);
+        const soldOut = status === "Sold Out";
+        return {
+          t,
+          company: db.companies.find((c) => c.id === tripCompanyId(db, t)),
+          bus: db.buses.find((b) => b.id === t.busId),
+          look: BOARD[status],
+          soldOut,
+          seats: soldOut ? "Sold Out" : status === "On-Hold" ? "-" : left,
+        };
+      });
 
   return (
     <div className="space-y-3">
       {/* Sizes grow with the screen width (vw), so a wall screen shows it large. */}
       <div ref={screen} className="pids overflow-auto" style={{ background: RED }}>
-        <div className="min-w-[900px] px-[clamp(0.5rem,0.8vw,1.25rem)] pb-[clamp(0.5rem,0.8vw,1.25rem)] text-white">
+        {/* Phones (entry 88): no 900px minimum, a stacked heading and one compact row per trip. */}
+        <div className="px-2 pb-2 text-white sm:min-w-[900px] sm:px-[clamp(0.5rem,0.8vw,1.25rem)] sm:pb-[clamp(0.5rem,0.8vw,1.25rem)]">
           {/* Stays at the top of the board while the trips scroll under it. */}
           <div
-            className="sticky top-0 z-10 grid grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-1 pt-[clamp(0.5rem,0.8vw,1.25rem)] pb-2"
+            className="sticky top-0 z-10 grid grid-cols-1 items-center gap-2 px-1 pb-2 pt-2 sm:grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] sm:gap-4 sm:pt-[clamp(0.5rem,0.8vw,1.25rem)]"
             style={{ background: RED }}
           >
-            <div>
+            <div className="flex justify-center sm:block">
               {/* White logo: the red PITX letters don't show on the red board. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={asset("/brand/pitx-horizontal-on-dark.png")}
                 alt="PITX, Parañaque Integrated Terminal Exchange"
-                className="h-[clamp(2.75rem,3vw,4rem)] w-auto max-w-none shrink-0 brightness-0 invert"
+                className="h-8 w-auto max-w-full shrink-0 brightness-0 invert sm:h-[clamp(2.75rem,3vw,4rem)] sm:max-w-none"
               />
             </div>
             <div className="text-center">
-              <div className="text-[clamp(1.6rem,2.4vw,3.25rem)] font-black uppercase leading-none tracking-tight whitespace-nowrap">Ticket Availability</div>
-              <div className="mt-1 text-[clamp(0.85rem,1vw,1.4rem)] font-semibold uppercase tracking-wider">
+              <div className="whitespace-nowrap text-xl font-black uppercase leading-none tracking-tight sm:text-[clamp(1.6rem,2.4vw,3.25rem)]">Ticket Availability</div>
+              <div className="mt-1 text-sm font-semibold uppercase tracking-wider sm:text-[clamp(0.85rem,1vw,1.4rem)]">
                 {label}
                 {counter ? ` · ${counter.code}` : ""}
               </div>
             </div>
-            <div className="flex flex-col items-end gap-1.5 text-[clamp(0.75rem,0.85vw,1.15rem)]">
+            <div className="flex flex-col items-center gap-1 text-xs sm:items-end sm:gap-1.5 sm:text-[clamp(0.75rem,0.85vw,1.15rem)]">
               {/* Slim legend on the red, not a white box. */}
-              <ul className="flex flex-wrap justify-end gap-x-3 gap-y-1 font-bold">
+              <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 font-bold sm:justify-end">
                 {LEGEND.map((l) => (
                   <li key={l.label} className="flex items-center gap-1.5">
                     <span className="h-[0.9em] w-[1.4em] border border-white" style={{ background: l.swatch }} />
@@ -165,24 +183,56 @@ export function AvailabilityBoard({ db }: { db: Db }) {
                   </li>
                 ))}
               </ul>
-              <div className="whitespace-nowrap text-[clamp(0.9rem,1.05vw,1.5rem)] font-semibold">
+              <div className="whitespace-nowrap text-sm font-semibold sm:text-[clamp(0.9rem,1.05vw,1.5rem)]">
                 <Clock />
               </div>
             </div>
           </div>
 
           {destinations.length === 0 && (
-            <p className="border-2 border-black px-3 py-8 text-center text-[clamp(1.1rem,1.6vw,2.25rem)] font-semibold" style={{ background: NAVY }}>
+            <p className="border-2 border-black px-3 py-8 text-center text-base font-semibold sm:text-[clamp(1.1rem,1.6vw,2.25rem)]" style={{ background: NAVY }}>
               No more {shown === "All" ? "" : `${shown} `}trips today{counter ? ` at ${counter.description}` : ""}.
             </p>
           )}
 
           {destinations.map((d) => (
             <section key={d} className="border-2 border-black">
-              <h3 className="py-1 text-center text-[clamp(1.35rem,2vw,2.75rem)] font-bold uppercase leading-tight" style={{ background: NAVY }}>
+              <h3 className="px-2 py-1 text-center text-lg font-bold uppercase leading-tight sm:text-[clamp(1.35rem,2vw,2.75rem)]" style={{ background: NAVY }}>
                 {d}
               </h3>
-              <table className="w-full table-fixed text-left">
+              {/* Phone rows (entry 88): company and bus, time, then seats and status. */}
+              <ul className="sm:hidden">
+                {rowsFor(d).map(({ t, company, bus, look, soldOut, seats }, i) => (
+                  <li
+                    key={t.id}
+                    className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-2 py-1.5 text-slate-900"
+                    style={{ background: i % 2 ? "#b4b4b4" : "#c8c8c8" }}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-7 w-12 shrink-0 items-center justify-center bg-white p-0.5 text-[10px]">
+                        <CompanyLogo company={company} className="h-full w-full object-contain" />
+                      </span>
+                      <span className="min-w-0 leading-tight">
+                        <span className="block truncate text-sm font-bold">{company?.code}</span>
+                        <span className="block text-[11px] font-semibold text-slate-600">{bus ? (bus.aircon ? "A/C" : "Ordinary") : "-"}</span>
+                      </span>
+                    </span>
+                    <span className="text-sm font-bold tabular-nums" style={{ color: soldOut ? look.color : "#14145a" }}>
+                      {time12(t.time)}
+                    </span>
+                    <span className="w-[5.5rem] text-right leading-tight">
+                      <span className="block text-sm font-bold tabular-nums" style={{ color: soldOut ? look.color : "#14145a" }}>
+                        {seats}
+                        {typeof seats === "number" && <span className="text-[11px] font-semibold"> left</span>}
+                      </span>
+                      <span className="block text-[11px] font-bold" style={{ color: look.color }}>
+                        {look.label}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <table className="hidden w-full table-fixed text-left sm:table">
                 <thead className="text-[clamp(0.8rem,0.9vw,1.25rem)] font-bold" style={{ background: MAROON }}>
                   <tr>
                     <th className="w-[30%] px-2 py-1">Company</th>
@@ -193,15 +243,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
                   </tr>
                 </thead>
                 <tbody className="text-[clamp(1.1rem,1.6vw,2.25rem)] font-bold">
-                  {trips
-                    .filter((t) => destinationOf(t) === d)
-                    .sort((a, b) => a.time.localeCompare(b.time))
-                    .map((t, i) => {
-                      const company = db.companies.find((c) => c.id === tripCompanyId(db, t));
-                      const bus = db.buses.find((b) => b.id === t.busId);
-                      const { status, left } = ticketAvailability(db, t);
-                      const look = BOARD[status];
-                      const soldOut = status === "Sold Out";
+                  {rowsFor(d).map(({ t, company, bus, look, soldOut, seats }, i) => {
                       return (
                         <tr key={t.id} className="text-slate-900" style={{ background: i % 2 ? "#b4b4b4" : "#c8c8c8" }}>
                           <td className="px-0 py-0">
@@ -217,7 +259,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
                             {time12(t.time)}
                           </td>
                           <td className="px-1 tabular-nums" style={{ color: soldOut ? look.color : "#14145a" }}>
-                            {soldOut ? "Sold Out" : status === "On-Hold" ? "-" : left}
+                            {seats}
                           </td>
                           <td className="px-1" style={{ color: look.color }}>
                             {look.label}

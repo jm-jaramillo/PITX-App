@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 88 · Ticket Availability on phones (7 Dec)
+
+Asked: "i want it mobile friendly"
+
+| | Before (phone, 375px) | Now |
+|---|---|---|
+| Board width | Fixed 900px: destination names and seats left were off the screen | Fits the phone, no sideways scrolling |
+| Board heading | Logo, title and legend in one wide row | Stacked: logo, TICKET AVAILABILITY, group and booth, legend, date and clock |
+| Trip rows | 5-column table | One compact row per trip: logo, company and A/C or Ordinary, time, then seats left and status |
+| Menu button | Top-left, over the logo | Bottom-right, bigger, easy to reach with a thumb (desktop keeps it top-left) |
+| Picking a group or booth | Menu stayed open over the board | Menu closes after a pick, back to the board |
+
+- Screens 640px and wider keep the wall-board table as before.
+- Checked on a 375px phone view: Ticket Availability, Book a Trip (search, trip list, seat map) and My Trips have no sideways scrolling. Typecheck, lint and all 14 test sets pass.
+
 ## 87 · Ticket Availability: All routes, north-to-south order, booths as 2F with routes, menu hides the top bar (7 Dec)
 
 Asked: "why on web its not hiding the strip bar burger left? also, maybe there should be option to view all routes, i cant leave the slicer. also, sort it (north, labazon, mindoro, bicol, visayas, mindanao). also the ticket booth - second floor can be 2F and the route it serves should be visible instantly. northern routes = North Luzon, Tickets Availability = Ticket Availability"
