@@ -25,7 +25,15 @@ export default function TellerProfilesPage() {
     setError(createTellerProfile(companyId, counterId));
   }
 
-  const shown = companies.filter((c) => !filter || c.id === filter);
+  // Every profile with its company, grouped by booth in PITX order; no booth set goes last (entry 101).
+  const all = companies
+    .filter((c) => !filter || c.id === filter)
+    .flatMap((company) => companyTellers(db, company.id).map((t) => ({ company, t })));
+  const byName = (x: (typeof all)[number], y: (typeof all)[number]) => x.company.code.localeCompare(y.company.code) || x.t.name.localeCompare(y.t.name, undefined, { numeric: true });
+  const groups = [
+    ...booths.map((b) => ({ id: b.id, label: `${b.description} (${b.code})`, rows: all.filter((r) => r.t.counterId === b.id).sort(byName) })),
+    { id: "none", label: "No booth set", rows: all.filter((r) => !r.t.counterId || !booths.some((b) => b.id === r.t.counterId)).sort(byName) },
+  ].filter((g) => g.rows.length);
   return (
     <div className="space-y-4">
       <PageTitle sub="Make a teller profile for each booth account an operator leases. The operator adds its staff, who sign in to the profile with their ID no. and PIN.">
@@ -89,62 +97,66 @@ export default function TellerProfilesPage() {
               <th className="px-3 py-2 text-right">Profile</th>
             </tr>
           </thead>
-          {shown.map((c) => {
-            const list = companyTellers(db, c.id);
-            if (!list.length) return null;
-            return (
-              <tbody key={c.id}>
-                <tr className="border-t border-slate-200 bg-slate-50">
-                  <td colSpan={5} className="px-3 py-2">
-                    <span className="flex items-center gap-2 font-semibold">
-                      <CompanyMark company={c} size={24} />
-                      {properCase(c.name)}
-                      <span className="text-xs font-normal text-slate-500">· {list.length} teller profile{list.length === 1 ? "" : "s"}</span>
-                    </span>
-                  </td>
-                </tr>
-                {list.map((t) => {
-                  const now = shiftAt(db, c.id, t.name);
-                  return (
-                    <tr key={t.name} className={`border-t border-slate-100 ${t.closed ? "bg-slate-50 text-slate-500" : ""}`}>
-                      <td className="px-3 py-2 pl-10 font-medium">{t.name}</td>
-                      <td className="px-3 py-2">
-                        <select
-                          aria-label={`Booth for ${t.name}`}
-                          className="!mt-0 !w-auto"
-                          value={t.counterId ?? ""}
-                          onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterId: e.target.value }))}
-                        >
-                          <option value="" disabled>
-                            Pick a booth
+          {/* Grouped by booth, TB1 first (entry 101), each profile with its bus company. */}
+          {groups.map((g) => (
+            <tbody key={g.id}>
+              <tr className="border-t border-slate-200 bg-slate-50">
+                <td colSpan={5} className="px-3 py-2">
+                  <span className="font-semibold">{g.label}</span>
+                  <span className="text-xs text-slate-500">
+                    {" "}
+                    · {g.rows.length} teller profile{g.rows.length === 1 ? "" : "s"} · {new Set(g.rows.map((r) => r.company.id)).size} bus compan
+                    {new Set(g.rows.map((r) => r.company.id)).size === 1 ? "y" : "ies"}
+                  </span>
+                </td>
+              </tr>
+              {g.rows.map(({ company: c, t }) => {
+                const now = shiftAt(db, c.id, t.name);
+                return (
+                  <tr key={`${c.id}|${t.name}`} className={`border-t border-slate-100 ${t.closed ? "bg-slate-50 text-slate-500" : ""}`}>
+                    <td className="px-3 py-2 pl-6">
+                      <span className="flex items-center gap-2 font-medium">
+                        <CompanyMark company={c} size={24} />
+                        {t.name}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <select
+                        aria-label={`Booth for ${t.name}`}
+                        className="!mt-0 !w-auto"
+                        value={t.counterId ?? ""}
+                        onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterId: e.target.value }))}
+                      >
+                        <option value="" disabled>
+                          Pick a booth
+                        </option>
+                        {booths.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.code}
                           </option>
-                          {booths.map((b) => (
-                            <option key={b.id} value={b.id}>
-                              {b.code}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-3 py-2">{t.closed ? "-" : t.active && t.sell ? (t.refund ? "Sells, refunds" : "Sells") : "Stopped by operator"}</td>
-                      <td className="px-3 py-2">{now ? `${now.staffName} · ${now.idNo}` : <span className="text-slate-400">Nobody</span>}</td>
-                      <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          className={`rounded border px-2.5 py-1 text-xs font-semibold ${t.closed ? "border-slate-300" : "border-red-300 text-red-700"}`}
-                          onClick={() => {
-                            if (!t.closed && !window.confirm(`Close ${t.name}? It stops selling at once and ends any open shift.`)) return;
-                            setError(savePitxProfile(c.id, t.name, { closed: !t.closed }));
-                          }}
-                        >
-                          {t.closed ? "Reopen" : "Close"}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            );
-          })}
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2">{t.closed ? "-" : t.active && t.sell ? (t.refund ? "Sells, refunds" : "Sells") : "Stopped by operator"}</td>
+                    <td className="px-3 py-2">{now ? `${now.staffName} · ${now.idNo}` : <span className="text-slate-400">Nobody</span>}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        className={`rounded border px-2.5 py-1 text-xs font-semibold ${t.closed ? "border-slate-300" : "border-red-300 text-red-700"}`}
+                        onClick={() => {
+                          if (!t.closed && !window.confirm(`Close ${t.name}? It stops selling at once and ends any open shift.`)) return;
+                          setError(savePitxProfile(c.id, t.name, { closed: !t.closed }));
+                        }}
+                      >
+                        {t.closed ? "Reopen" : "Close"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))
+          }
         </table>
       </div>
     </div>

@@ -28,10 +28,21 @@ function PinForm({
 }) {
   const [id, setId] = useState(idNo ?? "");
   const [pin, setPin] = useState("");
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
     onSubmit(id, pin);
     setPin("");
+  }
+  /** Keypad tap (entry 101): the 4th digit submits when the ID no. is in. */
+  function press(key: string) {
+    if (key === "clear") return setPin("");
+    if (key === "back") return setPin((p) => p.slice(0, -1));
+    const next = (pin + key).slice(0, 4);
+    setPin(next);
+    if (next.length === 4 && id.trim()) {
+      onSubmit(id, next);
+      setPin("");
+    }
   }
   return (
     <form onSubmit={submit} className="mx-auto mt-8 max-w-sm space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -39,26 +50,41 @@ function PinForm({
       <p className="text-sm text-slate-600">{note}</p>
       <label className="block">
         ID no.
-        <input value={id} onChange={(e) => setId(e.target.value)} disabled={!!idNo} autoComplete="off" required autoFocus={!idNo} />
+        <input value={id} onChange={(e) => setId(e.target.value)} disabled={!!idNo} autoComplete="off" required autoFocus={!idNo} className="!text-lg" />
       </label>
-      <label className="block">
-        PIN
+      <div>
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">PIN</p>
+        {/* PIN dots, then a keypad for the touch screen (entry 101). A keyboard still types. */}
         <input
+          aria-label="PIN"
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
           type="password"
-          inputMode="numeric"
+          inputMode="none"
           autoComplete="off"
-          required
+          className="!text-center !text-2xl !tracking-[0.6em]"
           autoFocus={!!idNo}
         />
-      </label>
+        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="PIN keypad">
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "back"].map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => press(k)}
+              aria-label={k === "clear" ? "Clear PIN" : k === "back" ? "Delete last digit" : k}
+              className={`rounded-xl border-2 border-slate-200 bg-white py-3.5 font-semibold active:bg-slate-100 ${k.length === 1 ? "text-2xl" : "text-sm text-slate-600"}`}
+            >
+              {k === "clear" ? "Clear" : k === "back" ? "⌫" : k}
+            </button>
+          ))}
+        </div>
+      </div>
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
       )}
-      <button className="w-full rounded-lg bg-brand px-4 py-2.5 font-semibold text-white">{idNo ? "Unlock" : "Start shift"}</button>
+      <button className="w-full rounded-xl bg-brand px-4 py-3.5 text-lg font-semibold text-white">{idNo ? "Unlock" : "Start shift"}</button>
       {hint && <p className="text-xs text-slate-500">{hint}</p>}
     </form>
   );
@@ -156,7 +182,7 @@ function EndShiftForm({ name, onClose }: { name: string; onClose: () => void }) 
         </p>
         <label className="block">
           Cash you counted (PHP)
-          <input type="number" min={0} step="any" value={count} onChange={(e) => setCount(e.target.value)} autoFocus />
+          <input type="number" inputMode="decimal" min={0} step="any" value={count} onChange={(e) => setCount(e.target.value)} autoFocus className="!text-2xl" />
         </label>
         {error && (
           <p role="alert" className="text-sm text-red-700">
@@ -164,10 +190,10 @@ function EndShiftForm({ name, onClose }: { name: string; onClose: () => void }) 
           </p>
         )}
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} className="flex-1 rounded-lg border border-slate-300 px-4 py-2 font-semibold">
+          <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-slate-300 px-4 py-3.5 font-semibold">
             Cancel
           </button>
-          <button className="flex-1 rounded-lg bg-brand px-4 py-2 font-semibold text-white">End shift</button>
+          <button className="flex-1 rounded-xl bg-brand px-4 py-3.5 font-semibold text-white">End shift</button>
         </div>
       </form>
     </div>
@@ -186,7 +212,7 @@ export function ShiftBadge({ db }: { db: Db }) {
       </span>
       <button
         type="button"
-        className="rounded-full bg-white px-2.5 py-1 font-semibold text-slate-700 shadow-sm hover:text-red-700"
+        className="rounded-full bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:text-red-700"
         onClick={() => setEnding(true)}
       >
         End shift

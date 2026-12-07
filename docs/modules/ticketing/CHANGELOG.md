@@ -37,6 +37,31 @@ sections 2 and 3).
 
 ---
 
+## 101 · Touch-first teller screens, Teller Profiles by booth (7 Dec)
+
+Asked: "the interface of teller is more of a touch screen device. improve interface with that in mind. in admin pitx, sort the teller by counter, not by bus company."
+
+**Teller screens (touch)**
+
+- Every Teller screen gets bigger tap targets: fields and dropdowns are at least 48px tall with 16px text, buttons at least 44px, bigger sidebar links.
+- **Start your shift**: PIN keypad (1 to 9, Clear, 0, delete). The 4th digit signs in on its own once the ID is entered.
+- **Onsite Ticketing**:
+  - Day buttons: Today, Tomorrow, the day after, plus Other date.
+  - Trips are big tiles (time, destination, seats left), not a dropdown. Tap again to unpick.
+  - Bigger Destination and Time chips.
+  - Bigger seat map (seats about 58 x 51px).
+  - Quick cash buttons: Exact, ₱100, ₱500, ₱1,000 (rounded up to cover the total), with change shown.
+  - Bigger Record payment button.
+- On shift badge and End shift are bigger too. Other roles keep the normal desktop sizes.
+
+**Teller Profiles (PITX Admin)**
+
+- Grouped by booth in PITX order (TB1, TB2, TB3, TB4, TB6), "No booth set" last. Each header shows how many profiles and bus companies sit there.
+- Inside a booth, rows sort by bus company code then profile name, with the company logo.
+- Sample profiles that only exist in sales now take the booth they sold at most, so they land under a booth.
+
+Checked in the browser: GNSIS Teller 1, keypad sign-in with GNSIS-1001, day buttons, trip tile, seat pick, ₱500 shows ₱120 change. PITX Admin Teller Profiles shows 5 booths plus 1 profile with no booth. All 15 test sets, typecheck and lint pass.
+
 ## 100 · Cash count at each shift (7 Dec)
 
 Asked: "Count at each shift"

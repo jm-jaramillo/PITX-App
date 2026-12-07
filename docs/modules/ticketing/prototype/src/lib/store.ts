@@ -705,13 +705,25 @@ export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint" | "mov
 export function companyTellers(data: Db, companyId: string): TellerAccess[] {
   const set = (data.tellerAccess ?? []).filter((a) => a.companyId === companyId);
   const names = new Set(set.map((a) => a.name));
-  const sold = new Set<string>();
+  // Profiles seen only in sales take the booth they sold at most, for grouping (entry 101).
+  const sold = new Map<string, Map<string, number>>();
   for (const t of data.tickets) {
     if (t.source !== "Counter" || !t.soldBy || names.has(t.soldBy)) continue;
     const trip = data.trips.find((x) => x.id === t.tripId);
-    if (trip && tripCompanyId(data, trip) === companyId) sold.add(t.soldBy);
+    if (!trip || tripCompanyId(data, trip) !== companyId) continue;
+    const at = sold.get(t.soldBy) ?? new Map<string, number>();
+    if (t.counterId) at.set(t.counterId, (at.get(t.counterId) ?? 0) + 1);
+    sold.set(t.soldBy, at);
   }
-  const open = [...sold].map((name) => ({ companyId, name, sell: true, refund: true, reprint: true, active: true }));
+  const open = [...sold].map(([name, at]) => ({
+    companyId,
+    name,
+    counterId: [...at].sort((x, y) => y[1] - x[1])[0]?.[0],
+    sell: true,
+    refund: true,
+    reprint: true,
+    active: true,
+  }));
   return [...set, ...open].sort((a, b) => a.name.localeCompare(b.name));
 }
 

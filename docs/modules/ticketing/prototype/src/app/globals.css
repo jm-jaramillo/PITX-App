@@ -198,3 +198,18 @@
   --blue-on-dark: #9fb4dd;
   --blue-ring: rgb(0 32 96 / 0.18);
 }
+
+/* Teller touch screen (entry 101): bigger fields and buttons on every teller page. Seats size
+   themselves (seat-map.tsx), and switches keep their own size. */
+.touch-ui main input:not([type="checkbox"]):not([type="radio"]),
+.touch-ui main select {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+.touch-ui main button:not(.seat):not([role="switch"]) {
+  min-height: 2.75rem;
+}
+.touch-ui .sidebar-links a {
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
+}

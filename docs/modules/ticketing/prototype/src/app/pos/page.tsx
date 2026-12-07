@@ -7,6 +7,16 @@ import { OpenCounter } from "@/components/open-counter";
 import { SeatMap } from "@/components/seat-map";
 import { prioritySeats } from "@/lib/seat-layouts";
 import { peso, todayManila } from "@/lib/format";
+import { addDays } from "@/lib/seed";
+
+// Touch screen labels (entry 101).
+const time12 = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+const onDay = (d: string, opts: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00+08:00`).toLocaleDateString("en-PH", { timeZone: "Asia/Manila", ...opts });
+const dayName = (d: string) => onDay(d, { weekday: "long" });
+const shortDate = (d: string) => onDay(d, { weekday: "short", month: "short", day: "numeric" });
 import { routeName } from "@/lib/reports";
 import { groupHref } from "@/lib/paths";
 import {
@@ -188,37 +198,41 @@ function Pos() {
       ) : (
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="min-w-0 space-y-4">
-          <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
-            <label>
-              Date
-              <input
-                type="date"
-                min={today}
-                value={date}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                  changeTrip("");
-                }}
-              />
-            </label>
-            <label className="sm:col-span-2">
-              Trip
-              <select
-                value={trip?.id ?? ""}
-                onChange={(e) => changeTrip(e.target.value)}
-              >
-                <option value="">{trips.length ? "Select one" : "No upcoming trips for your company on this date"}</option>
-                {trips.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {/* Short (entry 68): time, destination, seats left; the status only when not Available. */}
-                    {t.time} · {destinationOf(t.routeId)} ·{" "}
-                    {t.busId
-                      ? `${ticketAvailability(db, t).left} seats left${ticketAvailability(db, t).status === "Available" ? "" : ` · ${ticketAvailability(db, t).status}`}`
-                      : "seat plan not set"}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {/* Touch screen (entry 101): days and trips are big buttons, not a dropdown. */}
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Day">
+              {[0, 1, 2].map((n) => {
+                const d = addDays(today, n);
+                const on = date === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      setDate(d);
+                      changeTrip("");
+                    }}
+                    className={`min-w-28 rounded-xl border-2 px-4 py-2.5 text-left ${on ? "border-brand bg-brand text-white" : "border-slate-200 bg-white"}`}
+                  >
+                    <span className="block text-base font-bold">{n === 0 ? "Today" : n === 1 ? "Tomorrow" : dayName(d)}</span>
+                    <span className={`block text-xs ${on ? "text-white/80" : "text-slate-500"}`}>{shortDate(d)}</span>
+                  </button>
+                );
+              })}
+              <label className="min-w-40">
+                Other date
+                <input
+                  type="date"
+                  min={today}
+                  value={date}
+                  onChange={(e) => {
+                    setDate(e.target.value || today);
+                    changeTrip("");
+                  }}
+                />
+              </label>
+            </div>
             {trip && (
               <p className="flex flex-wrap gap-x-4 gap-y-1 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 sm:col-span-3">
                 {(() => {
@@ -245,7 +259,7 @@ function Pos() {
           </div>
 
           <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Destination">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Destination">
               <span className="mr-1 text-xs font-semibold text-slate-600">Destination</span>
               {[{ id: "", name: "All" }, ...destinations].map((d) => (
                 <button
@@ -253,13 +267,13 @@ function Pos() {
                   type="button"
                   aria-pressed={dest === d.id}
                   onClick={() => setDest(d.id)}
-                  className={`rounded border px-2.5 py-1 text-sm ${dest === d.id ? "border-brand bg-brand font-semibold text-white" : "border-slate-300 bg-white"}`}
+                  className={`rounded-full border-2 px-4 py-2 text-base ${dest === d.id ? "border-brand bg-brand font-semibold text-white" : "border-slate-200 bg-white"}`}
                 >
                   {d.name}
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Time of day">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Time of day">
               <span className="mr-1 text-xs font-semibold text-slate-600">Time</span>
               {(Object.keys(TIME_RANGES) as (keyof typeof TIME_RANGES)[]).map((range) => (
                 <button
@@ -267,12 +281,41 @@ function Pos() {
                   type="button"
                   aria-pressed={timeRange === range}
                   onClick={() => setTimeRange(range)}
-                  className={`rounded border px-2.5 py-1 text-sm ${timeRange === range ? "border-brand bg-brand font-semibold text-white" : "border-slate-300 bg-white"}`}
+                  className={`rounded-full border-2 px-4 py-2 text-base ${timeRange === range ? "border-brand bg-brand font-semibold text-white" : "border-slate-200 bg-white"}`}
                 >
                   {range}
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <h2 className="mb-3 text-sm font-semibold">Trip · tap one</h2>
+            {trips.length === 0 ? (
+              <p className="text-sm text-slate-500">No upcoming trips for your company on this date.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Trip">
+                {trips.map((t) => {
+                  const on = trip?.id === t.id;
+                  const a = t.busId ? ticketAvailability(db, t) : null;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => changeTrip(on ? "" : t.id)}
+                      className={`rounded-xl border-2 p-3 text-left transition ${on ? "border-brand bg-brand text-white shadow" : "border-slate-200 bg-white hover:border-brand"}`}
+                    >
+                      <span className="block text-2xl font-bold tabular-nums leading-tight">{time12(t.time)}</span>
+                      <span className="block truncate text-sm font-semibold">{destinationOf(t.routeId)}</span>
+                      <span className={`block text-xs ${on ? "text-white/80" : a && a.status !== "Available" ? "font-semibold text-amber-700" : "text-slate-500"}`}>
+                        {a ? `${a.left} seats left${a.status === "Available" ? "" : ` · ${a.status}`}` : "Seat plan not set"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {block && (
@@ -288,6 +331,7 @@ function Pos() {
             </h2>
             {seating?.layout ? (
               <SeatMap
+                touch
                 layout={seating.layout}
                 taken={taken}
                 blocked={seating.blocked}
@@ -434,10 +478,29 @@ function Pos() {
             </select>
           </label>
           {paymentMethod === "Cash" ? (
-            <label>
-              Cash received
-              <input type="number" min={0} step="any" value={tendered} onChange={(e) => setTendered(e.target.value)} />
-            </label>
+            <div className="space-y-2">
+              <label>
+                Cash received
+                <input type="number" inputMode="decimal" min={0} step="any" value={tendered} onChange={(e) => setTendered(e.target.value)} />
+              </label>
+              {/* Tap the bill the passenger hands over (entry 101). */}
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Quick cash">
+                {[
+                  { label: "Exact", value: total },
+                  ...[100, 500, 1000].map((v) => ({ label: peso(v).replace(".00", ""), value: v })),
+                ].map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    disabled={!total}
+                    onClick={() => setTendered(String(q.label === "Exact" ? q.value : Math.max(q.value, Math.ceil(total / q.value) * q.value)))}
+                    className="rounded-xl border-2 border-slate-200 bg-white py-3 text-base font-semibold hover:border-brand disabled:opacity-40"
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : (
             <label>
               {paymentMethod} reference no.
@@ -466,7 +529,7 @@ function Pos() {
           )}
           <button
             disabled={!trip || passengers.length === 0 || Boolean(block) || !canCharge}
-            className="w-full rounded bg-accent py-2.5 font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
+            className="w-full rounded-xl bg-accent py-4 text-lg font-semibold text-white hover:bg-accent-dark disabled:opacity-40"
           >
             Record payment and reserve {passengers.length > 1 ? `${passengers.length} seats` : "seat"}
           </button>

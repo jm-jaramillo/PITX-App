@@ -442,7 +442,7 @@ function Shell({ children }: { children: ReactNode }) {
   const showModules = onSite && session.role !== "Passenger";
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${session.role === "Teller" ? " touch-ui" : ""}`}>
       {/* Phone (entry 90): the open menu sits over the page. Tap the dark area to close it. */}
       {!navCollapsed && (
         <div

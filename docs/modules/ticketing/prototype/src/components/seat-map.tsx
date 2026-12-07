@@ -24,6 +24,7 @@ export function SeatMap({
   priority = new Set<number>(),
   selected,
   onSelect,
+  touch = false,
 }: {
   layout: SeatLayout;
   taken: Set<number>;
@@ -32,6 +33,8 @@ export function SeatMap({
   priority?: Set<number>; // Rows 1 and 2, priority seating for senior citizens and PWDs (entry 44)
   selected: number[];
   onSelect: (seatNo: number) => void;
+  /** Teller touch screen: bigger seats (entry 101). */
+  touch?: boolean;
 }) {
   const free = layout.cells.filter((c) => !taken.has(c.seatNo) && !blocked.has(c.seatNo) && !held.has(c.seatNo)).length;
   return (
@@ -53,8 +56,9 @@ export function SeatMap({
           <div
             className="grid gap-1.5"
             style={{
-              gridTemplateColumns: `repeat(${layout.benches}, 2.75rem)`,
-              gridTemplateRows: "repeat(2, 2.4rem) 1.6rem repeat(3, 2.4rem)",
+              // Bigger seats on the teller's touch screen (entry 101).
+              gridTemplateColumns: `repeat(${layout.benches}, ${touch ? "3.6rem" : "2.75rem"})`,
+              gridTemplateRows: touch ? "repeat(2, 3.2rem) 2rem repeat(3, 3.2rem)" : "repeat(2, 2.4rem) 1.6rem repeat(3, 2.4rem)",
             }}
           >
             {layout.cells.map((cell) => {
@@ -84,7 +88,7 @@ export function SeatMap({
                   title={`Seat ${cell.seatNo}${note}`}
                   onClick={() => onSelect(cell.seatNo)}
                   style={{ gridColumn: cell.bench + 1, gridRow: cell.position + 1 }}
-                  className={`rounded-l-md rounded-r-xl border-2 border-r-[5px] text-xs font-semibold transition ${aisle ? "text-[10px] leading-none" : ""} ${
+                  className={`seat rounded-l-md rounded-r-xl border-2 border-r-[5px] font-semibold transition ${touch ? "text-base" : "text-xs"} ${aisle ? (touch ? "text-xs leading-none" : "text-[10px] leading-none") : ""} ${
                     isBlocked
                       ? "cursor-not-allowed border-amber-300 bg-amber-100 text-amber-700"
                       : isTaken
