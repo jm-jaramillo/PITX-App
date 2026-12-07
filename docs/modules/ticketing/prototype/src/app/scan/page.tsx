@@ -162,6 +162,13 @@ export default function ScanPage() {
         <div role="status" aria-live="assertive" className={`rounded-2xl p-5 text-white ${latest.result.ok ? "bg-emerald-600" : "bg-red-600"}`}>
           <p className="text-3xl font-extrabold">{latest.result.ok ? "BOARD ✓" : "STOP ✕"}</p>
           <p className="mt-1 text-lg font-semibold">{latest.result.message}</p>
+          {/* What the camera read, and why a pass from another device isn't found (entry 109). */}
+          <p className="mt-1 font-mono text-xs text-white/80">Read: {latest.code}</p>
+          {!latest.result.ticket && (
+            <p className="mt-2 text-sm text-white/90">
+              Demo data lives in each browser. A pass made on another phone or PC isn&apos;t on this one. Scan a pass made on this device, or wait for the shared ticket database.
+            </p>
+          )}
           {latest.result.ticket && (
             <p className="mt-2 text-sm text-white/90">
               {latest.result.ticket.passengerName} · Seat {latest.result.ticket.seatNo}

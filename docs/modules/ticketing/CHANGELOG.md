@@ -37,6 +37,15 @@ sections 2 and 3).
 
 ---
 
+## 109 · Scan shows what it read (7 Dec)
+
+Asked: "Why not reading? It should clock and say boarded. is it bec its overdue na?"
+
+- The phone camera did read the QR. The ticket wasn't found because the prototype keeps its demo data in each browser. A pass opened on the laptop only exists in the laptop's data, not the phone's.
+- It wasn't because the trip was overdue. That gives a different message, "Check-in has closed for this trip" (60 minutes after departure).
+- The STOP card now shows **Read:** and the code the camera got. For a ticket that isn't found, it explains that demo data is per device.
+- Scanning across devices needs tickets in a shared database (Supabase), the same backend step that live sales need.
+
 ## 108 · Scan Boarding Pass, a phone QR scanner for PITX (7 Dec)
 
 Asked: "add a module to pitx cashier to like scan the boarding pass, maybe using a phone as an app and it reads the qr."
