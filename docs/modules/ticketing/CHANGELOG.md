@@ -37,6 +37,13 @@ sections 2 and 3).
 
 ---
 
+## 91 · My Trips in one column (7 Dec)
+
+Asked: "i want these to be 1 col only, not 2 so its more stretched and eyes only look from top to bottom"
+
+- My Trips lists Upcoming, Past and cancelled, and Expired and cancelled reservations in **one column** on every screen size (two columns from 1024px before). Each card takes the full width, read top to bottom.
+- Checked in the browser: all trip cards in one column at full width.
+
 ## 90 · Phone menu: tap outside to close (7 Dec)
 
 Asked: "I cant tap outside and exit the black menu" (phone, menu open over Ticket Availability)

@@ -1745,7 +1745,7 @@ function MyTrips({
       {open.length > 0 && (
         <section className="space-y-2">
           <p className="section-head normal-case">Reserved, pay in cash at the booth</p>
-          <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2">
             {open.map((r) => (
               <ReservationCard key={r.id} db={db} r={r} now={now} />
             ))}
@@ -1759,7 +1759,7 @@ function MyTrips({
         (list as Booked[]).length === 0 ? null : (
           <section key={label as string} className="space-y-2">
             <p className="section-head normal-case">{label as string}</p>
-            <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2">
               {(list as Booked[]).map(({ ticket, trip }) => {
                 const route = db.routes.find((r) => r.id === trip?.routeId);
                 const company = db.companies.find((c) => c.id === route?.companyId);
@@ -1834,7 +1834,7 @@ function MyTrips({
       {closed.length > 0 && (
         <section className="space-y-2">
           <p className="section-head normal-case">Expired and cancelled reservations</p>
-          <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2">
             {closed.map((r) => (
               <ReservationCard key={r.id} db={db} r={r} now={now} />
             ))}
