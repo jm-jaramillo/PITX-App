@@ -1,5 +1,5 @@
-:HL["/PITX-App/modules/ticketing/demo/_next/static/chunks/271485aj85qoa.css","style"]
+:HL["/PITX-App/modules/ticketing/demo/_next/static/chunks/39ua_o9fiag8m.css","style"]
 :HL["https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"collection","h":96,"c":"$Q2"}]]
-0:{"b":"vrlZliRuGDgAgA55z4A-n","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"NCXJlAOHJxn6cvzZIUhPu","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

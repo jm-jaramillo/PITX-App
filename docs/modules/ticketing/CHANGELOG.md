@@ -37,6 +37,17 @@ sections 2 and 3).
 
 ---
 
+## 89 · Fix: Ticket Availability showed only destination names on wide screens (7 Dec)
+
+Asked: "wth is this" (board at 1917px: navy destination bands, no trip rows)
+
+| Cause | Fix |
+|---|---|
+| Entry 88 hid the wide table with Tailwind `hidden` and showed it again from 640px with `sm:table`. The shared PITX stylesheet has `.hidden { display: none !important }`, which wins over `sm:table`, so the table stayed hidden on every screen | The table now uses `max-sm:hidden`: hidden only below 640px, nothing to undo above it |
+
+- No other page uses that pattern (checked).
+- Checked in the browser: 1024px shows the table (21 rows) and hides the phone rows. 375px shows the phone rows, no table, no sideways scrolling.
+
 ## 88 · Ticket Availability on phones (7 Dec)
 
 Asked: "i want it mobile friendly"

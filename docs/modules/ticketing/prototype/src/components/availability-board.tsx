@@ -232,7 +232,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
                   </li>
                 ))}
               </ul>
-              <table className="hidden w-full table-fixed text-left sm:table">
+              <table className="w-full table-fixed text-left max-sm:hidden">
                 <thead className="text-[clamp(0.8rem,0.9vw,1.25rem)] font-bold" style={{ background: MAROON }}>
                   <tr>
                     <th className="w-[30%] px-2 py-1">Company</th>
