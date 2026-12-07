@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 87 · Ticket Availability: All routes, north-to-south order, booths as 2F with routes, menu hides the top bar (7 Dec)
+
+Asked: "why on web its not hiding the strip bar burger left? also, maybe there should be option to view all routes, i cant leave the slicer. also, sort it (north, labazon, mindoro, bicol, visayas, mindanao). also the ticket booth - second floor can be 2F and the route it serves should be visible instantly. northern routes = North Luzon, Tickets Availability = Ticket Availability"
+
+| | Before | Now |
+|---|---|---|
+| Menu button (☰) on Ticket Availability | Slid the menu away, but the white top bar with ☰ stayed | Menu closed: the top bar hides too, and the board fills the screen from the top. A small ☰ in the corner opens both again |
+| Route group | One group always picked | **All routes** first, and on by default. All routes lists North Luzon down to Mindanao, then A to Z |
+| Group order | Bicol, Labazon, Mindoro, Visayas, Mindanao, Northern Routes | **North Luzon, Labazon, Mindoro, Bicol, Visayas, Mindanao** (here, Reports and Overview) |
+| Northern Routes | "Northern Routes" | **North Luzon** |
+| Booth | Dropdown, "TB1 · Second floor" | A list in the sub-menu: **All booths**, then "TB1 · 2F" with what it sells right under it, e.g. "Bicol (Aircon, Deluxe, Luxury)". Book a Trip's booth text is "TB1 (2F)" too |
+| Board heading | TICKETS AVAILABILITY | **TICKET AVAILABILITY** |
+
+- Checked: typecheck, lint, all 14 test sets, and in the browser as Passenger (All routes opens on Tuguegarao City first; menu closed: top bar hidden, board at 16px from the top; corner ☰ brings the bar back).
+
 ## 86 · Ticket Availability: board from the top, slicers in a sidebar sub-menu (7 Dec)
 
 Asked: "can we move the slicer so we put the screen maximized from top? then what if in ticket availability there will open a sub slicer there."

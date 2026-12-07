@@ -68,9 +68,18 @@ export const PITX_BOOTHS: PitxBooth[] = [
       { label: "Quezon", provinces: ["Quezon"] },
       { label: "Baguio City", provinces: ["Benguet"] },
     ],
-    proposed: [{ label: "Northern Routes", group: "Northern Routes" }],
+    proposed: [{ label: "North Luzon", group: "North Luzon" }],
   },
 ];
+
+/** A booth's floor, short (entry 87): "Second floor" is 2F, "Ground floor" is GF. */
+export function floorShort(floor: string | undefined): string {
+  if (!floor) return "";
+  const f = floor.trim().toLowerCase();
+  if (f.startsWith("ground")) return "GF";
+  const n = { first: 1, second: 2, third: 3, fourth: 4 }[f.split(" ")[0]];
+  return n ? `${n}F` : floor;
+}
 
 /** The booths as counters (ids ctr-1 to ctr-5), plus the self-service kiosk. */
 export function pitxCounters(): Counter[] {

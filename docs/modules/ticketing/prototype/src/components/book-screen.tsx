@@ -13,7 +13,7 @@ import { InfoTip } from "@/components/info-tip";
 import { peso, properCase, todayManila } from "@/lib/format";
 import { groupHref, ticketHref } from "@/lib/paths";
 import { provinceOf, regionOf, REGIONS, type Region } from "@/lib/places";
-import { boothServes } from "@/lib/booths";
+import { boothServes, floorShort } from "@/lib/booths";
 import { prioritySeats } from "@/lib/seat-layouts";
 import {
   bookOnline,
@@ -1630,14 +1630,14 @@ function OrderSummary({
 
 type Booked = { ticket: Db["tickets"][number]; trip?: Trip };
 
-/** The PITX booths that sell a trip's route, e.g. "TB1 (second floor) or TB4 (second floor)". */
+/** The PITX booths that sell a trip's route, e.g. "TB1 (2F) or TB4 (2F)". */
 function boothsFor(db: Db, trip: Trip): string {
   const route = db.routes.find((r) => r.id === trip.routeId);
   const bus = db.buses.find((b) => b.id === trip.busId);
   const booths = route
     ? db.counters.filter((c) => !c.kiosk && c.status === "Active" && boothServes(c, route.description.replace(/^PITX to /, ""), bus))
     : [];
-  return booths.length ? booths.map((c) => `${c.code}${c.floor ? ` (${c.floor.toLowerCase()})` : ""}`).join(" or ") : "the ticket booths";
+  return booths.length ? booths.map((c) => `${c.code}${c.floor ? ` (${floorShort(c.floor)})` : ""}`).join(" or ") : "the ticket booths";
 }
 
 /** "Fri, Nov 27, 2:30 PM" in Manila time. */

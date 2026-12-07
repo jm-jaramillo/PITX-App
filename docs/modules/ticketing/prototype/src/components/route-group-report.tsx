@@ -7,7 +7,7 @@ import { scopedTrips, seatCapacity, tripCompanyId } from "@/lib/store";
 import type { Db } from "@/lib/types";
 
 // Sales by route group (entry 77): split the way PITX reports operations, Bicol, Labazon,
-// Mindoro, Visayas, Mindanao and Northern Routes, with the total underneath. Trips, seats,
+// Mindoro, Visayas, Mindanao and North Luzon, with the total underneath. Trips, seats,
 // seat sales, tickets, online, boarded, no-shows, refunds and (when allowed) revenue.
 
 export interface GroupRow {

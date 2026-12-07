@@ -5,7 +5,7 @@ import { ROUTE_GROUPS } from "@/lib/places";
 import type { RouteDemand } from "@/lib/store";
 
 // Passengers served by route, grouped by the board's route groups (Bicol, Labazon, Mindoro,
-// Visayas, Mindanao, Northern Routes). Click a group to see its routes. Load factor is
+// Visayas, Mindanao, North Luzon). Click a group to see its routes. Load factor is
 // boarded over seats available.
 
 const pct = (boarded: number, seats: number) => (seats ? `${Math.round((boarded / seats) * 100)}%` : "-");

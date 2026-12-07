@@ -5,12 +5,15 @@ import type { RouteGroup } from "@/lib/places";
 
 // Ticket Availability's slicers (entry 86): route group and booth, picked in the sidebar's
 // sub-menu and read by the board, so the board itself starts at the top of the screen.
+/** A route group, or "All" for every route (entry 87). */
+export type BoardGroup = RouteGroup | "All";
+
 export interface BoardFilter {
-  group: RouteGroup;
+  group: BoardGroup;
   booth: string;
 }
 
-let state: BoardFilter = { group: "Bicol", booth: "" };
+let state: BoardFilter = { group: "All", booth: "" };
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {

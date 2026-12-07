@@ -1,63 +1,72 @@
 "use client";
 
 import { boardView } from "@/components/availability-board";
-import { requestBoardFullscreen, setBoardFilter, useBoardFilter } from "@/lib/board-filter";
+import { floorShort } from "@/lib/booths";
+import { requestBoardFullscreen, setBoardFilter, useBoardFilter, type BoardGroup } from "@/lib/board-filter";
 import type { Db } from "@/lib/types";
+
+const HEAD = "px-2 pb-1 pt-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--bar-text-dim)]";
+const pill = (on: boolean) =>
+  `rounded-xl px-3 py-1.5 text-left font-semibold transition ${
+    on ? "bg-[var(--blue)] text-white" : "text-[var(--bar-text)] hover:bg-[var(--bar-chip)] hover:text-white"
+  }`;
 
 /**
  * Ticket Availability's slicers as a sub-menu under its sidebar link (entry 86): route group,
- * booth and full screen. The board on the page then starts at the top of the screen.
+ * booth and full screen. All routes and All booths clear a pick (entry 87).
  */
 export function BoardSlicer({ db }: { db: Db }) {
   const { group, booth } = useBoardFilter();
-  const { counter, groups, inGroup, shown } = boardView(db, booth, group);
+  const { groups, inGroup, shown } = boardView(db, booth, group);
+  const booths = db.counters.filter((c) => c.status === "Active" && !c.kiosk);
+  const groupRows: { id: BoardGroup; label: string }[] = [{ id: "All", label: "All routes" }, ...groups.map((g) => ({ id: g, label: g }))];
   return (
-    <div className="mb-1 ml-6 flex flex-col gap-0.5 border-l border-[var(--bar-rule)] py-1 pl-3 text-[13px]">
-      <p className="px-2 pb-1 pt-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--bar-text-dim)]">Route group</p>
+    <div className="mb-1 ml-6 flex flex-col gap-0.5 whitespace-normal border-l border-[var(--bar-rule)] py-1 pl-3 text-[13px]">
+      <p className={HEAD}>Route group</p>
       <div role="tablist" aria-label="Route group" className="flex flex-col gap-0.5">
-        {groups.map((g) => (
+        {groupRows.map(({ id, label }) => (
           <button
-            key={g}
+            key={id}
             type="button"
             role="tab"
-            aria-selected={shown === g}
-            onClick={() => setBoardFilter({ group: g })}
-            className={`flex items-center justify-between rounded-full px-3 py-1.5 text-left font-semibold transition ${
-              shown === g ? "bg-[var(--blue)] text-white" : "text-[var(--bar-text)] hover:bg-[var(--bar-chip)] hover:text-white"
-            }`}
+            aria-selected={shown === id}
+            onClick={() => setBoardFilter({ group: id })}
+            className={`flex items-center justify-between ${pill(shown === id)}`}
           >
-            <span>{g}</span>
-            <span className={`text-xs ${shown === g ? "text-white/80" : "text-[var(--bar-text-dim)]"}`}>{inGroup(g).length}</span>
+            <span>{label}</span>
+            <span className={`text-xs ${shown === id ? "text-white/80" : "text-[var(--bar-text-dim)]"}`}>{inGroup(id).length}</span>
           </button>
         ))}
       </div>
-      <label className="mt-2 block px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--bar-text-dim)]">
-        Booth
-        <select
-          value={booth}
-          onChange={(e) => setBoardFilter({ booth: e.target.value })}
-          className="!mt-1 w-full !rounded-lg !border-[var(--bar-rule)] !bg-[var(--bar-chip)] !py-1.5 !text-[13px] normal-case tracking-normal !text-white"
-        >
-          <option value="">All booths</option>
-          {db.counters
-            .filter((c) => c.status === "Active" && !c.kiosk)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code}
-                {c.floor ? ` · ${c.floor}` : ""}
-              </option>
-            ))}
-        </select>
-      </label>
-      {counter && (
-        <p className="whitespace-normal px-2 pt-1 text-[11px] leading-snug text-[var(--bar-text-dim)]">
-          {counter.code} sells: {counter.serves?.length ? counter.serves.map((s) => s.label).join(", ") : "every route"}.
-        </p>
-      )}
+      <p className={`${HEAD} mt-2`}>Booth</p>
+      {/* Each booth with its floor and what it sells, in view without opening anything (entry 87). */}
+      <div role="tablist" aria-label="Booth" className="flex flex-col gap-0.5">
+        <button type="button" role="tab" aria-selected={!booth} onClick={() => setBoardFilter({ booth: "" })} className={pill(!booth)}>
+          All booths
+        </button>
+        {booths.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="tab"
+            aria-selected={booth === c.id}
+            onClick={() => setBoardFilter({ booth: c.id })}
+            className={pill(booth === c.id)}
+          >
+            <span className="block">
+              {c.code}
+              {c.floor ? ` · ${floorShort(c.floor)}` : ""}
+            </span>
+            <span className={`block text-[11px] font-normal leading-snug ${booth === c.id ? "text-white/80" : "text-[var(--bar-text-dim)]"}`}>
+              {c.serves?.length ? c.serves.map((s) => s.label).join(", ") : "Every route"}
+            </span>
+          </button>
+        ))}
+      </div>
       <button
         type="button"
         onClick={requestBoardFullscreen}
-        className="mx-2 mt-2 rounded-full border border-[var(--bar-rule)] px-3 py-1.5 text-left font-semibold text-[var(--bar-text)] hover:bg-[var(--bar-chip)] hover:text-white"
+        className="mt-2 rounded-xl border border-[var(--bar-rule)] px-3 py-1.5 text-left font-semibold text-[var(--bar-text)] hover:bg-[var(--bar-chip)] hover:text-white"
       >
         ⛶ Full screen
       </button>

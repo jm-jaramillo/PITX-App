@@ -374,6 +374,12 @@ function Shell({ children }: { children: ReactNode }) {
   // On the site, read real PITX trips once per page load (live.ts).
   const [live, setLive] = useState<LiveState>(liveState);
   const [navCollapsed, setNavCollapsed] = useState(() => window.innerWidth < 860);
+  const boardOnly = navCollapsed && pathname.startsWith("/availability");
+  /** Opens or closes the menu; the board re-fits its height once the slide ends. */
+  function toggleNav() {
+    setNavCollapsed((c) => !c);
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 250);
+  }
   const signedIn = !!session && !!user;
   useEffect(() => {
     if (!onSite || !signedIn || logosRead) return;
@@ -448,8 +454,20 @@ function Shell({ children }: { children: ReactNode }) {
         </nav>
       </aside>
       <div className="app-content">
-        <div className="topbar no-print">
-          <button type="button" className="sidebar-toggle" aria-label="Toggle menu" onClick={() => setNavCollapsed((c) => !c)}>
+        {/* Ticket Availability with the menu closed: no top bar, the board fills the screen.
+            A small menu button stays in the corner to bring both back (entry 87). */}
+        {boardOnly && (
+          <button
+            type="button"
+            aria-label="Open menu"
+            onClick={toggleNav}
+            className="no-print fixed left-2 top-2 z-40 rounded-full bg-[var(--bar)] px-3 py-1.5 text-white opacity-70 shadow hover:opacity-100"
+          >
+            &#9776;
+          </button>
+        )}
+        <div className={`topbar no-print${boardOnly ? " hidden" : ""}`}>
+          <button type="button" className="sidebar-toggle" aria-label="Toggle menu" onClick={toggleNav}>
             &#9776;
           </button>
           {/* The operator by logo and full name, not just its code (entry 62). */}

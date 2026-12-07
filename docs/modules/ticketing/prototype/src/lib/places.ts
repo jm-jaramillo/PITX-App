@@ -171,7 +171,8 @@ export const LISTED_DESTINATIONS = Object.keys(DESTINATION_PROVINCE);
 // Route groups on the Ticket Availability board (PIDS), as Ops groups the boards at the
 // booths. Labazon is Laguna, Batangas and Quezon. Cavite and Metro Manila are not provincial
 // ticketed routes, so they are left off the board (entry 34).
-export const ROUTE_GROUPS = ["Bicol", "Labazon", "Mindoro", "Visayas", "Mindanao", "Northern Routes", "Other"] as const;
+// North to south (entry 87): North Luzon, Labazon, Mindoro, Bicol, Visayas, Mindanao.
+export const ROUTE_GROUPS = ["North Luzon", "Labazon", "Mindoro", "Bicol", "Visayas", "Mindanao", "Other"] as const;
 export type RouteGroup = (typeof ROUTE_GROUPS)[number];
 
 const REGION_GROUP: Record<Region, RouteGroup | null> = {
@@ -181,7 +182,7 @@ const REGION_GROUP: Record<Region, RouteGroup | null> = {
   MIMAROPA: "Mindoro",
   Visayas: "Visayas",
   Mindanao: "Mindanao",
-  "North Luzon": "Northern Routes",
+  "North Luzon": "North Luzon",
   Other: "Other",
 };
 

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { onBoardFullscreen, useBoardFilter } from "@/lib/board-filter";
+import { onBoardFullscreen, useBoardFilter, type BoardGroup } from "@/lib/board-filter";
 import { CompanyLogo } from "@/components/company-logo";
 import { properCase, todayManila } from "@/lib/format";
 import { asset } from "@/lib/paths";
 import { boothServes } from "@/lib/booths";
-import { routeGroupOf, routeGroupOfProvince, ROUTE_GROUPS, type RouteGroup } from "@/lib/places";
+import { routeGroupOf, routeGroupOfProvince, ROUTE_GROUPS } from "@/lib/places";
 import { departurePassed, ticketAvailability, tripCompanyId, type AvailabilityStatus } from "@/lib/store";
 import type { Db, Trip } from "@/lib/types";
 
@@ -67,7 +67,7 @@ const stillToLeave = (t: Trip) => t.status !== "Cancelled" && t.status !== "Depa
  * What the board shows for a booth: the trips still to leave today, the route groups with a
  * count each, and the group on screen. Shared with the sidebar's slicer (entry 86).
  */
-export function boardView(db: Db, booth: string, group: RouteGroup) {
+export function boardView(db: Db, booth: string, group: BoardGroup) {
   const today = todayManila();
   const counter = db.counters.find((c) => c.id === booth);
   const boothCompanies = counter?.companyIds?.length ? new Set(counter.companyIds) : null;
@@ -82,7 +82,12 @@ export function boardView(db: Db, booth: string, group: RouteGroup) {
     .filter((t) => t.date === today && stillToLeave(t))
     .filter((t) => boothServes(counter, destinationOf(t), busOf(t)))
     .filter((t) => !boothCompanies || boothCompanies.has(tripCompanyId(db, t) ?? ""));
-  const inGroup = (g: RouteGroup) => upcoming.filter((t) => routeGroupOf(destinationOf(t)) === g);
+  // "All": every route on the board, in the group order (entry 87).
+  const inGroup = (g: BoardGroup) =>
+    upcoming.filter((t) => {
+      const own = routeGroupOf(destinationOf(t));
+      return g === "All" ? own !== null : own === g;
+    });
   // With a booth picked, only the groups it sells.
   const boothGroups = new Set(
     (counter?.serves ?? []).flatMap((s) => (s.group ? [s.group] : (s.provinces ?? []).map((p) => routeGroupOfProvince(p)))),
@@ -90,8 +95,9 @@ export function boardView(db: Db, booth: string, group: RouteGroup) {
   const groups = ROUTE_GROUPS.filter((g) =>
     boothGroups.size ? boothGroups.has(g) || inGroup(g).length > 0 : g !== "Other" || inGroup(g).length > 0,
   );
-  const shown = groups.includes(group) ? group : (groups[0] ?? group);
-  return { counter, destinationOf, inGroup, groups, shown };
+  const shown: BoardGroup = group === "All" || groups.includes(group) ? group : "All";
+  const label = shown === "All" ? "All routes" : shown;
+  return { counter, destinationOf, inGroup, groups, shown, label };
 }
 
 export function AvailabilityBoard({ db }: { db: Db }) {
@@ -117,9 +123,11 @@ export function AvailabilityBoard({ db }: { db: Db }) {
     };
   }, [booth, group]);
 
-  const { counter, destinationOf, inGroup, shown } = boardView(db, booth, group);
+  const { counter, destinationOf, inGroup, label, shown } = boardView(db, booth, group);
   const trips = inGroup(shown);
-  const destinations = [...new Set(trips.map(destinationOf))].sort();
+  // North to south by group, then A to Z (entry 87).
+  const rank = (d: string) => (ROUTE_GROUPS as readonly string[]).indexOf(routeGroupOf(d) ?? "Other");
+  const destinations = [...new Set(trips.map(destinationOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 
   return (
     <div className="space-y-3">
@@ -141,9 +149,9 @@ export function AvailabilityBoard({ db }: { db: Db }) {
               />
             </div>
             <div className="text-center">
-              <div className="text-[clamp(1.6rem,2.4vw,3.25rem)] font-black uppercase leading-none tracking-tight whitespace-nowrap">Tickets Availability</div>
+              <div className="text-[clamp(1.6rem,2.4vw,3.25rem)] font-black uppercase leading-none tracking-tight whitespace-nowrap">Ticket Availability</div>
               <div className="mt-1 text-[clamp(0.85rem,1vw,1.4rem)] font-semibold uppercase tracking-wider">
-                {shown}
+                {label}
                 {counter ? ` · ${counter.code}` : ""}
               </div>
             </div>
@@ -165,7 +173,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
 
           {destinations.length === 0 && (
             <p className="border-2 border-black px-3 py-8 text-center text-[clamp(1.1rem,1.6vw,2.25rem)] font-semibold" style={{ background: NAVY }}>
-              No more {shown} trips today{counter ? ` at ${counter.description}` : ""}.
+              No more {shown === "All" ? "" : `${shown} `}trips today{counter ? ` at ${counter.description}` : ""}.
             </p>
           )}
 
