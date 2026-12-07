@@ -123,6 +123,12 @@ function TicketDetail() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      {/* Back to the teller's sold seats (entry 103). */}
+      {db.session?.role === "Teller" && (
+        <Link href="/my-sales" className="no-print inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold">
+          ← My Sales
+        </Link>
+      )}
       <BoardingPass db={db} ticket={ticket} />
 
       {/* The invoice, by email (entry 67). */}

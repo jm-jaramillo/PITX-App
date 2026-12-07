@@ -19,6 +19,8 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   // Booked trips on their own page (entry 85).
   { href: "/my-trips", label: "My Trips", roles: ["Passenger"] },
   { href: "/pos", label: "Onsite Ticketing", roles: ["Teller"] },
+  // The teller's own sold seats, to refund, reprint or move (entry 103).
+  { href: "/my-sales", label: "My Sales", roles: ["Teller"] },
   // Passengers see the same live board, view only (entry 43).
   { href: "/availability", label: "Ticket Availability", roles: [...OPS, "PITX Admin", "Passenger"] },
   { href: "/close", label: "Close Sales", roles: ["Teller"] },

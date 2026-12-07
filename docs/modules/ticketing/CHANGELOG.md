@@ -37,6 +37,20 @@ sections 2 and 3).
 
 ---
 
+## 103 · My Sales for tellers (7 Dec)
+
+Asked: "teller should also be able to see the seats he sold, so he can refund etc."
+
+- New **My Sales** page in the Teller menu, right after Onsite Ticketing.
+- Shows the seats this teller profile sold, grouped by trip (time, destination, date, seat count).
+- Each seat is a big tap card: seat no., passenger, fare type, amount, time sold, person on shift, ticket no. and status (Ticketed, Boarded, Refunded, Voided).
+- Tap a seat to open its ticket, where the teller can **Refund**, **Reprint** or **Change seat or trip**, same rules and approvals as before.
+- Day buttons: Today, Yesterday, 2 days ago, 3 days ago (same 3-day window as the teller's reports), plus **My shift** for only the current person's sales.
+- Search by seat no., ticket no. or passenger name.
+- Totals: seats sold and amount, plus how many were refunded or voided.
+- The ticket page has a **← My Sales** button for tellers.
+- Checked in the browser: GNSIS Teller 1, My Sales lists today's seats by trip. A Ticketed seat opens with Change seat or trip, Reprint and Refund, and a Boarded one shows no refund. Typecheck and lint pass. The test sets were not rerun because no store logic changed.
+
 ## 102 · Old cash reservation lookup removed (7 Dec)
 
 Asked: "remove this" (the "Collect an old cash reservation" link on Onsite Ticketing)
