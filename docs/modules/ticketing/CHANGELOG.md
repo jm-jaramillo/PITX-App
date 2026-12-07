@@ -37,6 +37,28 @@ sections 2 and 3).
 
 ---
 
+## 96 · Live data from Trip Scheduling by default (7 Dec)
+
+Asked: "does the data flow from trip scheduling? make all real data coming from there. keep the demo data drop down."
+
+- On the site, every user (Passenger included) now opens on **Trip Scheduling's approved trips**. Before, the sample month was the default and staff had to pick "Use approved trips".
+- The tag beside each page title is now a dropdown for staff: **Live data** (green) or **Demo data** (amber). Passengers see the tag only. Hover shows where the data came from.
+- The account menu keeps **Refresh from Trip Scheduling** while on live data. "Use approved trips" and "Use sample data (testing)" moved to the tag.
+- An operator with no approved trips of its own still falls back to demo data, with a note saying so.
+- Every browser starts over on live data once (choice key `pitx-tms-data-96`).
+
+What comes from Trip Scheduling, and what doesn't yet:
+
+| From Trip Scheduling | Not there yet (placeholder) |
+|---|---|
+| Approved trips: date, time, trip no., destination | Fares |
+| Operators, trade names, logos | PTU no., TIN, address, contact |
+| Unit (plate, body no., class) and seat count, so the seat map | Province and route group of each destination (worked out from the name) |
+| Bay | Ticket booths, tellers, terminal fee rates (Ticketing's own) |
+| Seats passengers requested | |
+
+- Checked: typecheck and lint pass, and the local preview still shows the Demo data tag. Live data needs a portal sign-in on the site, so check it there.
+
 ## 95 · Bus Assignment and Rules removed (7 Dec)
 
 Asked: "this shouldnt be here anymore. once the unit is set by the operator in trip scheduling, it just flows here.", "i think no need for the rules tab in the pitx admin."

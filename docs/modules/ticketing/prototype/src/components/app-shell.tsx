@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CompanyMark } from "@/components/company-logo";
-import { DemoNotice } from "@/components/page-title";
+import { DataSource, DemoNotice } from "@/components/page-title";
 import { dateTimeManila, properCase } from "@/lib/format";
 import { companyIdForOperator, loadLive, loadOperatorLogos } from "@/lib/live";
 import { asset } from "@/lib/paths";
@@ -62,15 +62,15 @@ function initials(name: string): string {
 type LiveState = "idle" | "loading" | "loaded" | "empty";
 let liveState: LiveState = "idle";
 
-// Which data everyone works with, Passenger included (entry 81): the sample month by default,
-// with trips, sales and passengers to demo. "Use approved trips" in the account menu switches
-// this browser to Trip Scheduling's approved trips (entry 80).
-const DATA_KEY_V = "pitx-tms-data-81"; // a choice made before entry 81 starts over on sample data
+// Which data everyone works with, Passenger included (entry 96): Trip Scheduling's approved
+// trips by default. The data tag beside each page title switches this browser to the demo data
+// (the sample month, with sales and passengers to test with) and back.
+const DATA_KEY_V = "pitx-tms-data-96"; // a choice made before entry 96 starts over on live data
 function dataChoice(): "sample" | "pitx" {
   try {
-    return localStorage.getItem(DATA_KEY_V) === "pitx" ? "pitx" : "sample";
+    return localStorage.getItem(DATA_KEY_V) === "sample" ? "sample" : "pitx";
   } catch {
-    return "sample";
+    return "pitx";
   }
 }
 function setDataChoice(choice: "sample" | "pitx") {
@@ -408,6 +408,19 @@ function Shell({ children }: { children: ReactNode }) {
   }
 
   const avatar = initials(session.name);
+  /** Live (Trip Scheduling) or demo data for this browser (entry 96). */
+  function chooseData(choice: "pitx" | "sample") {
+    setDataChoice(choice);
+    if (choice === "pitx") return refreshLive(setLive, user);
+    restoreSampleData();
+    liveState = "idle";
+    setLive("idle");
+  }
+  const dataSource = {
+    live: db.source === "pitx",
+    loading: live === "loading",
+    choose: onSite && session.role !== "Passenger" ? chooseData : undefined,
+  };
   // Shown under each page title (PageTitle), where TS pages put their callouts.
   const notice =
     db.source === "pitx"
@@ -416,7 +429,9 @@ function Shell({ children }: { children: ReactNode }) {
         ? user && isOperator(user)
           ? "Sample data: your company has no approved trips in Trip Scheduling yet, so these are sample trips to test with. Sales are saved in this browser only."
           : "Sample data: no approved trips could be read for your account. Sales are saved in this browser only."
-        : "Prototype: dummy data saved in this browser only. No real payments yet.";
+        : onSite
+          ? "Demo data: a sample month with sales and passengers to test with. Pick Live data to use Trip Scheduling's approved trips. Sales are saved in this browser only."
+          : "Prototype: dummy data saved in this browser only. No real payments yet.";
   // The other PITX App modules are staff tools: a passenger never sees links to them.
   const showModules = onSite && session.role !== "Passenger";
 
@@ -509,30 +524,10 @@ function Shell({ children }: { children: ReactNode }) {
                   {counter ? ` · ${counter.code}` : ""}
                 </p>
                 {onSite && user && <ViewAs db={db} session={session} user={user} />}
-                {onSite && session.role !== "Passenger" && (
-                  <button
-                    type="button"
-                    className="btn-link"
-                    disabled={live === "loading"}
-                    onClick={() => {
-                      setDataChoice("pitx");
-                      refreshLive(setLive, user);
-                    }}
-                  >
-                    {live === "loading" ? "Reading approved trips…" : db.source === "pitx" ? "Refresh approved trips" : "Use approved trips"}
-                  </button>
-                )}
+                {/* Live or demo data is picked on the tag beside the page title (entry 96). */}
                 {onSite && session.role !== "Passenger" && db.source === "pitx" && (
-                  <button
-                    type="button"
-                    className="btn-link"
-                    onClick={() => {
-                      setDataChoice("sample");
-                      restoreSampleData();
-                      liveState = "idle";
-                    }}
-                  >
-                    Use sample data (testing)
+                  <button type="button" className="btn-link" disabled={live === "loading"} onClick={() => chooseData("pitx")}>
+                    {live === "loading" ? "Reading approved trips…" : "Refresh from Trip Scheduling"}
                   </button>
                 )}
                 {session.role === "PITX Admin" && (
@@ -575,7 +570,9 @@ function Shell({ children }: { children: ReactNode }) {
             </div>
           )}
           {canAccess(session.role, pathname) ? (
-            <DemoNotice.Provider value={notice}>{children}</DemoNotice.Provider>
+            <DataSource.Provider value={dataSource}>
+              <DemoNotice.Provider value={notice}>{children}</DemoNotice.Provider>
+            </DataSource.Provider>
           ) : (
             <p className="text-sm text-slate-600">
               Your role can&apos;t open this page.{" "}
