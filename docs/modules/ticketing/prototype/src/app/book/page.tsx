@@ -184,11 +184,31 @@ export default function BookPage() {
   const allDayTrips = openTrips(db, date);
   // The date's trips, of the picked bus company only (entry 82).
   const dayTrips = allDayTrips.filter(byCompany);
-  const windowTrips = Array.from({ length: DAYS_AHEAD }, (_, i) => openTrips(db, addDays(today, i))).flat();
+  const placeOfTrip = (t: Trip) => placeOf(routeOf(t.routeId)?.description);
+  const windowDays = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(today, i));
+  const windowTrips = windowDays.flatMap((d) => openTrips(db, d));
   // Every place with an open trip in the booking window, for the calendar filter (entry 55).
-  const allPlaces = [...new Set(windowTrips.filter(byCompany).map((t) => placeOf(routeOf(t.routeId)?.description)))].filter(Boolean);
-  // Bus companies with an open trip in the booking window, for the company filter (entry 82).
-  const companies = [...new Set(windowTrips.map((t) => tripCompanyId(db, t) ?? ""))]
+  const allPlaces = [...new Set(windowTrips.map(placeOfTrip))].filter(Boolean);
+  /** The town typed in To: in full, or the only town that matches (entry 83). */
+  const placeFor = (text: string) => {
+    const q = text.trim().toLowerCase();
+    if (!q) return "";
+    const exact = allPlaces.find((p) => p.toLowerCase() === q);
+    const some = allPlaces.filter((p) => p.toLowerCase().includes(q));
+    return exact ?? (some.length === 1 ? some[0] : "");
+  };
+  // A town typed in To: the calendar shows only its trip days, the company list only its operators.
+  const routePlace = placeFor(search);
+  const serves = (t: Trip, place: string, co: string) => (!place || placeOfTrip(t) === place) && (!co || tripCompanyId(db, t) === co);
+  const tripsOnDay = (d: string, place: string, co: string) => openTrips(db, d).filter((t) => serves(t, place, co)).length;
+  /** Keeps the date on a day with a trip for the town and company picked (entry 83). */
+  function keepTripDay(place: string, co: string) {
+    if (!(place || co) || tripsOnDay(date, place, co)) return;
+    const next = windowDays.find((d) => tripsOnDay(d, place, co));
+    if (next) setDate(next);
+  }
+  // Bus companies with an open trip in the booking window, to the town typed if any (entries 82, 83).
+  const companies = [...new Set(windowTrips.filter((t) => serves(t, routePlace, "")).map((t) => tripCompanyId(db, t) ?? ""))]
     .map((id) => db.companies.find((c) => c.id === id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c))
     .sort((a, b) => properCase(a.name).localeCompare(properCase(b.name)));
@@ -222,8 +242,6 @@ export default function BookPage() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const regions = REGIONS.filter((r) => provinces.some((p) => p.region === r));
   const query = search.trim().toLowerCase();
-  // A place typed in To (entry 55): the calendar then shows only the days with trips there.
-  const routePlace = allPlaces.find((p) => p.toLowerCase() === query) ?? "";
   const found = query
     ? places.filter((p) => p.place.toLowerCase().includes(query) || p.province.toLowerCase().includes(query))
     : [];
@@ -571,6 +589,11 @@ export default function BookPage() {
                       onChange={(e) => {
                         setSearch(e.target.value);
                         setSearchNote("");
+                        // A town the picked company doesn't go to: back to All bus companies (entry 83).
+                        const place = placeFor(e.target.value);
+                        const co = place && company && !windowTrips.some((t) => serves(t, place, company)) ? "" : company;
+                        if (co !== company) setCompany(co);
+                        keepTripDay(place, co);
                       }}
                     />
                     <datalist id="book-places">
@@ -589,6 +612,7 @@ export default function BookPage() {
                         setCompany(e.target.value);
                         setProvince("");
                         setSearchNote("");
+                        keepTripDay(routePlace, e.target.value);
                       }}
                     >
                       <option value="">All bus companies</option>
@@ -643,9 +667,7 @@ export default function BookPage() {
                       last={addDays(today, DAYS_AHEAD - 1)}
                       value={date}
                       hideEmpty={Boolean(routePlace || company)}
-                      tripsOn={(d) =>
-                        openTrips(db, d).filter((t) => byCompany(t) && (!routePlace || placeOf(routeOf(t.routeId)?.description) === routePlace)).length
-                      }
+                      tripsOn={(d) => tripsOnDay(d, routePlace, company)}
                       onPick={(d) => {
                         pickDate(d);
                         setPanel("");
@@ -1935,7 +1957,7 @@ function MonthCalendar({
               onClick={() => onPick(d)}
               className={`flex h-10 flex-col items-center justify-center rounded-lg border text-sm disabled:cursor-not-allowed ${
                 noTrip
-                  ? "border-slate-200 bg-slate-100 text-slate-500"
+                  ? "border-slate-200 bg-slate-100 text-slate-400 opacity-70"
                   : !inRange
                     ? "border-transparent text-slate-300"
                     : on
@@ -1943,7 +1965,7 @@ function MonthCalendar({
                       : "border-slate-200 bg-white hover:border-brand"
               }`}
             >
-              <span className="leading-none">{Number(d.slice(8))}</span>
+              <span className={`leading-none ${noTrip ? "line-through" : ""}`}>{Number(d.slice(8))}</span>
               {noTrip ? (
                 <span className="text-[9px] font-semibold leading-none">No trip</span>
               ) : (

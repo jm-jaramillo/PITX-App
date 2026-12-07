@@ -37,6 +37,19 @@ sections 2 and 3).
 
 ---
 
+## 83 · Book a Trip: company list follows the town, no-trip days locked (6 Dec)
+
+Asked: "bus company should be filtered once i select the town/city. also the calendar should be non selectable if no trip available on that day"
+
+| | Before | Now |
+|---|---|---|
+| Bus company list | Every company with a trip in the booking window | Once a town is in To, only the companies going there. A company picked earlier that doesn't go there resets to All bus companies |
+| Town in To | Calendar followed it only when typed in full | Typed in full, or partly when only one town matches ("Legazpi" = Legazpi City) |
+| Calendar | Days with no trip greyed, but only for the town typed in full | Days with no trip to the town, by the company, or both can't be picked: grey, struck-through date, "No trip" |
+| Departure date | Stayed on a day with no trip | Moves to the next day with a trip when the town or company changes |
+
+- Checked: typecheck, lint, all 14 test sets, and in the browser as Passenger ("Legazpi" lists 4 companies; with ALPS the date moved from Dec 6 to Dec 8 and the 15 no-trip days can't be clicked).
+
 ## 82 · Book a Trip: search by destination, bus company as a separate filter (6 Dec)
 
 Asked: "The search bar should search by destination first, with a separate filter for bus company."
