@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CompanyMark } from "@/components/company-logo";
 import { DataSource, DemoNotice } from "@/components/page-title";
+import { ShiftBadge, ShiftGate, ShiftLock, useShiftLock } from "@/components/shift-gate";
 import { dateTimeManila, properCase } from "@/lib/format";
 import { companyIdForOperator, loadLive, loadOperatorLogos } from "@/lib/live";
 import { asset } from "@/lib/paths";
@@ -16,6 +17,7 @@ import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
 import {
   applyCompanyLogos,
   companyTellers,
+  openShift,
   getDb,
   replaceData,
   resetDemoData,
@@ -42,6 +44,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/close": "check",
   "/collection": "chart",
   "/tellers": "user",
+  "/teller-profiles": "user",
   "/monitor": "bays",
   "/manifest": "users",
   "/availability": "calendar",
@@ -155,7 +158,7 @@ function portalSession(db: Db, user: PortalUser, role: Role): Session {
       : db.companies.find((c) => c.status === "Active")?.id;
   const counters = countersFor(db, companyId);
   // A Teller works under a name on the company's teller list, e.g. "GNSIS Teller 1".
-  const teller = sessionRole === "Teller" && companyId ? companyTellers(db, companyId).find((t) => t.active)?.name : undefined;
+  const teller = sessionRole === "Teller" && companyId ? companyTellers(db, companyId).find((t) => t.active && !t.closed)?.name : undefined;
   return {
     name: teller ?? user.name,
     account: user.name,
@@ -285,7 +288,7 @@ function SignIn() {
               Teller
               <select required value={name} disabled={!companyId} onChange={(e) => setName(e.target.value)}>
                 <option value="">{companyId ? "Select one" : "Pick the bus company first"}</option>
-                {(companyId ? companyTellers(db, companyId).filter((t) => t.active) : []).map((t) => (
+                {(companyId ? companyTellers(db, companyId).filter((t) => t.active && !t.closed) : []).map((t) => (
                   <option key={t.name}>{t.name}</option>
                 ))}
               </select>
@@ -319,6 +322,9 @@ function Shell({ children }: { children: ReactNode }) {
   const company = db.companies.find((c) => c.id === session?.companyId);
   const onSite = onPortalSite();
   const user = onSite ? portalUser() : null;
+  // A teller profile sells only with a person on shift (entry 99).
+  const onShift = session?.role === "Teller" ? openShift(db) : undefined;
+  const { locked, unlock } = useShiftLock(!!onShift);
 
   // On the site, the portal sign-in is the sign-in: signed out there means back to it.
   // Operators stay on their own company, also after the data is swapped for real PITX data.
@@ -512,6 +518,7 @@ function Shell({ children }: { children: ReactNode }) {
             </div>
           )}
           <div className="topbar-right">
+            {onShift && !locked && <ShiftBadge db={db} />}
             <details className="row-menu account-menu">
               <summary className="avatar-btn" aria-label="Account">
                 {avatar}
@@ -569,7 +576,11 @@ function Shell({ children }: { children: ReactNode }) {
               or clear this site&apos;s data in the browser settings.
             </div>
           )}
-          {canAccess(session.role, pathname) ? (
+          {session.role === "Teller" && !onShift ? (
+            <ShiftGate db={db} />
+          ) : locked ? (
+            <ShiftLock db={db} onUnlock={unlock} />
+          ) : canAccess(session.role, pathname) ? (
             <DataSource.Provider value={dataSource}>
               <DemoNotice.Provider value={notice}>{children}</DemoNotice.Provider>
             </DataSource.Provider>

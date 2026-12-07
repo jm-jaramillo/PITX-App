@@ -482,7 +482,11 @@ export default function ReportsPage() {
                       <td className={th}>{t.paymentMethod}</td>
                       <td className={th}>{sourceLabel(t)}</td>
                       <td className={th}>{db.counters.find((c) => c.id === t.counterId)?.code ?? "-"}</td>
-                      <td className={th}>{username(t)}</td>
+                      <td className={th}>
+                        {username(t)}
+                        {/* The person on shift at that teller profile (entry 99). */}
+                        {t.staffName && <div className="text-[11px] text-slate-500">{t.staffName} · {t.staffIdNo}</div>}
+                      </td>
                       <td className={th}>
                         {t.status}
                         {t.reprints?.length ? ` · reprinted ${t.reprints.length}x` : ""}

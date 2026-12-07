@@ -34,6 +34,8 @@ import type {
   WalletMethod,
   WalletTopUp,
   TellerAccess,
+  TellerShift,
+  TellerStaff,
   CounterFlag,
 } from "./types";
 import { WALLET_METHODS } from "./types";
@@ -49,9 +51,9 @@ function load(): Db {
   if (db) return db;
   try {
     const raw = localStorage.getItem(KEY);
-    db = raw ? withSampleRules(freshSample(withPitxBooths(renamedStatus(JSON.parse(raw) as Db)))) : seedDb();
+    db = withDemoStaff(raw ? withSampleRules(freshSample(withPitxBooths(renamedStatus(JSON.parse(raw) as Db)))) : seedDb());
   } catch {
-    db = seedDb();
+    db = withDemoStaff(seedDb());
   }
   return db;
 }
@@ -160,7 +162,7 @@ export function useHydrated(): boolean {
 }
 
 export function resetDemoData() {
-  commit({ ...seedDb(), session: load().session });
+  commit(withDemoStaff({ ...seedDb(), session: load().session }));
 }
 
 /** The current data, outside React (for live.ts). */
@@ -202,11 +204,14 @@ export function replaceData(next: Db) {
 export function restoreSampleData() {
   const session = load().session;
   const base = seedDb();
-  commit(withLogos({ ...(session ? withUserSamples(base, session) : base), session }));
+  commit(withLogos(withDemoStaff({ ...(session ? withUserSamples(base, session) : base), session })));
 }
 
 function entry(data: Db, action: string, detail: string, ids: { ticketId?: string; tripId?: string } = {}): AuditEntry {
-  const by = data.session ? `${data.session.name} (${data.session.role})` : "System";
+  const shift = data.session?.role === "Teller" ? openShift(data) : undefined;
+  const by = data.session
+    ? `${data.session.name}${shift ? ` · ${shift.staffName} (${shift.idNo})` : ""} (${data.session.role})`
+    : "System";
   return { id: crypto.randomUUID(), at: new Date().toISOString(), by, action, detail, ...ids };
 }
 
@@ -672,6 +677,9 @@ export function tellerAccessOf(data: Db, companyId?: string, name?: string): Tel
 export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint" | "move"): string | null {
   const session = data.session;
   if (session?.role !== "Teller") return null;
+  if (tellerAccessOf(data, session.companyId, session.name)?.closed) return "PITX has closed this teller profile.";
+  // Every sale, refund and reprint is by a person on shift (entry 99).
+  if (!openShift(data)) return "Start your shift first: enter your ID no. and PIN.";
   const access = tellerAccessOf(data, session.companyId, session.name);
   if (!access) {
     // Once the operator keeps a list, a name not on it can't work the counter (entry 71).
@@ -679,6 +687,7 @@ export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint" | "mov
     const known = companyTellers(data, session.companyId ?? "").some((t) => t.name === session.name);
     return managed && !known ? "You're not on your Operator Admin's teller list." : null;
   }
+  if (access.closed) return "PITX has closed this teller profile.";
   if (!access.active) return "Your Operator Admin has turned off your access.";
   if (access.counterId && access.counterId !== session.counterId) {
     const code = data.counters.find((c) => c.id === access.counterId)?.code ?? "another counter";
@@ -852,6 +861,8 @@ export function issueTickets(input: IssueInput, today: string): { tickets?: Tick
     tripId: trip.id,
     counterId: counter.id,
     soldBy: current.session?.name,
+    staffIdNo: openShift(current)?.idNo,
+    staffName: openShift(current)?.staffName,
     seatNo: p.seatNo,
     passengerName: p.passengerName.trim(),
     contactNo: p.contactNo.trim() || undefined,
@@ -1786,6 +1797,240 @@ export function resolveFlag(id: string): string | null {
       f.id === id ? { ...f, resolvedBy: s?.name, resolvedAt: new Date().toISOString() } : f,
     ),
     audit: [...current.audit, entry(current, "Counter flag closed", `${flag.teller}: ${flag.note}`)],
+  });
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Teller profiles, staff and shifts (entry 99). The PITX Admin makes each operator's teller
+// profiles (one booth account each). The Operator Admin keeps its staff: ID no., name, 4-digit
+// PIN. A person starts a shift at a teller profile with ID no. and PIN; one person per profile
+// at a time, and one profile per person. Five wrong PINs lock the person until the Operator
+// Admin resets the PIN. Prototype only: PINs are hashed in this browser, not checked by a server.
+
+const PIN_TRIES = 5;
+
+/** Not security, just not the PIN itself in storage: the real check goes on the server. */
+export function pinHash(pin: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of `pitx-pin:${pin}`) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16);
+}
+
+const DEMO_NAMES = ["Ana Reyes", "Ben Santos", "Carla Cruz", "Dan Lopez", "Ella Ramos", "Fe Garcia"];
+/** Demo PIN of the sample staff. Sample data only. */
+export const DEMO_PIN = "1234";
+
+/** Sample staff for every sample company, so the demo can start shifts (entry 99). */
+function withDemoStaff(data: Db): Db {
+  if (data.source === "pitx" || data.staff) return data;
+  const staff: TellerStaff[] = data.companies.flatMap((c) =>
+    [0, 1, 2].map((n) => ({
+      id: `staff-${c.id}-${n + 1}`,
+      companyId: c.id,
+      idNo: `${c.code}-${1001 + n}`,
+      name: DEMO_NAMES[(c.code.length + n) % DEMO_NAMES.length],
+      pinHash: pinHash(DEMO_PIN),
+      active: true,
+      failedTries: 0,
+    })),
+  );
+  return { ...data, staff };
+}
+
+/** The shift open now at the signed-in teller profile. */
+export function openShift(data: Db): TellerShift | undefined {
+  const s = data.session;
+  if (s?.role !== "Teller") return undefined;
+  return (data.shifts ?? []).find((x) => !x.endedAt && x.teller === s.name && x.companyId === s.companyId);
+}
+
+/** The shift open now at a teller profile (for monitors and the operator). */
+export function shiftAt(data: Db, companyId: string | undefined, teller: string): TellerShift | undefined {
+  return (data.shifts ?? []).find((x) => !x.endedAt && x.teller === teller && (!companyId || x.companyId === companyId));
+}
+
+export function companyStaff(data: Db, companyId: string): TellerStaff[] {
+  return (data.staff ?? []).filter((p) => p.companyId === companyId).sort((a, b) => a.idNo.localeCompare(b.idNo));
+}
+
+const isOperatorOf = (data: Db, companyId: string) => data.session?.role === "Operator Admin" && data.session.companyId === companyId;
+
+/** The Operator Admin adds a person, or changes their name. */
+export function saveStaff(input: { companyId: string; idNo: string; name: string; pin?: string }): string | null {
+  const current = load();
+  if (!isOperatorOf(current, input.companyId)) return "Only this company's Operator Admin can add its staff.";
+  const idNo = input.idNo.trim().toUpperCase();
+  const name = input.name.trim();
+  if (!idNo) return "Enter the ID no.";
+  if (!name) return "Enter the name.";
+  const existing = companyStaff(current, input.companyId).find((p) => p.idNo === idNo);
+  if (!existing && !/^\d{4}$/.test(input.pin ?? "")) return "Set a 4-digit PIN.";
+  const at = new Date().toISOString();
+  const by = current.session?.name;
+  const person: TellerStaff = existing
+    ? { ...existing, name, updatedBy: by, updatedAt: at }
+    : { id: crypto.randomUUID(), companyId: input.companyId, idNo, name, pinHash: pinHash(input.pin!), active: true, failedTries: 0, updatedBy: by, updatedAt: at };
+  commit({
+    ...current,
+    staff: [...(current.staff ?? []).filter((p) => p.id !== person.id), person],
+    audit: [...current.audit, entry(current, existing ? "Staff updated" : "Staff added", `${idNo} ${name}`)],
+  });
+  return null;
+}
+
+/** The Operator Admin sets a new PIN, which also unlocks it. */
+export function resetStaffPin(id: string, pin: string): string | null {
+  const current = load();
+  const person = current.staff?.find((p) => p.id === id);
+  if (!person || !isOperatorOf(current, person.companyId)) return "Only this company's Operator Admin can reset the PIN.";
+  if (!/^\d{4}$/.test(pin)) return "The PIN is 4 digits.";
+  commit({
+    ...current,
+    staff: (current.staff ?? []).map((p) => (p.id === id ? { ...p, pinHash: pinHash(pin), failedTries: 0, updatedBy: current.session?.name, updatedAt: new Date().toISOString() } : p)),
+    audit: [...current.audit, entry(current, "PIN reset", person.idNo)],
+  });
+  return null;
+}
+
+/** The Operator Admin turns a person on or off. Off ends their open shift. */
+export function setStaffActive(id: string, active: boolean): string | null {
+  const current = load();
+  const person = current.staff?.find((p) => p.id === id);
+  if (!person || !isOperatorOf(current, person.companyId)) return "Only this company's Operator Admin can change its staff.";
+  const at = new Date().toISOString();
+  commit({
+    ...current,
+    staff: (current.staff ?? []).map((p) => (p.id === id ? { ...p, active, updatedBy: current.session?.name, updatedAt: at } : p)),
+    shifts: active ? current.shifts : (current.shifts ?? []).map((x) => (!x.endedAt && x.companyId === person.companyId && x.idNo === person.idNo ? { ...x, endedAt: at } : x)),
+    audit: [...current.audit, entry(current, active ? "Staff turned on" : "Staff turned off", person.idNo)],
+  });
+  return null;
+}
+
+/** Checks a PIN, counting wrong tries. Returns the person, or why not. */
+function checkPin(current: Db, companyId: string, idNo: string, pin: string): { person?: TellerStaff; error?: string; next: Db } {
+  const person = companyStaff(current, companyId).find((p) => p.idNo === idNo.trim().toUpperCase());
+  if (!person) return { error: "No staff with that ID no. Ask your Operator Admin.", next: current };
+  if (!person.active) return { error: "Your Operator Admin has turned you off.", next: current };
+  if (person.failedTries >= PIN_TRIES) return { error: "Locked after 5 wrong PINs. Ask your Operator Admin to reset it.", next: current };
+  if (person.pinHash === pinHash(pin)) {
+    if (!person.failedTries) return { person, next: current };
+    const fixed = { ...person, failedTries: 0 };
+    return { person: fixed, next: { ...current, staff: (current.staff ?? []).map((p) => (p.id === person.id ? fixed : p)) } };
+  }
+  const tries = person.failedTries + 1;
+  const next = {
+    ...current,
+    staff: (current.staff ?? []).map((p) => (p.id === person.id ? { ...p, failedTries: tries } : p)),
+    audit: [...current.audit, entry(current, "Wrong PIN", `${person.idNo} (${tries} of ${PIN_TRIES})`)],
+  };
+  const left = PIN_TRIES - tries;
+  return { error: left ? `Wrong PIN. ${left} tr${left === 1 ? "y" : "ies"} left.` : "Wrong PIN. Locked: ask your Operator Admin to reset it.", next };
+}
+
+/** A person starts a shift at the signed-in teller profile. */
+export function startShift(idNo: string, pin: string): string | null {
+  const current = load();
+  const s = current.session;
+  if (s?.role !== "Teller" || !s.companyId) return "Sign in to a teller profile first.";
+  const today = todayManila();
+  const at = new Date().toISOString();
+  // A shift left open on an earlier day is closed and marked, so a new day can start.
+  const shifts = (current.shifts ?? []).map((x) =>
+    !x.endedAt && x.teller === s.name && x.companyId === s.companyId && x.date < today ? { ...x, endedAt: at, leftOpen: true } : x,
+  );
+  const base = { ...current, shifts };
+  const here = shifts.find((x) => !x.endedAt && x.teller === s.name && x.companyId === s.companyId);
+  const { person, error, next } = checkPin(base, s.companyId, idNo, pin);
+  if (error || !person) {
+    commit(next);
+    return error ?? "Can't start the shift.";
+  }
+  if (here && here.idNo !== person.idNo) {
+    commit(next);
+    return `${here.staffName} (${here.idNo}) is on this teller. They end their shift first.`;
+  }
+  if (here) {
+    commit(next);
+    return null; // Already theirs: carry on
+  }
+  const elsewhere = shifts.find((x) => !x.endedAt && x.companyId === s.companyId && x.idNo === person.idNo);
+  if (elsewhere) {
+    commit(next);
+    return `You're still on shift at ${elsewhere.teller}. End that shift first.`;
+  }
+  const shift: TellerShift = { id: crypto.randomUUID(), date: today, companyId: s.companyId, teller: s.name, counterId: s.counterId, idNo: person.idNo, staffName: person.name, startedAt: at };
+  const withShift = { ...next, shifts: [...(next.shifts ?? []), shift] };
+  commit({ ...withShift, audit: [...withShift.audit, entry(withShift, "Shift started", `${s.name}: ${person.idNo} ${person.name}`)] });
+  return null;
+}
+
+/** After the screen locked: the person on shift enters their PIN again. */
+export function unlockShift(pin: string): string | null {
+  const current = load();
+  const shift = openShift(current);
+  if (!shift) return "No shift open.";
+  const { error, next } = checkPin(current, shift.companyId, shift.idNo, pin);
+  commit(next);
+  return error ?? null;
+}
+
+/** The person on shift hands over: the teller profile stays signed in for the next one. */
+export function endShift(): string | null {
+  const current = load();
+  const shift = openShift(current);
+  if (!shift) return "No shift open.";
+  const at = new Date().toISOString();
+  const next = { ...current, shifts: (current.shifts ?? []).map((x) => (x.id === shift.id ? { ...x, endedAt: at } : x)) };
+  commit({ ...next, audit: [...next.audit, entry(current, "Shift ended", `${shift.teller}: ${shift.idNo} ${shift.staffName}`)] });
+  return null;
+}
+
+/** Tickets a shift sold (not voided). */
+export function shiftTickets(data: Db, shift: TellerShift): number {
+  return data.tickets.filter(
+    (t) => t.soldBy === shift.teller && t.staffIdNo === shift.idNo && t.status !== "Voided" && t.issuedAt >= shift.startedAt && (!shift.endedAt || t.issuedAt <= shift.endedAt),
+  ).length;
+}
+
+/** The PITX Admin makes a teller profile for an operator, at a booth. */
+export function createTellerProfile(companyId: string, counterId: string): string | null {
+  const current = load();
+  if (current.session?.role !== "PITX Admin") return "Only the PITX Admin makes teller profiles.";
+  const company = current.companies.find((c) => c.id === companyId);
+  if (!company) return "Pick the bus company.";
+  if (!current.counters.some((c) => c.id === counterId)) return "Pick the booth.";
+  const names = new Set(companyTellers(current, companyId).map((t) => t.name));
+  let n = 1;
+  while (names.has(`${company.code} Teller ${n}`)) n++;
+  const name = `${company.code} Teller ${n}`;
+  const at = new Date().toISOString();
+  const profile: TellerAccess = { companyId, name, counterId, sell: true, refund: false, reprint: true, active: true, createdBy: current.session.name, updatedBy: current.session.name, updatedAt: at };
+  commit({
+    ...current,
+    tellerAccess: [...(current.tellerAccess ?? []), profile],
+    audit: [...current.audit, entry(current, "Teller profile made", `${name} at ${current.counters.find((c) => c.id === counterId)?.code}`)],
+  });
+  return null;
+}
+
+/** The PITX Admin moves a teller profile to another booth, or closes and reopens it. */
+export function savePitxProfile(companyId: string, name: string, change: { counterId?: string; closed?: boolean }): string | null {
+  const current = load();
+  if (current.session?.role !== "PITX Admin") return "Only the PITX Admin changes teller profiles.";
+  const profile = companyTellers(current, companyId).find((t) => t.name === name);
+  if (!profile) return "Teller profile not found.";
+  const at = new Date().toISOString();
+  const record: TellerAccess = { ...profile, ...change, updatedBy: current.session.name, updatedAt: at };
+  commit({
+    ...current,
+    tellerAccess: [...(current.tellerAccess ?? []).filter((a) => !(a.companyId === companyId && a.name === name)), record],
+    shifts: change.closed ? (current.shifts ?? []).map((x) => (!x.endedAt && x.companyId === companyId && x.teller === name ? { ...x, endedAt: at } : x)) : current.shifts,
+    audit: [...current.audit, entry(current, "Teller profile changed", `${name}: ${change.closed === undefined ? "" : change.closed ? "closed" : "reopened"}${change.counterId ? ` booth ${current.counters.find((c) => c.id === change.counterId)?.code}` : ""}`)],
   });
   return null;
 }

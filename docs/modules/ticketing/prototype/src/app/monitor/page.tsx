@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType } from "react";
 import { properCase, todayManila } from "@/lib/format";
-import { closingCompanyId, flagCounter, useDb } from "@/lib/store";
+import { closingCompanyId, flagCounter, shiftAt, useDb } from "@/lib/store";
 import { PageTitle } from "@/components/page-title";
 import { periodTitle } from "@/components/period-picker";
 import { CompanyMark } from "@/components/company-logo";
@@ -185,7 +185,14 @@ export default function TellerMonitorPage() {
                   const company = db.companies.find((c) => c.id === r.companyId);
                   return (
                     <tr key={`${r.teller}|${r.counterId}`} className="border-t border-slate-100">
-                      <td className="px-3 py-2 pl-12 font-medium">{r.teller}</td>
+                      <td className="px-3 py-2 pl-12 font-medium">
+                        {r.teller}
+                        {/* Who is on shift at this teller profile now (entry 99). */}
+                        {(() => {
+                          const now = shiftAt(db, r.companyId, r.teller);
+                          return now ? <div className="text-[11px] font-normal text-emerald-800">{now.staffName} · {now.idNo}</div> : null;
+                        })()}
+                      </td>
                       <td className="px-3 py-2">
                         <span className="flex items-center gap-2">
                           <CompanyMark company={company} size={24} />

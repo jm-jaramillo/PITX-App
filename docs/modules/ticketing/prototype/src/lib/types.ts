@@ -204,7 +204,9 @@ export interface Ticket {
   bookingRef?: string;
   tripId: string;
   counterId?: string;
-  soldBy?: string;
+  soldBy?: string; // The teller profile (booth account), e.g. "GNSIS Teller 1"
+  staffIdNo?: string; // The person on shift at that teller (entry 99)
+  staffName?: string;
   seatNo: number;
   passengerName: string;
   // Personal details: keep these and idNo off printed passes, manifests and exports.
@@ -313,7 +315,10 @@ export interface CounterFlag {
   resolvedAt?: string;
 }
 
-/** What an Operator Admin lets one of its tellers do (entry 70). No record = all allowed. */
+/**
+ * A teller profile (entries 70, 99): one booth account of an operator, made by the PITX Admin.
+ * The operator sets what it may do; the person selling signs in to it with their ID no. and PIN.
+ */
 export interface TellerAccess {
   companyId: string;
   name: string;
@@ -324,8 +329,37 @@ export interface TellerAccess {
   move?: boolean; // Move a passenger to another seat or trip (entry 71). Undefined = allowed
   closer?: boolean; // Gives close codes to other tellers when the Operator Admin is away (entry 71)
   active: boolean;
+  closed?: boolean; // Closed by the PITX Admin, e.g. the lease ended (entry 99)
+  createdBy?: string;
   updatedBy?: string;
   updatedAt?: string;
+}
+
+/** A person who sells for an operator (entry 99): their ID no. and PIN start a shift at a teller. */
+export interface TellerStaff {
+  id: string;
+  companyId: string;
+  idNo: string;
+  name: string;
+  pinHash: string; // Prototype only: a real PIN check belongs on the server
+  active: boolean;
+  failedTries: number; // 5 wrong PINs lock it until the Operator Admin resets it
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+/** One person's time at one teller profile (entry 99). */
+export interface TellerShift {
+  id: string;
+  date: string;
+  companyId: string;
+  teller: string; // Teller profile name
+  counterId?: string;
+  idNo: string;
+  staffName: string;
+  startedAt: string;
+  endedAt?: string;
+  leftOpen?: boolean; // Never ended; closed when the next shift started
 }
 
 export interface SalesClosing {
@@ -458,6 +492,8 @@ export interface Db {
   openings: CounterOpening[];
   tellerAccess?: TellerAccess[]; // Set by each Operator Admin (entry 70)
   counterFlags?: CounterFlag[]; // Raised by the PITX Cashier (entry 71)
+  staff?: TellerStaff[]; // Each operator's people (entry 99)
+  shifts?: TellerShift[]; // Who sold at which teller profile, when (entry 99)
   queueCounts: QueueCount[];
   reservations?: Reservation[]; // Missing in data saved before entry 45
   walletTopUps?: WalletTopUp[]; // Terminal fee wallets (entry 47)

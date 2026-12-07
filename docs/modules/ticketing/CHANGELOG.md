@@ -37,6 +37,33 @@ sections 2 and 3).
 
 ---
 
+## 99 · Teller profiles, staff ID and PIN, shifts (7 Dec)
+
+Asked: "maybe we need a separate user credential per booth ... before teller logs in they enter their name or id no. then operator knows who's selling during that shift", then "booth is teller actually. so 1 operator can have multiple tellers. follow id and pin reco. pitx creates the profile."
+
+**How it works now**
+
+| Who | What |
+|---|---|
+| PITX Admin | New page **Teller Profiles**: makes each operator's teller profiles (one booth account each, named e.g. "A&B Teller 3") at a booth. Can move a profile to another booth, or **Close** it (e.g. the lease ended), which stops it at once and ends any open shift |
+| Operator Admin | **Teller Access** has 3 parts: **Teller profiles** (booth, who is on shift now, Can sell, Can refund / void), **Staff** (ID no., name, 4-digit PIN, Reset PIN, On/Off), **Shifts today** (profile, person, start, end, tickets sold). "Add a teller" is gone: PITX makes profiles |
+| Teller | After signing in to the profile, **Start your shift** asks for ID no. and PIN. The top bar shows "On shift: name · ID" with **End shift** for the hand-over. The profile stays signed in for the next person |
+
+**Controls**
+- Nothing sells, refunds, reprints or moves a seat without a person on shift.
+- One person per profile at a time. One profile per person at a time.
+- 5 wrong PINs lock the person until the Operator Admin resets the PIN.
+- The screen locks after 10 minutes with no activity. The same person re-enters their PIN.
+- A shift never ended is closed when the next one starts on a later day, marked "left open".
+- Every ticket carries the profile and the person (ID no., name). Audit lines name both.
+- Reports' Username column and Teller Monitoring show the person under the profile.
+
+**Demo**
+- Sample companies have 3 sample staff each (e.g. GNSIS-1001 to 1003), PIN 1234, shown on the shift screen. Live data has no sample staff: the operator adds them.
+- Prototype only: the PIN is hashed in the browser. A real PIN check belongs on the server with the shared database.
+
+- Checked in the browser: GNSIS Teller 1 starts a shift as GNSIS-1001, Operator Admin sees her on shift with 0 tickets, PITX Admin sees every operator's profiles. New shift test (22 checks) and the 14 other test sets pass (reserve and rules tests now start a shift first). Typecheck and lint pass.
+
 ## 98 · Bus company logo on My Trips (7 Dec)
 
 Asked: "add bus logo here make it more visual"

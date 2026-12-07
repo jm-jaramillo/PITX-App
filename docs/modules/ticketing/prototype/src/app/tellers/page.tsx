@@ -1,17 +1,32 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { companyTellers, resolveFlag, saveTellerAccess, useDb } from "@/lib/store";
-import { dateTimeManila } from "@/lib/format";
+import {
+  companyStaff,
+  companyTellers,
+  resetStaffPin,
+  resolveFlag,
+  saveStaff,
+  saveTellerAccess,
+  setStaffActive,
+  shiftAt,
+  shiftTickets,
+  useDb,
+} from "@/lib/store";
+import { dateTimeManila, todayManila } from "@/lib/format";
 import type { TellerAccess } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 
-// Teller Access (entries 70, 97): the Operator Admin controls its tellers' selling. Two switches
-// per teller: may sell (off stops them at the booth) and may refund or void. Reprint requests
-// and seat moves stay allowed. Tellers who sold for the company show up on their own.
+// Teller Access (entries 70, 97, 99), for the Operator Admin:
+//   Teller profiles: the booth accounts PITX made for this operator. Can sell / Can refund.
+//   Staff: the people who sell, each with an ID no. and a 4-digit PIN. Reset PIN unlocks.
+//   Shifts today: who sold at which teller profile, from when to when, how many tickets.
 
-/** A teller sells only when both on and allowed to sell. */
-const selling = (t: TellerAccess) => t.active && !!t.sell;
+const time = (iso?: string) =>
+  iso ? new Date(iso).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "-";
+
+/** A teller profile sells only when on and allowed to sell. */
+const selling = (t: TellerAccess) => t.active && !!t.sell && !t.closed;
 
 function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
@@ -29,33 +44,34 @@ function Switch({ on, label, disabled, onChange }: { on: boolean; label: string;
   );
 }
 
+const card = "overflow-x-auto rounded-lg border border-slate-200 bg-white";
+const head = "border-b border-slate-100 px-4 py-3";
+
 export default function TellerAccessPage() {
   const db = useDb();
   const companyId = db.session?.companyId ?? "";
+  const today = todayManila();
   const tellers = companyTellers(db, companyId);
-  const counters = db.counters.filter(
-    (c) => c.status === "Active" && (!c.companyIds?.length || c.companyIds.includes(companyId)),
-  );
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const save = (t: TellerAccess) => setError(saveTellerAccess(t));
+  const staff = companyStaff(db, companyId);
+  const shifts = (db.shifts ?? []).filter((x) => x.companyId === companyId && (x.date === today || !x.endedAt)).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const flags = (db.counterFlags ?? []).filter((f) => f.companyId === companyId && !f.resolvedAt);
+  const [form, setForm] = useState({ idNo: "", name: "", pin: "" });
+  const [error, setError] = useState<string | null>(null);
+  const booth = (id?: string) => db.counters.find((c) => c.id === id)?.code ?? "Any booth";
 
-  function add(event: FormEvent) {
+  function addStaff(event: FormEvent) {
     event.preventDefault();
-    if (tellers.some((t) => t.name.toLowerCase() === name.trim().toLowerCase())) {
-      setError("That teller is already on the list.");
-      return;
-    }
-    const problem = saveTellerAccess({ companyId, name, sell: true, refund: false, reprint: true, active: true });
+    if (staff.some((p) => p.idNo === form.idNo.trim().toUpperCase())) return setError("That ID no. is already on the list.");
+    const problem = saveStaff({ companyId, ...form });
     setError(problem);
-    if (!problem) setName("");
+    if (!problem) setForm({ idNo: "", name: "", pin: "" });
   }
 
   return (
     <div className="space-y-4">
-      <PageTitle sub="Turn a teller off to stop them selling for you. Refunds and voids only for tellers you trust with cash. Changes apply on their next sale.">Teller Access</PageTitle>
+      <PageTitle sub="Your teller profiles (set up by PITX, one per booth account), the staff who sell on them with their ID no. and PIN, and who was on shift today.">
+        Teller Access
+      </PageTitle>
 
       {flags.length > 0 && (
         <section className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4">
@@ -64,7 +80,7 @@ export default function TellerAccessPage() {
             {flags.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  <b>{f.teller}</b> at {db.counters.find((c) => c.id === f.counterId)?.code ?? "-"}: {f.note}
+                  <b>{f.teller}</b> at {booth(f.counterId)}: {f.note}
                   <span className="text-xs text-slate-500"> · {f.by}, {dateTimeManila(f.at)}</span>
                 </span>
                 <button className="rounded border border-amber-400 bg-white px-3 py-1 text-xs font-semibold" onClick={() => setError(resolveFlag(f.id))}>
@@ -76,27 +92,23 @@ export default function TellerAccessPage() {
         </section>
       )}
 
-      <form onSubmit={add} className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
-        <label className="min-w-56 flex-1">
-          Add a teller (name as they sign in)
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">Add teller</button>
-        <p className="w-full text-xs text-slate-500">New tellers can sell. Turn on refunds once they are trained.</p>
-      </form>
-
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <section className={card}>
+        <div className={head}>
+          <h2 className="font-semibold">Teller profiles</h2>
+          <p className="text-xs text-slate-500">Made by PITX for each booth account you lease. Turn one off to stop all selling on it.</p>
+        </div>
         <table className="w-full text-sm">
           <thead className="text-left text-xs">
             <tr>
-              <th className="px-3 py-2">Teller</th>
+              <th className="px-3 py-2">Teller profile</th>
               <th className="px-3 py-2">Booth</th>
+              <th className="px-3 py-2">On shift now</th>
               <th className="px-3 py-2 text-center">Can sell</th>
               <th className="px-3 py-2 text-center">Can refund / void</th>
             </tr>
@@ -104,49 +116,161 @@ export default function TellerAccessPage() {
           <tbody>
             {tellers.map((t) => {
               const on = selling(t);
+              const now = shiftAt(db, companyId, t.name);
               return (
                 <tr key={t.name} className={`border-t border-slate-100 ${on ? "" : "bg-slate-50 text-slate-500"}`}>
                   <td className="px-3 py-2 font-medium">
                     {t.name}
-                    <div className="text-[11px] font-normal text-slate-500">
-                      {on ? "Selling" : "Stopped"}
-                      {t.updatedBy ? ` · set by ${t.updatedBy}` : ""}
-                    </div>
+                    <div className="text-[11px] font-normal text-slate-500">{t.closed ? "Closed by PITX" : on ? "Selling" : "Stopped"}</div>
                   </td>
-                  <td className="px-3 py-2">
-                    <select
-                      aria-label={`Booth for ${t.name}`}
-                      className="!mt-0 min-w-32 max-w-44"
-                      value={t.counterId ?? ""}
-                      onChange={(e) => save({ ...t, counterId: e.target.value || undefined })}
-                    >
-                      <option value="">Any of our booths</option>
-                      {counters.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.code}
-                        </option>
-                      ))}
-                    </select>
+                  <td className="px-3 py-2">{booth(t.counterId)}</td>
+                  <td className="px-3 py-2">{now ? `${now.staffName} · ${now.idNo} since ${time(now.startedAt)}` : <span className="text-slate-400">Nobody</span>}</td>
+                  <td className="px-3 py-2 text-center">
+                    <Switch on={on} label={`${t.name} can sell`} disabled={t.closed} onChange={(v) => setError(saveTellerAccess({ ...t, active: v, sell: v }))} />
                   </td>
                   <td className="px-3 py-2 text-center">
-                    <Switch on={on} label={`${t.name} can sell`} onChange={(v) => save({ ...t, active: v, sell: v })} />
-                  </td>
-                  <td className="px-3 py-2 text-center">
-                    <Switch on={!!t.refund} label={`${t.name} can refund or void`} disabled={!on} onChange={(v) => save({ ...t, refund: v })} />
+                    <Switch on={!!t.refund} label={`${t.name} can refund or void`} disabled={!on} onChange={(v) => setError(saveTellerAccess({ ...t, refund: v }))} />
                   </td>
                 </tr>
               );
             })}
             {tellers.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
-                  No tellers yet. Add one above.
+                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                  No teller profiles yet. PITX makes them for your booths.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-      </div>
+      </section>
+
+      <section className={card}>
+        <div className={head}>
+          <h2 className="font-semibold">Staff</h2>
+          <p className="text-xs text-slate-500">Each person starts a shift with their ID no. and 4-digit PIN. Five wrong PINs lock them: reset the PIN to unlock.</p>
+        </div>
+        <form onSubmit={addStaff} className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+          <label className="min-w-32">
+            ID no.
+            <input value={form.idNo} onChange={(e) => setForm({ ...form, idNo: e.target.value })} />
+          </label>
+          <label className="min-w-48 flex-1">
+            Name
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </label>
+          <label className="w-28">
+            PIN
+            <input
+              value={form.pin}
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+            />
+          </label>
+          <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">Add staff</button>
+        </form>
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs">
+            <tr>
+              <th className="px-3 py-2">ID no.</th>
+              <th className="px-3 py-2">Name</th>
+              <th className="px-3 py-2">Status</th>
+              <th className="px-3 py-2">PIN</th>
+              <th className="px-3 py-2 text-center">On</th>
+            </tr>
+          </thead>
+          <tbody>
+            {staff.map((p) => {
+              const lockedOut = p.failedTries >= 5;
+              const now = (db.shifts ?? []).find((x) => !x.endedAt && x.companyId === companyId && x.idNo === p.idNo);
+              return (
+                <tr key={p.id} className={`border-t border-slate-100 ${p.active ? "" : "bg-slate-50 text-slate-500"}`}>
+                  <td className="px-3 py-2 font-mono text-xs">{p.idNo}</td>
+                  <td className="px-3 py-2 font-medium">{p.name}</td>
+                  <td className="px-3 py-2">
+                    {lockedOut ? (
+                      <span className="font-semibold text-red-700">Locked: wrong PIN</span>
+                    ) : !p.active ? (
+                      "Off"
+                    ) : now ? (
+                      <span className="text-emerald-800">On shift at {now.teller}</span>
+                    ) : (
+                      "Off shift"
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <button
+                      type="button"
+                      className={`rounded border px-2.5 py-1 text-xs font-semibold ${lockedOut ? "border-red-300 text-red-700" : "border-slate-300"}`}
+                      onClick={() => {
+                        const pin = window.prompt(`New 4-digit PIN for ${p.name}`, "");
+                        if (pin !== null) setError(resetStaffPin(p.id, pin.trim()));
+                      }}
+                    >
+                      {lockedOut ? "Reset PIN to unlock" : "Reset PIN"}
+                    </button>
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <Switch on={p.active} label={`${p.name} on`} onChange={(v) => setError(setStaffActive(p.id, v))} />
+                  </td>
+                </tr>
+              );
+            })}
+            {staff.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                  No staff yet. Add the people who sell for you above.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </section>
+
+      <section className={card}>
+        <div className={head}>
+          <h2 className="font-semibold">Shifts today</h2>
+          <p className="text-xs text-slate-500">Who sold at which teller profile. Tickets count those not voided.</p>
+        </div>
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs">
+            <tr>
+              <th className="px-3 py-2">Teller profile</th>
+              <th className="px-3 py-2">Staff</th>
+              <th className="px-3 py-2">Started</th>
+              <th className="px-3 py-2">Ended</th>
+              <th className="px-3 py-2 text-right">Tickets</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shifts.map((x) => (
+              <tr key={x.id} className="border-t border-slate-100">
+                <td className="px-3 py-2">
+                  {x.teller} <span className="text-xs text-slate-500">· {booth(x.counterId)}</span>
+                </td>
+                <td className="px-3 py-2">
+                  {x.staffName} <span className="font-mono text-xs text-slate-500">{x.idNo}</span>
+                </td>
+                <td className="px-3 py-2 tabular-nums">{time(x.startedAt)}</td>
+                <td className="px-3 py-2 tabular-nums">
+                  {x.endedAt ? time(x.endedAt) : <span className="font-semibold text-emerald-800">On shift</span>}
+                  {x.leftOpen && <span className="ml-1 text-xs font-semibold text-amber-800">left open</span>}
+                </td>
+                <td className="px-3 py-2 text-right font-semibold tabular-nums">{shiftTickets(db, x)}</td>
+              </tr>
+            ))}
+            {shifts.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                  No shifts yet today.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </section>
     </div>
   );
 }
