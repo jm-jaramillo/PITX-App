@@ -37,6 +37,14 @@ sections 2 and 3).
 
 ---
 
+## 102 · Old cash reservation lookup removed (7 Dec)
+
+Asked: "remove this" (the "Collect an old cash reservation" link on Onsite Ticketing)
+
+- The link and its reservation no. lookup are gone from Onsite Ticketing. New cash reservations already stopped in entry 81, so tellers only sell walk-in tickets here.
+- The reservation code behind it is removed from the page (seat lock for reserved seats, prefill of passengers). Store data and reports are unchanged.
+- Checked in the browser: GNSIS Teller 1, Onsite Ticketing shows no reservation text. Typecheck and lint pass.
+
 ## 101 · Touch-first teller screens, Teller Profiles by booth (7 Dec)
 
 Asked: "the interface of teller is more of a touch screen device. improve interface with that in mind. in admin pitx, sort the teller by counter, not by bus company."
