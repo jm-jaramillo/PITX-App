@@ -35,6 +35,8 @@ import PITX_ICONS from "@/lib/pitx-icons.json";
 type IconName = keyof typeof PITX_ICONS;
 const NAV_ICONS: Record<string, IconName> = {
   "/": "overview",
+  "/book": "bus",
+  "/my-trips": "check",
   "/pos": "bus",
   "/close": "check",
   "/collection": "chart",

@@ -37,6 +37,27 @@ sections 2 and 3).
 
 ---
 
+## 85 · Navy #002060 as the Ticketing colour; My Trips on its own page (7 Dec)
+
+Asked: "#002060 can u use this as the standard color i find the current too bright. also, maybe separate tab for the booked trips."
+
+| | Before | Now |
+|---|---|---|
+| Main colour | Shared PITX blue (oklch 40% 0.16 258) | **Navy #002060** for buttons, links, headers, the blue bars and the active menu item. Hover #001645, light tint #e8edf6 |
+| Booked trips | "My trips" tab under Book a Trip | **My Trips** menu item under Book a Trip, its own page (/my-trips) with the count in the title |
+
+- The colour is set in Ticketing's own `globals.css` only. The shared stylesheet (docs/shared/styles.css) and the other modules stay as they are.
+- Book a Trip and My Trips share one screen (`components/book-screen.tsx`, moved from `app/book/page.tsx`). A cash reservation made before entry 81 still opens on My Trips with its reference.
+- Checked: typecheck, lint, all 14 test sets, and in the browser as Passenger (Search button rgb(0, 32, 96); menu Book a Trip, My Trips, Ticket Availability; My Trips (3) shows the sample bookings).
+
+## 84 · Book a Trip: pick the town before the bus company (7 Dec)
+
+Asked: "make it that i cant select bus co without selecting the route first."
+
+- **Bus company** is locked and reads "Pick a town first" until a town is in To (typed in full, or the only town that matches). Clearing To locks it again and resets it to All bus companies.
+- The "company picked, nothing typed" list from entry 82 is gone, since a company can't be picked without a town.
+- Checked: in the browser as Passenger ("Legazpi" unlocks it with 4 companies; clearing To locks it).
+
 ## 83 · Book a Trip: company list follows the town, no-trip days locked (6 Dec)
 
 Asked: "bus company should be filtered once i select the town/city. also the calendar should be non selectable if no trip available on that day"

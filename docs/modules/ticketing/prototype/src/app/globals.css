@@ -11,11 +11,12 @@
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-brand: oklch(40% 0.16 258);
-  --color-brand-dark: oklch(34% 0.17 258);
-  --color-brand-tint: oklch(94% 0.02 258);
-  --color-accent: oklch(40% 0.16 258);
-  --color-accent-dark: oklch(34% 0.17 258);
+  /* Navy #002060 as the Ticketing colour (entry 85): the shared blue read too bright. */
+  --color-brand: #002060;
+  --color-brand-dark: #001645;
+  --color-brand-tint: #e8edf6;
+  --color-accent: #002060;
+  --color-accent-dark: #001645;
 
   --color-slate-50: #f8f9fb;
   --color-slate-100: #eef0f2;
@@ -184,4 +185,16 @@
   .kpi-value strong.kpi-long {
     font-size: min(30px, 11.5cqi);
   }
+}
+
+/* The shared shell's blue (buttons, links, active menu item) in Ticketing's navy (entry 85).
+   Unlayered, so it wins over the shared layer without touching docs/shared/styles.css. */
+:root {
+  --blue: #002060;
+  --blue-hover: #001645;
+  --blue-dot: #3d5c99;
+  --blue-wash: #e8edf6;
+  --blue-ink: #002060;
+  --blue-on-dark: #9fb4dd;
+  --blue-ring: rgb(0 32 96 / 0.18);
 }
