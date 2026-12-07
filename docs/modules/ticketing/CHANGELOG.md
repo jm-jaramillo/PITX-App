@@ -37,6 +37,14 @@ sections 2 and 3).
 
 ---
 
+## 98 · Bus company logo on My Trips (7 Dec)
+
+Asked: "add bus logo here make it more visual"
+
+- Each trip card on My Trips shows the bus company's logo between the date and the trip details, 48px. Cash reservation cards too.
+- Logos come from Trip Scheduling (operator profile), else the sample logo, else the company code on its colour.
+- Checked as passenger Juan Dela Cruz: C.U.L. and Genesis cards show their logos. Typecheck and lint pass.
+
 ## 97 · Teller Access made simple (7 Dec)
 
 Asked: "idk the purpose of this, but i understand there should be a control from the operator's side in ticket selling of their tellers. maybe simpler"

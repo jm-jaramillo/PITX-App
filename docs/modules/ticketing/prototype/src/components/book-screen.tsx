@@ -6,7 +6,7 @@ import QRCode from "qrcode";
 import { dismissAlert, seenAlerts, tripAlerts } from "@/lib/trip-alerts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
-import { CompanyLogo } from "@/components/company-logo";
+import { CompanyLogo, CompanyMark } from "@/components/company-logo";
 import { BusIcon, CalendarIcon, PassengerIcon, PASSENGER_TONE, PinIcon } from "@/components/icons";
 import { PageTitle } from "@/components/page-title";
 import { InfoTip } from "@/components/info-tip";
@@ -1670,6 +1670,10 @@ function ReservationCard({ db, r, now }: { db: Db; r: Reservation; now: number }
           <span className="block text-2xl font-bold leading-none">{trip ? dayLabel(trip.date, { day: "numeric" }) : ""}</span>
           <span className="block text-[11px] text-slate-500">{trip ? time12(trip.time) : ""}</span>
         </span>
+        {/* The bus company's logo on each trip (entry 98). */}
+        <span className="shrink-0 self-center">
+          <CompanyMark company={company} size={48} />
+        </span>
         <span className="min-w-0 flex-1 text-sm">
           <span className="flex items-center justify-between gap-2">
             <span className="truncate font-semibold">PITX → {placeOf(route?.description)}</span>
@@ -1778,6 +1782,10 @@ function MyTrips({
                       <span className="block text-[11px] font-semibold text-slate-500">{trip ? dayLabel(trip.date, { month: "short" }) : ""}</span>
                       <span className="block text-2xl font-bold leading-none">{trip ? dayLabel(trip.date, { day: "numeric" }) : ""}</span>
                       <span className="block text-[11px] text-slate-500">{trip ? time12(trip.time) : ""}</span>
+                    </span>
+                    {/* The bus company's logo on each trip (entry 98). */}
+                    <span className="shrink-0 self-center">
+                      <CompanyMark company={company} size={48} />
                     </span>
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="flex items-center justify-between gap-2">
