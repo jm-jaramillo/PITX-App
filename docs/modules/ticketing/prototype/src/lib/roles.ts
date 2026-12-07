@@ -1,7 +1,7 @@
 import type { Role } from "./types";
 
 // Five users (team review, 9 Nov; roles reset in entry 70):
-//   PITX Admin     runs the module: approvals, reports, ticket availability, manifest
+//   PITX Admin     runs the module: reports, ticket availability, manifest
 //   PITX Cashier   monitors the tellers' counters (open, selling, closed, remitted). No sales data
 //   Operator Admin the bus company's admin: sets what its tellers may do, gives the close code,
 //                  receives and counts its tellers' cash, decides its tellers' refund and reprint
@@ -25,9 +25,6 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/tellers", label: "Teller Access", roles: ["Operator Admin"] },
   { href: "/monitor", label: "Teller Monitoring", roles: ["PITX Cashier"] },
   { href: "/manifest", label: "Manifest", roles: [...OPS, "PITX Admin"] },
-  // Refunds and reprints follow rules now, so no approvals; PITX Admin keeps the rules (entry 75).
-  { href: "/approvals", label: "Rules", roles: ["PITX Admin"] },
-  { href: "/units", label: "Bus Assignment", roles: ["Operator Admin"] },
   { href: "/reports", label: "Reports", roles: [...OPS, "PITX Admin"] },
   // Terminal Fee Collection (entry 47): the operator's own wallet and dispatch fees.
   { href: "/fees", label: "Terminal Fees", roles: ["Operator Admin", "PITX Admin"] },
@@ -43,6 +40,10 @@ export const MOVED: Record<string, string> = {
   "/master": "/",
   "/settings": "/",
   "/collection": "/reports",
+  // Bus Assignment (entry 95): the unit comes from Trip Scheduling.
+  "/units": "/",
+  // Rules (entry 95): refunds, reprints and closing follow fixed rules, and cash reservations stopped in entry 81.
+  "/approvals": "/",
 };
 
 /** Bus company staff only see their own company's data. */

@@ -237,7 +237,7 @@ function Pos() {
                       <span>Trip {trip.tripNo}</span>
                     </>
                   ) : (
-                    <span>Bus not assigned yet. The Operator Admin sets the unit.</span>
+                    <span>Bus not set yet. The operator sets the unit in Trip Scheduling.</span>
                   );
                 })()}
               </p>
@@ -298,7 +298,7 @@ function Pos() {
               />
             ) : (
               <p className="text-sm text-slate-500">
-                {trip ? "The seat map appears once the Operator Admin sets the unit." : "Select a trip to see its seats."}
+                {trip ? "The seat map appears once the operator sets the unit in Trip Scheduling." : "Select a trip to see its seats."}
               </p>
             )}
           </div>

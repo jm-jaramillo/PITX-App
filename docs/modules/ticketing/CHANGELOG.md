@@ -37,6 +37,18 @@ sections 2 and 3).
 
 ---
 
+## 95 · Bus Assignment and Rules removed (7 Dec)
+
+Asked: "this shouldnt be here anymore. once the unit is set by the operator in trip scheduling, it just flows here.", "i think no need for the rules tab in the pitx admin."
+
+| Removed | Who had it | Why | Old link opens |
+|---|---|---|---|
+| **Bus Assignment** | Operator Admin | The operator sets the unit in Trip Scheduling, and the trip's bus and seat map flow into Ticketing from there | Overview |
+| **Rules** | PITX Admin | Refunds, reprints and closing follow fixed rules the system applies. The cash reservation rules it held no longer matter since cash reservations stopped (entry 81) | Overview |
+
+- Onsite Ticketing's "no bus yet" notes now say the operator sets the unit in Trip Scheduling.
+- Checked: `/units` opens Overview, and the menu no longer lists either page. Typecheck, lint, and the 14 test sets pass.
+
 ## 94 · Teller Reports: today and 3 days either side (7 Dec)
 
 Asked: "maybe the operator admin can access multiple data, but for the teller only the today +-3 days (for the report only)"
