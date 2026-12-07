@@ -37,6 +37,20 @@ sections 2 and 3).
 
 ---
 
+## 92 · Onsite Ticketing, hideable filters, Reports header fix (7 Dec)
+
+Asked: "pos ticketing = onsite ticketing", "no more reservation riggght", "i want a button i can unhide it.", "overlap?"
+
+| Change | Before | Now |
+|---|---|---|
+| Teller's sale page | POS Ticketing | **Onsite Ticketing** (menu, title, and the "open your counter first" message). Address stays `/pos` |
+| Cash reservation lookup | Always shown under the sale | Hidden. New cash reservations stopped in entry 81, so a small **Collect an old cash reservation** link opens it, **Hide** closes it |
+| Ticket Availability filters | Always open under the menu link | **Hide filters / Show filters** button on top, remembered on the device. Shows "(on)" when a route or booth is picked while hidden |
+| Reports header | The title's sticky background covered the left edge of Search or scan | Search and Print sit inside the title block, nothing covered |
+
+- Checked in the browser: GNSIS Teller 1 sees Onsite Ticketing, the lookup opens and hides, Reports header is clear. Filters hide and show on Ticket Availability.
+- Typecheck, lint, and the 14 test sets pass.
+
 ## 91 · My Trips in one column (7 Dec)
 
 Asked: "i want these to be 1 col only, not 2 so its more stretched and eyes only look from top to bottom"

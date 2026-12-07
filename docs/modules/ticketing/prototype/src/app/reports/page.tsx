@@ -214,28 +214,34 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <PageTitle className="mr-auto" when={when} sub="Tickets sold, passengers by route, daily trips and the booth reports. The filters below apply to every tab except Daily trips.">
-          Reports
-        </PageTitle>
-        <label className="no-print">
-          Search or scan
-          <input
-            placeholder="Name, ticket no. or booking ref"
-            value={f.search}
-            onChange={(e) => set("search")(e.target.value)}
-            onKeyDown={(e) => {
-              // A QR reader types the ticket number and presses Enter: open that ticket.
-              if (e.key !== "Enter") return;
-              const hit = all.find((t) => t.ticketNo.toUpperCase() === f.search.trim().toUpperCase());
-              if (hit) router.push(ticketHref(hit.id));
-            }}
-          />
-        </label>
-        <button className="no-print rounded bg-brand px-4 py-2 text-sm font-semibold text-white" onClick={() => window.print()}>
-          Print
-        </button>
-      </div>
+      {/* Search and Print sit inside the title block so its sticky background can't cover them (entry 92). */}
+      <PageTitle
+        when={when}
+        sub="Tickets sold, passengers by route, daily trips and the booth reports. The filters below apply to every tab except Daily trips."
+        aside={
+          <div className="no-print flex flex-wrap items-end gap-3">
+            <label>
+              Search or scan
+              <input
+                placeholder="Name, ticket no. or booking ref"
+                value={f.search}
+                onChange={(e) => set("search")(e.target.value)}
+                onKeyDown={(e) => {
+                  // A QR reader types the ticket number and presses Enter: open that ticket.
+                  if (e.key !== "Enter") return;
+                  const hit = all.find((t) => t.ticketNo.toUpperCase() === f.search.trim().toUpperCase());
+                  if (hit) router.push(ticketHref(hit.id));
+                }}
+              />
+            </label>
+            <button className="rounded bg-brand px-4 py-2 text-sm font-semibold text-white" onClick={() => window.print()}>
+              Print
+            </button>
+          </div>
+        }
+      >
+        Reports
+      </PageTitle>
 
       <div className="no-print space-y-3 rounded-lg border border-slate-200 bg-white p-4">
         {/* Report period, opens on today (entry 58): trip dates. */}

@@ -65,6 +65,7 @@ function Pos() {
   const [timeRange, setTimeRange] = useState<keyof typeof TIME_RANGES>("All");
   // Collecting a cash reservation made online (entry 45).
   const [resRef, setResRef] = useState("");
+  const [showRes, setShowRes] = useState(false);
   const [reservation, setReservation] = useState<Reservation | null>(null);
 
   const openTrips = reachable
@@ -170,7 +171,7 @@ function Pos() {
 
   return (
     <div className="space-y-4">
-      <PageTitle>POS Ticketing</PageTitle>
+      <PageTitle>Onsite Ticketing</PageTitle>
       {/* Set by the Operator Admin in Teller Access (entry 70). */}
       {tellerBlock(db, "sell") && (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -302,7 +303,16 @@ function Pos() {
             )}
           </div>
 
-          {/* Cash reservations made online are seldom: the lookup sits below the sale (entry 69). */}
+          {/* New cash reservations stopped in entry 81. The lookup for older ones is hidden until asked for (entry 92). */}
+          {!showRes && !reservation ? (
+            <button
+              type="button"
+              onClick={() => setShowRes(true)}
+              className="self-start text-xs font-semibold text-slate-500 underline hover:text-brand"
+            >
+              Collect an old cash reservation
+            </button>
+          ) : (
           <form
             noValidate
             onSubmit={(e) => {
@@ -334,9 +344,13 @@ function Pos() {
                 <button type="submit" className="rounded border border-brand px-3 py-2 text-sm font-semibold text-brand">
                   Find
                 </button>
+                <button type="button" onClick={() => setShowRes(false)} className="px-2 py-2 text-sm text-slate-500 hover:text-slate-800">
+                  Hide
+                </button>
               </>
             )}
           </form>
+          )}
         </div>
 
         <form noValidate onSubmit={submit} className="h-fit space-y-3 rounded-lg border border-slate-200 bg-white p-4">

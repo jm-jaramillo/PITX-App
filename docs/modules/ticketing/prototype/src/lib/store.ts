@@ -741,7 +741,7 @@ export function sellingBlock(data: Db, trip: Trip, today: string): string | null
   const noSell = tellerBlock(data, "sell");
   if (noSell) return noSell;
   if (sells(data.session?.role) && !counterOpenedToday(data, today)) {
-    return "Open your counter first: run the opening checks in POS.";
+    return "Open your counter first: run the opening checks in Onsite Ticketing.";
   }
   const counter = data.counters.find((c) => c.id === data.session?.counterId);
   const tripCompany = tripCompanyId(data, trip);
