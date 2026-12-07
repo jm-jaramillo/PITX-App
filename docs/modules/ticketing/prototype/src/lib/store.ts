@@ -1582,19 +1582,26 @@ export function closeSales(tellerCount: number, today: string): string | null {
   if (!sells(session?.role) || !session?.counterId) return "Sign in as a Teller with a counter.";
   if (salesClosedToday(current, today)) return "Your sales for today are already closed.";
   if (!(tellerCount >= 0)) return "Enter the cash you counted.";
+  // Entry 100: the last shift ends with this count, and the day's count adds up every shift's.
+  if (openShift(current)) {
+    const problem = endShift(tellerCount);
+    if (problem) return problem;
+  }
+  const after = load();
+  const dayShifts = (after.shifts ?? []).filter((x) => x.date === today && x.teller === session.name && x.companyId === session.companyId && x.cashCounted !== undefined);
   const closing: SalesClosing = {
     id: crypto.randomUUID(),
     date: today,
     teller: session.name,
     counterId: session.counterId,
     closedAt: new Date().toISOString(),
-    tellerCount,
+    tellerCount: dayShifts.length ? dayShifts.reduce((n, x) => n + (x.cashCounted ?? 0), 0) : tellerCount,
     companyId: session.companyId,
   };
   commit({
-    ...current,
-    closings: [...current.closings, closing],
-    audit: [...current.audit, entry(current, "Sales closed", `${session.name} closed sales for ${today}`)],
+    ...after,
+    closings: [...after.closings, closing],
+    audit: [...after.audit, entry(after, "Sales closed", `${session.name} closed sales for ${today}`)],
   });
   return null;
 }
@@ -1979,14 +1986,38 @@ export function unlockShift(pin: string): string | null {
   return error ?? null;
 }
 
-/** The person on shift hands over: the teller profile stays signed in for the next one. */
-export function endShift(): string | null {
+/**
+ * Cash a shift took (entry 100): its cash tickets (fare and insurance; a voided one keeps any fare
+ * not refunded) and reprint fees at that teller profile while the shift was open.
+ */
+export function shiftCash(data: Db, shift: TellerShift, until = shift.endedAt ?? new Date().toISOString()): number {
+  const inShift = (at: string) => at >= shift.startedAt && at <= until;
+  let cash = 0;
+  for (const t of data.tickets) {
+    for (const r of t.reprints ?? []) if (r.by === shift.teller && inShift(r.at)) cash += r.charge;
+    if (t.source !== "Counter" || t.soldBy !== shift.teller || t.staffIdNo !== shift.idNo || t.paymentMethod !== "Cash" || !inShift(t.issuedAt)) continue;
+    const insurance = t.insurance ?? 0;
+    cash += t.status === "Voided" ? t.fare - (t.refundAmount ?? t.fare) + insurance : t.fare + insurance;
+  }
+  return Math.round(cash * 100) / 100;
+}
+
+/**
+ * The person on shift hands over with a blind count of the cash they took (entry 100). The
+ * teller never sees the expected cash; the Operator Admin sees both. The profile stays signed in.
+ */
+export function endShift(cashCounted: number): string | null {
   const current = load();
   const shift = openShift(current);
   if (!shift) return "No shift open.";
+  if (!(cashCounted >= 0)) return "Enter the cash you counted.";
   const at = new Date().toISOString();
-  const next = { ...current, shifts: (current.shifts ?? []).map((x) => (x.id === shift.id ? { ...x, endedAt: at } : x)) };
-  commit({ ...next, audit: [...next.audit, entry(current, "Shift ended", `${shift.teller}: ${shift.idNo} ${shift.staffName}`)] });
+  const cashExpected = shiftCash(current, shift, at);
+  const next = {
+    ...current,
+    shifts: (current.shifts ?? []).map((x) => (x.id === shift.id ? { ...x, endedAt: at, cashCounted, cashExpected } : x)),
+  };
+  commit({ ...next, audit: [...next.audit, entry(current, "Shift ended", `${shift.teller}: ${shift.idNo} ${shift.staffName}, counted ${cashCounted.toFixed(2)}`)] });
   return null;
 }
 

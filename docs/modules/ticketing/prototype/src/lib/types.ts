@@ -360,6 +360,8 @@ export interface TellerShift {
   startedAt: string;
   endedAt?: string;
   leftOpen?: boolean; // Never ended; closed when the next shift started
+  cashCounted?: number; // The teller's blind count at End shift (entry 100)
+  cashExpected?: number; // Cash the system says the shift took, kept at End shift (entry 100)
 }
 
 export interface SalesClosing {

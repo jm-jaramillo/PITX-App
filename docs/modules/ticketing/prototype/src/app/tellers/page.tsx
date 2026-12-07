@@ -10,10 +10,11 @@ import {
   saveTellerAccess,
   setStaffActive,
   shiftAt,
+  shiftCash,
   shiftTickets,
   useDb,
 } from "@/lib/store";
-import { dateTimeManila, todayManila } from "@/lib/format";
+import { dateTimeManila, peso, todayManila } from "@/lib/format";
 import type { TellerAccess } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 
@@ -232,7 +233,9 @@ export default function TellerAccessPage() {
       <section className={card}>
         <div className={head}>
           <h2 className="font-semibold">Shifts today</h2>
-          <p className="text-xs text-slate-500">Who sold at which teller profile. Tickets count those not voided.</p>
+          <p className="text-xs text-slate-500">
+            Who sold at which teller profile. Each person counts their cash at End shift without seeing the system figure. Tickets count those not voided.
+          </p>
         </div>
         <table className="w-full text-sm">
           <thead className="text-left text-xs">
@@ -242,6 +245,9 @@ export default function TellerAccessPage() {
               <th className="px-3 py-2">Started</th>
               <th className="px-3 py-2">Ended</th>
               <th className="px-3 py-2 text-right">Tickets</th>
+              <th className="px-3 py-2 text-right">Cash counted</th>
+              <th className="px-3 py-2 text-right">System cash</th>
+              <th className="px-3 py-2 text-right">Over / short</th>
             </tr>
           </thead>
           <tbody>
@@ -259,11 +265,27 @@ export default function TellerAccessPage() {
                   {x.leftOpen && <span className="ml-1 text-xs font-semibold text-amber-800">left open</span>}
                 </td>
                 <td className="px-3 py-2 text-right font-semibold tabular-nums">{shiftTickets(db, x)}</td>
+                {(() => {
+                  // Entry 100: the blind count against the system's cash for the shift.
+                  const expected = x.cashExpected ?? shiftCash(db, x);
+                  const diff = x.cashCounted === undefined ? undefined : Math.round((x.cashCounted - expected) * 100) / 100;
+                  return (
+                    <>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {x.cashCounted !== undefined ? peso(x.cashCounted) : <span className="text-slate-400">{x.endedAt ? "Not counted" : "-"}</span>}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{peso(expected)}</td>
+                      <td className={`px-3 py-2 text-right font-semibold tabular-nums ${diff === undefined ? "" : diff < 0 ? "text-red-700" : diff > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                        {diff === undefined ? "-" : diff === 0 ? "Exact" : `${diff > 0 ? "+" : "-"}${peso(Math.abs(diff))}`}
+                      </td>
+                    </>
+                  );
+                })()}
               </tr>
             ))}
             {shifts.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
                   No shifts yet today.
                 </td>
               </tr>

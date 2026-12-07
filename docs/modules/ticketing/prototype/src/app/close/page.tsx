@@ -39,7 +39,7 @@ export default function CloseSalesPage() {
       ) : (
         <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-sm text-slate-600">
-            Count your cash and enter the amount, then close. Your Operator Admin sees your count against the system in Reports.
+            Count the cash from your shift and enter it, then close. This ends your shift and closes this teller for today. Your Operator Admin sees each shift&apos;s count against the system.
           </p>
           <label>
             Cash you counted (PHP)

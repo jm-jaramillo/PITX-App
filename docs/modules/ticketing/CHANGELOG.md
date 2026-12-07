@@ -37,6 +37,16 @@ sections 2 and 3).
 
 ---
 
+## 100 · Cash count at each shift (7 Dec)
+
+Asked: "Count at each shift"
+
+- **End shift** now opens a form: the person counts the cash they took this shift and enters it. They never see the system's figure (blind count).
+- The system keeps the shift's cash at that moment: cash tickets the person sold on that teller profile (fare and insurance, minus refunds on voided ones), plus reprint fees taken during the shift.
+- **Teller Access, Shifts today** (Operator Admin) adds **Cash counted**, **System cash** and **Over / short** per shift. Short is red, over is amber, exact is green. A shift ended without a count (person turned off, profile closed) shows "Not counted".
+- **Close Sales** ends the last shift with its count and closes the teller profile for the day. The day's count is the sum of every shift's count.
+- Checked in the browser: GNSIS Teller 1, End shift form, count entered, back to Start your shift. Reserve test adds 3 checks (ticket names the person, shift cash equals the cash sale, count and system cash kept). All 15 test sets, typecheck and lint pass.
+
 ## 99 · Teller profiles, staff ID and PIN, shifts (7 Dec)
 
 Asked: "maybe we need a separate user credential per booth ... before teller logs in they enter their name or id no. then operator knows who's selling during that shift", then "booth is teller actually. so 1 operator can have multiple tellers. follow id and pin reco. pitx creates the profile."

@@ -136,8 +136,47 @@ export function ShiftLock({ db, onUnlock }: { db: Db; onUnlock: () => void }) {
   );
 }
 
+/** End shift (entry 100): a blind count of the cash taken this shift, then hand over. */
+function EndShiftForm({ name, onClose }: { name: string; onClose: () => void }) {
+  const [count, setCount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (count === "") return setError("Enter the cash you counted.");
+    const problem = endShift(Number(count));
+    setError(problem);
+    if (!problem) onClose();
+  }
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
+      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm space-y-3 rounded-xl bg-white p-5 shadow-xl">
+        <h2 className="text-lg font-bold">End {name}&apos;s shift</h2>
+        <p className="text-sm text-slate-600">
+          Count the cash you took this shift and enter it. Your Operator Admin checks it against the system. Then hand the drawer over.
+        </p>
+        <label className="block">
+          Cash you counted (PHP)
+          <input type="number" min={0} step="any" value={count} onChange={(e) => setCount(e.target.value)} autoFocus />
+        </label>
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="flex-1 rounded-lg border border-slate-300 px-4 py-2 font-semibold">
+            Cancel
+          </button>
+          <button className="flex-1 rounded-lg bg-brand px-4 py-2 font-semibold text-white">End shift</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 /** "On shift" line with End shift, for the top bar. */
 export function ShiftBadge({ db }: { db: Db }) {
+  const [ending, setEnding] = useState(false);
   const shift = openShift(db);
   if (!shift) return null;
   return (
@@ -148,12 +187,11 @@ export function ShiftBadge({ db }: { db: Db }) {
       <button
         type="button"
         className="rounded-full bg-white px-2.5 py-1 font-semibold text-slate-700 shadow-sm hover:text-red-700"
-        onClick={() => {
-          if (window.confirm(`End ${shift.staffName}'s shift? The next teller signs in with their own ID no. and PIN.`)) endShift();
-        }}
+        onClick={() => setEnding(true)}
       >
         End shift
       </button>
+      {ending && <EndShiftForm name={shift.staffName} onClose={() => setEnding(false)} />}
     </div>
   );
 }
