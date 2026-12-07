@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CompanyMark } from "@/components/company-logo";
 import { DemoNotice } from "@/components/page-title";
 import { dateTimeManila, properCase } from "@/lib/format";
@@ -11,6 +11,7 @@ import { companyIdForOperator, loadLive, loadOperatorLogos } from "@/lib/live";
 import { asset } from "@/lib/paths";
 import { SAMPLE_OPERATORS } from "@/lib/operator-routes";
 import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } from "@/lib/portal";
+import { BoardSlicer } from "@/components/board-slicer";
 import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
 import {
   applyCompanyLogos,
@@ -434,10 +435,14 @@ function Shell({ children }: { children: ReactNode }) {
           {NAV.filter((item) => item.roles.includes(session.role)).map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return (
-              <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>
-                <Icon name={NAV_ICONS[item.href] ?? "overview"} />
-                {item.label}
-              </Link>
+              <Fragment key={item.href}>
+                <Link href={item.href} aria-current={active ? "page" : undefined}>
+                  <Icon name={NAV_ICONS[item.href] ?? "overview"} />
+                  {item.label}
+                </Link>
+                {/* Ticket Availability's slicers open under its link (entry 86). */}
+                {active && item.href === "/availability" && <BoardSlicer db={db} />}
+              </Fragment>
             );
           })}
         </nav>

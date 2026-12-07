@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { onBoardFullscreen, useBoardFilter } from "@/lib/board-filter";
 import { CompanyLogo } from "@/components/company-logo";
 import { properCase, todayManila } from "@/lib/format";
 import { asset } from "@/lib/paths";
@@ -62,29 +63,12 @@ function Clock() {
 
 const stillToLeave = (t: Trip) => t.status !== "Cancelled" && t.status !== "Departed" && !departurePassed(t);
 
-export function AvailabilityBoard({ db }: { db: Db }) {
-  const [group, setGroup] = useState<RouteGroup>("Bicol");
-  const [booth, setBooth] = useState("");
-  const screen = useRef<HTMLDivElement>(null);
-  // The board scrolls inside its own box, sized to the window, so the page title, the group
-  // tabs and the board's red heading stay in view while the trips scroll (entry 49).
-  useEffect(() => {
-    const fit = () => {
-      const el = screen.current;
-      if (!el || document.fullscreenElement === el) return;
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      el.style.maxHeight = `${Math.max(420, window.innerHeight - top - 64)}px`;
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    document.addEventListener("fullscreenchange", fit);
-    return () => {
-      window.removeEventListener("resize", fit);
-      document.removeEventListener("fullscreenchange", fit);
-    };
-  }, [booth, group]);
+/**
+ * What the board shows for a booth: the trips still to leave today, the route groups with a
+ * count each, and the group on screen. Shared with the sidebar's slicer (entry 86).
+ */
+export function boardView(db: Db, booth: string, group: RouteGroup) {
   const today = todayManila();
-
   const counter = db.counters.find((c) => c.id === booth);
   const boothCompanies = counter?.companyIds?.length ? new Set(counter.companyIds) : null;
   const routeOf = (t: Trip) => db.routes.find((r) => r.id === t.routeId);
@@ -107,59 +91,38 @@ export function AvailabilityBoard({ db }: { db: Db }) {
     boothGroups.size ? boothGroups.has(g) || inGroup(g).length > 0 : g !== "Other" || inGroup(g).length > 0,
   );
   const shown = groups.includes(group) ? group : (groups[0] ?? group);
+  return { counter, destinationOf, inGroup, groups, shown };
+}
 
+export function AvailabilityBoard({ db }: { db: Db }) {
+  const { group, booth } = useBoardFilter();
+  const screen = useRef<HTMLDivElement>(null);
+  // Full screen from the sidebar's slicer (entry 86).
+  useEffect(() => onBoardFullscreen(() => screen.current?.requestFullscreen?.()), []);
+  // The board scrolls inside its own box, sized to the window, so its red heading stays in
+  // view while the trips scroll (entry 49). It starts at the top of the page (entry 86).
+  useEffect(() => {
+    const fit = () => {
+      const el = screen.current;
+      if (!el || document.fullscreenElement === el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.maxHeight = `${Math.max(420, window.innerHeight - top - 24)}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    document.addEventListener("fullscreenchange", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      document.removeEventListener("fullscreenchange", fit);
+    };
+  }, [booth, group]);
+
+  const { counter, destinationOf, inGroup, shown } = boardView(db, booth, group);
   const trips = inGroup(shown);
   const destinations = [...new Set(trips.map(destinationOf))].sort();
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="mr-auto flex flex-wrap gap-2" role="tablist" aria-label="Route group">
-          {groups.map((g) => (
-            <button
-              key={g}
-              type="button"
-              role="tab"
-              aria-selected={shown === g}
-              onClick={() => setGroup(g)}
-              className={`rounded-full border px-3 py-1.5 text-sm ${
-                shown === g ? "border-brand bg-brand font-semibold text-white" : "border-slate-300 bg-white"
-              }`}
-            >
-              {g} · {inGroup(g).length}
-            </button>
-          ))}
-        </div>
-        <label>
-          Booth
-          <select value={booth} onChange={(e) => setBooth(e.target.value)}>
-            <option value="">All booths</option>
-            {db.counters
-              .filter((c) => c.status === "Active" && !c.kiosk)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code}
-                  {c.floor ? ` · ${c.floor}` : ""}
-                  {c.windows ? ` · ${c.windows} counters` : ""}
-                </option>
-              ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="rounded border border-slate-300 bg-white px-3 py-2 text-sm"
-          onClick={() => screen.current?.requestFullscreen?.()}
-        >
-          Full screen
-        </button>
-      </div>
-      {counter && (
-        <p className="text-xs text-slate-600">
-          {counter.code} sells: {counter.serves?.length ? counter.serves.map((s) => s.label).join(", ") : "every route"}.
-          {counter.proposed?.length ? ` Proposed: ${counter.proposed.map((s) => s.label).join(", ")}.` : ""}
-        </p>
-      )}
-
       {/* Sizes grow with the screen width (vw), so a wall screen shows it large. */}
       <div ref={screen} className="pids overflow-auto" style={{ background: RED }}>
         <div className="min-w-[900px] px-[clamp(0.5rem,0.8vw,1.25rem)] pb-[clamp(0.5rem,0.8vw,1.25rem)] text-white">

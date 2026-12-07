@@ -37,6 +37,21 @@ sections 2 and 3).
 
 ---
 
+## 86 · Ticket Availability: board from the top, slicers in a sidebar sub-menu (7 Dec)
+
+Asked: "can we move the slicer so we put the screen maximized from top? then what if in ticket availability there will open a sub slicer there."
+
+| | Before | Now |
+|---|---|---|
+| Page top | Title, route group chips, Booth and Full screen above the board | The red board starts right under the top bar and fills the window |
+| Route group | Chips above the board | **Sub-menu under Ticket Availability** in the sidebar, opened only on that page: each group with its trip count, the one on screen highlighted |
+| Booth | Dropdown above the board | Booth dropdown in the same sub-menu, with what the booth sells under it |
+| Full screen | Button above the board | Full screen in the sub-menu |
+
+- The sidebar and the board share the picks through `lib/board-filter.ts`. The group counts come from one helper (`boardView` in `components/availability-board.tsx`), so the sidebar and the board always agree.
+- Collapse the menu (☰) and the slicer hides with it: open the menu to change group or booth.
+- Checked: typecheck, lint, all 14 test sets, and in the browser as Passenger (board starts at 75px; Visayas switches the board; TB1 leaves Bicol only, "TB1 sells: Bicol (Aircon, Deluxe, Luxury)").
+
 ## 85 · Navy #002060 as the Ticketing colour; My Trips on its own page (7 Dec)
 
 Asked: "#002060 can u use this as the standard color i find the current too bright. also, maybe separate tab for the booked trips."
