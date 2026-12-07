@@ -37,6 +37,24 @@ sections 2 and 3).
 
 ---
 
+## 93 · Simpler teller Reports, Teller Monitoring by booth (7 Dec)
+
+Asked: "in this teller report, they should focus on their operator so no regional filter, make this dashboarrd simpler", "i want this collapsible. so L1 and L2 are tellers and specific booths", "Teller Monitor = Teller Monitoring"
+
+**Teller's Reports**
+
+| Part | Before | Now |
+|---|---|---|
+| Filters | Time, Route, Region / group, Boarding gate, Mode of payment, Passenger type, Source, Counter, Username, Status | Route chips, then one row: **Time from / to, Mode of payment, Passenger type, Status** |
+| Tabs | Tickets sold, By route group, By bus company, Passengers by route, Breakdowns, Daily trips | **Tickets sold, Passengers by route, Daily trips** |
+
+- Operator Admin and PITX Admin keep every filter and tab.
+
+**Teller Monitoring** (PITX Cashier, renamed from Teller Monitor)
+
+- Level 1 is the booth, level 2 its tellers. Booths open folded, each with "15 tellers · 14 selling · 317 tickets sold". Click a booth to show its tellers. **Expand all / Collapse all** above the table.
+- Checked in the browser: GNSIS Teller 1 sees the short filter row and 3 tabs. PITX Cashier sees 5 folded booths, TB1 opens to its tellers. Typecheck and lint pass.
+
 ## 92 · Onsite Ticketing, hideable filters, Reports header fix (7 Dec)
 
 Asked: "pos ticketing = onsite ticketing", "no more reservation riggght", "i want a button i can unhide it.", "overlap?"

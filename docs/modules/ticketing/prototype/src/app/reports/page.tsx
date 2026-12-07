@@ -32,6 +32,8 @@ import { PeriodPicker, periodTitle } from "@/components/period-picker";
 
 const TABS = ["Tickets sold", "By route group", "By bus company", "Month vs month", "Passengers by route", "Breakdowns", "Daily trips", "Remittance and KPI"] as const;
 type Tab = (typeof TABS)[number];
+/** A teller's Reports stay on their own operator's sales (entry 93). */
+const TELLER_TABS: readonly Tab[] = ["Tickets sold", "Passengers by route", "Daily trips"];
 const PAGE = 50;
 const SOURCES = ["On-site", "Online"] as const;
 const STATUSES = ["Ticketed", "Boarded", "Voided"] as const;
@@ -276,79 +278,112 @@ export default function ReportsPage() {
             </div>
           </div>
         )}
-        <div className="flex flex-wrap gap-3">
-          <label className="min-w-28">
-            Time from
-            <input type="time" value={f.timeFrom} onChange={(e) => set("timeFrom")(e.target.value)} />
-          </label>
-          <label className="min-w-28">
-            to
-            <input type="time" value={f.timeTo} onChange={(e) => set("timeTo")(e.target.value)} />
-          </label>
-          {isAdmin && (
-            <Pick label="Operator" value={f.companyId} onChange={set("companyId")}>
-              {db.companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} · {properCase(c.name)}
+        {isTeller ? (
+          // A teller works for one operator: route chips, time, payment, passenger type and status only (entry 93).
+          <div className="flex flex-wrap gap-3">
+            <label className="min-w-28">
+              Time from
+              <input type="time" value={f.timeFrom} onChange={(e) => set("timeFrom")(e.target.value)} />
+            </label>
+            <label className="min-w-28">
+              to
+              <input type="time" value={f.timeTo} onChange={(e) => set("timeTo")(e.target.value)} />
+            </label>
+            <Pick label="Mode of payment" value={f.payment} onChange={set("payment")}>
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Pick>
+            <Pick label="Passenger type" value={f.fareType} onChange={set("fareType")}>
+              {FARE_TYPES.map((m) => (
+                <option key={m} value={m}>
+                  {fareLabel(m)}
                 </option>
               ))}
             </Pick>
-          )}
-          <Pick label="Route" value={f.routeId} onChange={set("routeId")}>
-            {routes.map((r) => (
-              <option key={r.id} value={r.id}>
-                {routeName(r.description)}
-                {isAdmin ? ` · ${db.companies.find((c) => c.id === r.companyId)?.code ?? ""}` : ""}
-              </option>
-            ))}
-          </Pick>
-          <Pick label="Region / group" value={f.group} onChange={set("group")}>
-            {[...ROUTE_GROUPS, "Not provincial"].map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </Pick>
-          <Pick label="Boarding gate" value={f.gate} onChange={set("gate")}>
-            {gates.map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </Pick>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Pick label="Mode of payment" value={f.payment} onChange={set("payment")}>
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </Pick>
-          <Pick label="Passenger type" value={f.fareType} onChange={set("fareType")}>
-            {FARE_TYPES.map((m) => (
-              <option key={m} value={m}>
-                {fareLabel(m)}
-              </option>
-            ))}
-          </Pick>
-          <Pick label="Source" value={f.source} onChange={set("source")}>
-            {SOURCES.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </Pick>
-          <Pick label="Counter" value={f.counterId} onChange={set("counterId")}>
-            {db.counters.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code} · {c.description}
-              </option>
-            ))}
-          </Pick>
-          <Pick label="Username" value={f.user} onChange={set("user")}>
-            {users.map((u) => (
-              <option key={u}>{u}</option>
-            ))}
-          </Pick>
-          <Pick label="Status" value={f.status} onChange={set("status")}>
-            {STATUSES.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </Pick>
-        </div>
+            <Pick label="Status" value={f.status} onChange={set("status")}>
+              {STATUSES.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Pick>
+          </div>
+        ) : (
+          <>
+          <div className="flex flex-wrap gap-3">
+            <label className="min-w-28">
+              Time from
+              <input type="time" value={f.timeFrom} onChange={(e) => set("timeFrom")(e.target.value)} />
+            </label>
+            <label className="min-w-28">
+              to
+              <input type="time" value={f.timeTo} onChange={(e) => set("timeTo")(e.target.value)} />
+            </label>
+            {isAdmin && (
+              <Pick label="Operator" value={f.companyId} onChange={set("companyId")}>
+                {db.companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} · {properCase(c.name)}
+                  </option>
+                ))}
+              </Pick>
+            )}
+            <Pick label="Route" value={f.routeId} onChange={set("routeId")}>
+              {routes.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {routeName(r.description)}
+                  {isAdmin ? ` · ${db.companies.find((c) => c.id === r.companyId)?.code ?? ""}` : ""}
+                </option>
+              ))}
+            </Pick>
+            <Pick label="Region / group" value={f.group} onChange={set("group")}>
+              {[...ROUTE_GROUPS, "Not provincial"].map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </Pick>
+            <Pick label="Boarding gate" value={f.gate} onChange={set("gate")}>
+              {gates.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </Pick>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Pick label="Mode of payment" value={f.payment} onChange={set("payment")}>
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Pick>
+            <Pick label="Passenger type" value={f.fareType} onChange={set("fareType")}>
+              {FARE_TYPES.map((m) => (
+                <option key={m} value={m}>
+                  {fareLabel(m)}
+                </option>
+              ))}
+            </Pick>
+            <Pick label="Source" value={f.source} onChange={set("source")}>
+              {SOURCES.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Pick>
+            <Pick label="Counter" value={f.counterId} onChange={set("counterId")}>
+              {db.counters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} · {c.description}
+                </option>
+              ))}
+            </Pick>
+            <Pick label="Username" value={f.user} onChange={set("user")}>
+              {users.map((u) => (
+                <option key={u}>{u}</option>
+              ))}
+            </Pick>
+            <Pick label="Status" value={f.status} onChange={set("status")}>
+              {STATUSES.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Pick>
+          </div>
+          </>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -363,7 +398,7 @@ export default function ReportsPage() {
       </div>
 
       <div className="no-print flex flex-wrap gap-2" role="tablist" aria-label="Report">
-        {TABS.filter((t) => (t !== "Remittance and KPI" && t !== "Month vs month") || !isTeller).map((t) => (
+        {TABS.filter((t) => !isTeller || TELLER_TABS.includes(t)).map((t) => (
           <button
             key={t}
             type="button"

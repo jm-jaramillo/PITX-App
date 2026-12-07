@@ -26,6 +26,15 @@ const statusOf = (r: Row) => (r.closed ? STATUS.closed : STATUS.selling);
 export default function TellerMonitorPage() {
   const db = useDb();
   const [error, setError] = useState<string | null>(null);
+  // Booths are level 1, their tellers level 2 (entry 93). Booths open folded; click one to see its tellers.
+  const [shown, setShown] = useState<Set<string>>(new Set());
+  const toggleBooth = (id: string) =>
+    setShown((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const today = todayManila();
   const sameDay = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 10) === today;
 
@@ -91,7 +100,7 @@ export default function TellerMonitorPage() {
   return (
     <div className="space-y-4">
       <PageTitle when={periodTitle({ from: today, to: today }, today)} sub="Each ticket booth today and the tellers working it. Flag anything off to the bus company. No sales amounts here.">
-        Teller Monitor
+        Teller Monitoring
       </PageTitle>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -117,6 +126,15 @@ export default function TellerMonitorPage() {
         </p>
       )}
 
+      <div className="flex justify-end gap-2 text-sm">
+        <button type="button" className="rounded border border-slate-300 bg-white px-3 py-1.5 hover:border-slate-400" onClick={() => setShown(new Set(booths.map((b) => b.id)))}>
+          Expand all
+        </button>
+        <button type="button" className="rounded border border-slate-300 bg-white px-3 py-1.5 hover:border-slate-400" onClick={() => setShown(new Set())}>
+          Collapse all
+        </button>
+      </div>
+
       {/* Own scroll area so the column titles stay put while scrolling (entry 74). */}
       <div className="max-h-[70vh] overflow-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full min-w-[46rem] text-sm">
@@ -135,22 +153,34 @@ export default function TellerMonitorPage() {
           {booths.map((b) => {
             const list = tellersAt(b.id);
             const busy = list.some((r) => !r.closed);
+            const isOpen = shown.has(b.id);
+            const selling = list.filter((r) => !r.closed).length;
+            const sold = list.reduce((n, r) => n + r.tickets, 0);
             return (
               <tbody key={b.id}>
                 <tr className="border-t border-slate-200 bg-slate-100/70">
-                  <td colSpan={8} className="px-3 py-2">
-                    <span className="flex items-center gap-2 font-semibold text-slate-800">
+                  <td colSpan={8} className="p-0">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      disabled={!list.length}
+                      onClick={() => toggleBooth(b.id)}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-slate-200/60 disabled:cursor-default disabled:hover:bg-transparent"
+                    >
+                      <span aria-hidden className={`w-4 text-slate-500 transition-transform ${isOpen ? "rotate-90" : ""} ${list.length ? "" : "invisible"}`}>
+                        ▸
+                      </span>
                       <span className={`grid h-7 w-7 place-items-center rounded-md ${busy ? "bg-brand text-white" : "bg-slate-200 text-slate-500"}`}>
                         <BoothIcon className="h-4 w-4" />
                       </span>
                       {b.description} ({b.code})
                       <span className="text-xs font-normal text-slate-500">
-                        · {list.length ? `${list.length} teller${list.length === 1 ? "" : "s"}` : "no teller today"}
+                        · {list.length ? `${list.length} teller${list.length === 1 ? "" : "s"} · ${selling} selling · ${sold} ticket${sold === 1 ? "" : "s"} sold` : "no teller today"}
                       </span>
-                    </span>
+                    </button>
                   </td>
                 </tr>
-                {list.map((r) => {
+                {isOpen && list.map((r) => {
                   const s = statusOf(r);
                   const company = db.companies.find((c) => c.id === r.companyId);
                   return (

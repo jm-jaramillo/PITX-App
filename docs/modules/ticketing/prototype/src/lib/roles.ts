@@ -23,7 +23,7 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/availability", label: "Ticket Availability", roles: [...OPS, "PITX Admin", "Passenger"] },
   { href: "/close", label: "Close Sales", roles: ["Teller"] },
   { href: "/tellers", label: "Teller Access", roles: ["Operator Admin"] },
-  { href: "/monitor", label: "Teller Monitor", roles: ["PITX Cashier"] },
+  { href: "/monitor", label: "Teller Monitoring", roles: ["PITX Cashier"] },
   { href: "/manifest", label: "Manifest", roles: [...OPS, "PITX Admin"] },
   // Refunds and reprints follow rules now, so no approvals; PITX Admin keeps the rules (entry 75).
   { href: "/approvals", label: "Rules", roles: ["PITX Admin"] },
