@@ -37,6 +37,14 @@ sections 2 and 3).
 
 ---
 
+## 111 · Scan Boarding Pass for PITX Cashier only (8 Dec)
+
+Asked: "remove the pitx admin scan, retain it just in the cashier"
+
+- **Scan Boarding Pass** is gone from the PITX Admin menu. Only PITX Cashier has it.
+- PITX Admin opening the scan page directly goes back to Overview.
+- Checked in the browser as PITX Admin: the menu has no scan, and the scan page redirects. Typecheck and lint pass.
+
 ## 110 · Faster: counter labels and Reports (8 Dec)
 
 Asked: "my app has been too slow after the scan qr module." Also: "no scan boarding pass in pitx admin".

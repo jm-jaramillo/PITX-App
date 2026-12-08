@@ -28,7 +28,7 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   // Staff clock in and out with Start and End shift; the operator's time log (entry 107).
   { href: "/timekeeping", label: "Timekeeping", roles: ["Operator Admin"] },
   // Scan boarding pass QRs with a phone camera at the gate (entry 108).
-  { href: "/scan", label: "Scan Boarding Pass", roles: ["PITX Cashier", "PITX Admin"] },
+  { href: "/scan", label: "Scan Boarding Pass", roles: ["PITX Cashier"] },
   { href: "/monitor", label: "Teller Monitoring", roles: ["PITX Cashier"] },
   // PITX makes each operator's teller profiles, one per booth account (entry 99).
   { href: "/teller-profiles", label: "Teller Profiles", roles: ["PITX Admin"] },
