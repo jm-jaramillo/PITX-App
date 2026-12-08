@@ -37,6 +37,19 @@ sections 2 and 3).
 
 ---
 
+## 110 · Faster: counter labels and Reports (8 Dec)
+
+Asked: "my app has been too slow after the scan qr module." Also: "no scan boarding pass in pitx admin".
+
+- The slowdown wasn't the scanner. It came from the counter names in entry 105:
+  - Each "Ticket Booth 1 · Counter 3" label rebuilt the full teller list by going through every ticket for every bus company, about 350 ms a label.
+  - Reports, Teller Monitoring and Teller Access show one label per row, so they took seconds.
+  - Now the teller list is worked out once per data change: 50 labels went from about 17 s to 7 ms.
+- **Reports** had an older slow spot. The route list went through every route × every ticket × every trip on each render, so every tab switch took about 4 s. It now uses one pass over the tickets and lookups by id. Tab switches take 0.1 to 0.4 s in dev mode, and less on the site.
+- Pages measured in dev mode now open in 0.4 to 0.7 s.
+- **Scan Boarding Pass for PITX Admin**: it is in the menu (third, after Ticket Availability) and on the site. A device still showing the old menu has an old copy cached. Reload the page, or close and reopen the tab.
+- All 16 test sets, typecheck and lint pass.
+
 ## 109 · Scan shows what it read (7 Dec)
 
 Asked: "Why not reading? It should clock and say boarded. is it bec its overdue na?"

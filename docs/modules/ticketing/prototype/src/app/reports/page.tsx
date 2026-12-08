@@ -139,8 +139,12 @@ export default function ReportsPage() {
   const minDay = isTeller ? addDays(today, -TELLER_REPORT_DAYS) : undefined;
   const maxDay = isTeller ? addDays(today, TELLER_REPORT_DAYS) : undefined;
 
-  const routeOf = (trip: Trip | undefined) => db.routes.find((r) => r.id === trip?.routeId);
-  const tripOf = (t: Ticket) => db.trips.find((x) => x.id === t.tripId);
+  // Lookups by id (entry 110): finding a trip or route by scanning the whole list for every
+  // ticket made each render take seconds.
+  const tripById = new Map(db.trips.map((x) => [x.id, x]));
+  const routeById = new Map(db.routes.map((r) => [r.id, r]));
+  const routeOf = (trip: Trip | undefined) => (trip ? routeById.get(trip.routeId) : undefined);
+  const tripOf = (t: Ticket) => tripById.get(t.tripId);
   const nameOf = (trip: Trip | undefined) => routeName(routeOf(trip)?.description ?? "");
   const groupOf = (trip: Trip | undefined) => routeGroupOf(nameOf(trip)) ?? "Not provincial";
 
@@ -179,14 +183,18 @@ export default function ReportsPage() {
   // An operator only picks from its own routes; PITX Admin from the operator picked, or all.
   const routeScope = isAdmin ? f.companyId : (db.session?.companyId ?? "");
   const routes = db.routes.filter((r) => !routeScope || r.companyId === routeScope).sort((a, b) => routeName(a.description).localeCompare(routeName(b.description)));
+  // Sales per route in one pass over the tickets (entry 110).
+  const perRoute = new Map<string, { count: number; revenue: number }>();
+  for (const t of all) {
+    const trip = tripOf(t);
+    if (t.status === "Voided" || !trip || trip.date < f.from || trip.date > f.to) continue;
+    const hit = perRoute.get(trip.routeId) ?? { count: 0, revenue: 0 };
+    hit.count += 1;
+    hit.revenue += t.fare;
+    perRoute.set(trip.routeId, hit);
+  }
   const routeSlices = routes
-    .map((r) => {
-      const hits = all.filter((t) => {
-        const trip = tripOf(t);
-        return t.status !== "Voided" && trip?.routeId === r.id && trip.date >= f.from && trip.date <= f.to;
-      });
-      return { id: r.id, label: properCase(routeName(r.description)), count: hits.length, revenue: hits.reduce((n, t) => n + t.fare, 0) };
-    })
+    .map((r) => ({ id: r.id, label: properCase(routeName(r.description)), count: perRoute.get(r.id)?.count ?? 0, revenue: perRoute.get(r.id)?.revenue ?? 0 }))
     .sort((a, b) => b.revenue - a.revenue || b.count - a.count || a.label.localeCompare(b.label));
   const gates = [...new Set(db.routes.map((r) => r.denomination).filter((g): g is string => Boolean(g)))].sort();
   const users = [...new Set(all.map(username).filter((u) => u !== "-"))].sort();

@@ -703,20 +703,45 @@ export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint" | "mov
 }
 
 /** Tellers of a company: the ones the Operator Admin set up plus anyone who sold for it. */
+// Entry 110: teller lists are worked out once per data change, not on every call. Before,
+// each "Counter 3" label scanned every ticket for every company (about 350 ms a label).
+const salesCache = new WeakMap<Db, Map<string, Map<string, Map<string, number>>>>();
+const tellerListCache = new WeakMap<Db, Map<string, TellerAccess[]>>();
+
+/** Counter sales per company, per teller profile, per booth: one pass over the tickets. */
+function counterSales(data: Db): Map<string, Map<string, Map<string, number>>> {
+  const hit = salesCache.get(data);
+  if (hit) return hit;
+  const routeCo = new Map(data.routes.map((r) => [r.id, r.companyId]));
+  const tripCo = new Map(data.trips.map((t) => [t.id, routeCo.get(t.routeId)]));
+  const out = new Map<string, Map<string, Map<string, number>>>();
+  for (const t of data.tickets) {
+    if (t.source !== "Counter" || !t.soldBy) continue;
+    const co = tripCo.get(t.tripId);
+    if (!co) continue;
+    const byName = out.get(co) ?? new Map<string, Map<string, number>>();
+    const at = byName.get(t.soldBy) ?? new Map<string, number>();
+    if (t.counterId) at.set(t.counterId, (at.get(t.counterId) ?? 0) + 1);
+    byName.set(t.soldBy, at);
+    out.set(co, byName);
+  }
+  salesCache.set(data, out);
+  return out;
+}
+
 export function companyTellers(data: Db, companyId: string): TellerAccess[] {
+  let cache = tellerListCache.get(data);
+  if (!cache) {
+    cache = new Map();
+    tellerListCache.set(data, cache);
+  }
+  const hit = cache.get(companyId);
+  if (hit) return hit;
   const set = (data.tellerAccess ?? []).filter((a) => a.companyId === companyId);
   const names = new Set(set.map((a) => a.name));
   // Profiles seen only in sales take the booth they sold at most, for grouping (entry 101).
-  const sold = new Map<string, Map<string, number>>();
-  for (const t of data.tickets) {
-    if (t.source !== "Counter" || !t.soldBy || names.has(t.soldBy)) continue;
-    const trip = data.trips.find((x) => x.id === t.tripId);
-    if (!trip || tripCompanyId(data, trip) !== companyId) continue;
-    const at = sold.get(t.soldBy) ?? new Map<string, number>();
-    if (t.counterId) at.set(t.counterId, (at.get(t.counterId) ?? 0) + 1);
-    sold.set(t.soldBy, at);
-  }
-  const open = [...sold].map(([name, at]) => ({
+  const sold = [...(counterSales(data).get(companyId) ?? new Map<string, Map<string, number>>())].filter(([name]) => !names.has(name));
+  const open = sold.map(([name, at]) => ({
     companyId,
     name,
     counterId: [...at].sort((x, y) => y[1] - x[1])[0]?.[0],
@@ -725,7 +750,9 @@ export function companyTellers(data: Db, companyId: string): TellerAccess[] {
     reprint: true,
     active: true,
   }));
-  return [...set, ...open].sort((a, b) => a.name.localeCompare(b.name));
+  const list = [...set, ...open].sort((a, b) => a.name.localeCompare(b.name));
+  cache.set(companyId, list);
+  return list;
 }
 
 /** The Operator Admin sets one teller's access. */
@@ -2149,8 +2176,18 @@ const counterCache = new WeakMap<Db, Map<string, number>>();
 const tellerKey = (companyId: string, name: string) => `${companyId}|${name}`;
 
 /** Every teller profile of every company. */
+const allTellersCache = new WeakMap<Db, TellerAccess[]>();
 export function allTellers(data: Db): TellerAccess[] {
-  return data.companies.flatMap((c) => companyTellers(data, c.id));
+  const hit = allTellersCache.get(data);
+  if (hit) return hit;
+  const list = data.companies.flatMap((c) => companyTellers(data, c.id));
+  allTellersCache.set(data, list);
+  return list;
+}
+
+/** A teller profile by name (and company, when given), without scanning every list. */
+function findTeller(data: Db, name: string, companyId?: string): TellerAccess | undefined {
+  return companyId ? companyTellers(data, companyId).find((x) => x.name === name) : allTellers(data).find((x) => x.name === name);
 }
 
 /** Each open profile's counter no. in its booth: the one saved, else the lowest free one. */
@@ -2214,7 +2251,7 @@ export function counterNoOf(data: Db, companyId: string, name: string): number |
 /** "Ticket Booth 1 · Counter 3" for a teller profile; its own name when it has no booth or is closed. */
 export function tellerLabel(data: Db, name: string | undefined, companyId?: string): string {
   if (!name) return "";
-  const t = allTellers(data).find((x) => x.name === name && (!companyId || x.companyId === companyId));
+  const t = findTeller(data, name, companyId);
   if (!t?.counterId) return name;
   const no = counterNoOf(data, t.companyId, t.name);
   const booth = data.counters.find((c) => c.id === t.counterId);
@@ -2224,7 +2261,7 @@ export function tellerLabel(data: Db, name: string | undefined, companyId?: stri
 /** Short form for tight spots: "TB1 · Counter 3". */
 export function tellerShort(data: Db, name: string | undefined, companyId?: string): string {
   if (!name) return "";
-  const t = allTellers(data).find((x) => x.name === name && (!companyId || x.companyId === companyId));
+  const t = findTeller(data, name, companyId);
   const no = t ? counterNoOf(data, t.companyId, t.name) : undefined;
   const booth = data.counters.find((c) => c.id === t?.counterId);
   return booth && no ? `${booth.code} · Counter ${no}` : name;
