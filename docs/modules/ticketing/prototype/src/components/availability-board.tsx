@@ -142,7 +142,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
           bus: db.buses.find((b) => b.id === t.busId),
           look: BOARD[status],
           soldOut,
-          seats: soldOut ? "Sold Out" : status === "On-Hold" ? "-" : left,
+          seats: soldOut ? "Sold Out" : !t.busId ? "Bus to follow" : status === "On-Hold" ? "-" : left,
         };
       });
 

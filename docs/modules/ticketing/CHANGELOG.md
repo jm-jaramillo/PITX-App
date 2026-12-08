@@ -37,6 +37,16 @@ sections 2 and 3).
 
 ---
 
+## 113 · Approved trips on the cashier's board (8 Dec)
+
+Asked: "i approved genesis' balanga 8pm today, i want it in the monitoring screen of pitx admin and also in the cashier. its not in the live data."
+
+- Checked the live site: the approved Genesis (GTS) Balanga 8:00 PM trip **is** in the live data and on the Ticket Availability board, with its logo.
+- It shows **On Hold** because the approved booking has no bus plate yet in Trip Scheduling, so there is no seat map to sell.
+- **PITX Cashier** now has **Ticket Availability** in the menu, the same live board PITX Admin sees.
+- Trips with no bus yet now read **Bus to follow** under Available Tickets instead of "-".
+- Once the operator sets the plate (with a seat count) in Trip Scheduling, the trip shows its seats and goes on sale.
+
 ## 112 · Ticket Booth Monitoring (8 Dec)
 
 Asked: "this should be tb1 first then counter. operator setting no need, its by default. then this should be locked, not selectable unless i change it like separate button. then name this ticket booth monitoring. bus company is full name like victory liner not code."
