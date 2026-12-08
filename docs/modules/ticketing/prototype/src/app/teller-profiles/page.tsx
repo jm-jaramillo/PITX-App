@@ -54,7 +54,7 @@ export default function TellerProfilesPage() {
   return (
     <div className="space-y-4">
       <PageTitle sub="Each booth has a set number of counters (PCs). Give each counter to a bus company. The operator adds its staff, who sign in at the counter with their ID no. and PIN.">
-        Teller Profiles
+        Ticket Booth Monitoring
       </PageTitle>
 
       <form onSubmit={create} className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -98,7 +98,7 @@ export default function TellerProfilesPage() {
             <option value="">Every bus company</option>
             {companies.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.code}
+                {properCase(c.name)}
               </option>
             ))}
           </select>
@@ -109,11 +109,10 @@ export default function TellerProfilesPage() {
         <table className="w-full text-sm">
           <thead className="text-left text-xs">
             <tr>
-              <th className="px-3 py-2">Counter</th>
+              <th className="px-3 py-2">Booth · counter</th>
               <th className="px-3 py-2">Bus company</th>
-              <th className="px-3 py-2">Operator setting</th>
               <th className="px-3 py-2">On shift now</th>
-              <th className="px-3 py-2 text-right">Counter</th>
+              <th className="px-3 py-2 text-right">Action</th>
             </tr>
           </thead>
           {groups.map(({ b, count, slots, closed, used, companies: nCo }) => {
@@ -123,7 +122,7 @@ export default function TellerProfilesPage() {
             return (
               <tbody key={b.id}>
                 <tr className="border-t border-slate-200 bg-slate-50">
-                  <td colSpan={5} className="px-3 py-2">
+                  <td colSpan={4} className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="font-semibold">
                         {b.description} ({b.code})
@@ -155,8 +154,10 @@ export default function TellerProfilesPage() {
                     <ProfileRow key={no} db={db} no={no} row={row} count={count} taken={slots.filter((s) => s.row).map((s) => s.no)} booths={booths} setError={setError} />
                   ) : (
                     <tr key={no} className="border-t border-slate-100 text-slate-400">
-                      <td className="px-3 py-2 pl-6 font-medium">Counter {no}</td>
-                      <td className="px-3 py-2" colSpan={4}>
+                      <td className="px-3 py-2 pl-6 font-medium">
+                        {b.code} · Counter {no}
+                      </td>
+                      <td className="px-3 py-2" colSpan={3}>
                         Vacant
                       </td>
                     </tr>
@@ -171,7 +172,7 @@ export default function TellerProfilesPage() {
           {noBooth.length > 0 && (
             <tbody>
               <tr className="border-t border-slate-200 bg-slate-50">
-                <td colSpan={5} className="px-3 py-2 font-semibold">
+                <td colSpan={4} className="px-3 py-2 font-semibold">
                   No booth set
                 </td>
               </tr>
@@ -204,72 +205,86 @@ function ProfileRow({
   setError: (e: string | null) => void;
 }) {
   const now = shiftAt(db, c.id, t.name);
-  const free = Array.from({ length: count }, (_, i) => i + 1).filter((n) => n === no || !taken.includes(n));
+  const booth = booths.find((b) => b.id === t.counterId);
+  // Locked until Change is pressed (entry 112): booth first, then the counter.
+  const [editing, setEditing] = useState(false);
+  const [boothId, setBoothId] = useState(t.counterId ?? "");
+  const [counterNo, setCounterNo] = useState(no ?? 0);
+  const sameBooth = boothId === t.counterId;
+  const free = sameBooth ? Array.from({ length: count }, (_, i) => i + 1).filter((n) => n === no || !taken.includes(n)) : [];
+
+  function save() {
+    const change = sameBooth ? (counterNo && counterNo !== no ? { counterNo } : null) : { counterId: boothId };
+    const problem = change ? savePitxProfile(c.id, t.name, change) : null;
+    setError(problem);
+    if (!problem) setEditing(false);
+  }
+
   return (
     <tr className={`border-t border-slate-100 ${t.closed ? "bg-slate-50 text-slate-500" : ""}`}>
       <td className="px-3 py-2 pl-6">
         {t.closed ? (
           <span className="text-xs font-semibold uppercase text-slate-500">Closed</span>
-        ) : no ? (
-          <span className="flex items-center gap-2">
-            <select
-              aria-label={`Counter no. for ${c.code}`}
-              className="!mt-0 !w-auto font-semibold"
-              value={no}
-              onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterNo: Number(e.target.value) }))}
-            >
-              {free.map((n) => (
-                <option key={n} value={n}>
-                  Counter {n}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={`Booth for ${c.code} counter ${no}`}
-              className="!mt-0 !w-auto text-xs"
-              value={t.counterId ?? ""}
-              onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterId: e.target.value }))}
-            >
+        ) : editing ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <select aria-label={`Booth for ${c.code}`} className="!mt-0 !w-auto" value={boothId} onChange={(e) => setBoothId(e.target.value)}>
+              <option value="" disabled>
+                Pick a booth
+              </option>
               {booths.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code}
                 </option>
               ))}
             </select>
+            {sameBooth ? (
+              <select aria-label={`Counter no. for ${c.code}`} className="!mt-0 !w-auto" value={counterNo} onChange={(e) => setCounterNo(Number(e.target.value))}>
+                {free.map((n) => (
+                  <option key={n} value={n}>
+                    Counter {n}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-xs text-slate-500">Takes the lowest free counter there</span>
+            )}
+            <button type="button" onClick={save} className="rounded bg-brand px-3 py-1.5 text-xs font-semibold text-white">
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(false);
+                setBoothId(t.counterId ?? "");
+                setCounterNo(no ?? 0);
+              }}
+              className="px-2 py-1.5 text-xs text-slate-500"
+            >
+              Cancel
+            </button>
           </span>
         ) : (
-          <select
-            aria-label={`Booth for ${t.name}`}
-            className="!mt-0 !w-auto"
-            value=""
-            onChange={(e) => setError(savePitxProfile(c.id, t.name, { counterId: e.target.value }))}
-          >
-            <option value="" disabled>
-              Pick a booth
-            </option>
-            {booths.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.code}
-              </option>
-            ))}
-          </select>
+          <span className="font-semibold">{booth && no ? `${booth.code} · Counter ${no}` : "No booth set"}</span>
         )}
       </td>
       <td className="px-3 py-2">
         <span className="flex items-center gap-2 font-medium" title={`Profile key: ${t.name}`}>
           <CompanyMark company={c} size={24} />
-          {c.code}
-          <span className="hidden truncate text-xs font-normal text-slate-500 lg:inline">{properCase(c.name)}</span>
+          {properCase(c.name)}
         </span>
       </td>
-      <td className="px-3 py-2">{t.closed ? "-" : t.active && t.sell ? "Sells, refunds, voids" : "Stopped by operator"}</td>
       <td className="px-3 py-2">{now ? `${now.staffName} · ${now.idNo}` : <span className="text-slate-400">Nobody</span>}</td>
-      <td className="px-3 py-2 text-right">
+      <td className="px-3 py-2 text-right whitespace-nowrap">
+        {!t.closed && !editing && (
+          <button type="button" onClick={() => setEditing(true)} className="mr-2 rounded border border-slate-300 px-2.5 py-1 text-xs font-semibold">
+            Change
+          </button>
+        )}
         <button
           type="button"
           className={`rounded border px-2.5 py-1 text-xs font-semibold ${t.closed ? "border-slate-300" : "border-red-300 text-red-700"}`}
           onClick={() => {
-            if (!t.closed && !window.confirm(`Close ${c.code}'s counter${no ? ` ${no}` : ""}? It stops selling at once, ends any open shift and frees the counter.`)) return;
+            if (!t.closed && !window.confirm(`Close ${properCase(c.name)}'s counter${no ? ` ${no}` : ""}? It stops selling at once, ends any open shift and frees the counter.`)) return;
             setError(savePitxProfile(c.id, t.name, { closed: !t.closed }));
           }}
         >

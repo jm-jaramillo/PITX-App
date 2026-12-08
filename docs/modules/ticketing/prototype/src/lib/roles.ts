@@ -31,7 +31,7 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/scan", label: "Scan Boarding Pass", roles: ["PITX Cashier"] },
   { href: "/monitor", label: "Teller Monitoring", roles: ["PITX Cashier"] },
   // PITX makes each operator's teller profiles, one per booth account (entry 99).
-  { href: "/teller-profiles", label: "Teller Profiles", roles: ["PITX Admin"] },
+  { href: "/teller-profiles", label: "Ticket Booth Monitoring", roles: ["PITX Admin"] },
   { href: "/manifest", label: "Manifest", roles: [...OPS, "PITX Admin"] },
   { href: "/reports", label: "Reports", roles: [...OPS, "PITX Admin"] },
   // Terminal Fee Collection (entry 47): the operator's own wallet and dispatch fees.

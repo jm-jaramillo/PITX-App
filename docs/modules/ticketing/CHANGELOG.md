@@ -37,6 +37,18 @@ sections 2 and 3).
 
 ---
 
+## 112 · Ticket Booth Monitoring (8 Dec)
+
+Asked: "this should be tb1 first then counter. operator setting no need, its by default. then this should be locked, not selectable unless i change it like separate button. then name this ticket booth monitoring. bus company is full name like victory liner not code."
+
+- **Teller Profiles** is now **Ticket Booth Monitoring** (PITX Admin menu and page title).
+- Each counter reads booth first, then counter, e.g. **TB1 · Counter 3**, as plain text. It can't be picked by mistake.
+- A separate **Change** button opens the booth pick, then the counter pick, with **Save** and **Cancel**. Moving to another booth takes the lowest free counter there.
+- The **Operator setting** column is gone, since selling, refunds and voids are on by default.
+- Bus companies show their full name with the logo (e.g. "Genesis Transport Service Inc", not GNSIS), including the Show filter.
+- The last column is now **Action** (Change, Close or Reopen).
+- Checked in the browser as PITX Admin: rows show "TB1 · Counter 2" with full names, and Change opens the booth and counter picks with Save and Cancel. Typecheck and lint pass.
+
 ## 111 · Scan Boarding Pass for PITX Cashier only (8 Dec)
 
 Asked: "remove the pitx admin scan, retain it just in the cashier"
