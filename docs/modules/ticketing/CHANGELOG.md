@@ -37,6 +37,17 @@ sections 2 and 3).
 
 ---
 
+## 114 · Live trips for operator logins (genesis.ops) (8 Dec)
+
+Asked: "there should be live data under genesis.ops but its not visible here"
+
+- **Why:** live trips came from `tos_trip_feed`, which returns rows to PITX staff only. An operator login got only trips that already have a seat map. The approved Genesis Balanga 8:00 PM has no bus yet, so genesis.ops saw no trips of its own and fell back to the sample month.
+- **Fix:** when the staff feed is empty, Ticketing reads approved bookings for the week and the operator's own approved vehicles (plate, body no., seat count), the same rows Trip Scheduling's own pages show a signed-in operator.
+- Every approved trip of the operator now shows in live data, with or without a bus. Trips with no bus read **Bus to follow** and stay On Hold until the plate is set.
+- A bus with a seat count in its Trip Scheduling registration gets its seat map and goes on sale.
+- PITX staff logins are unchanged (staff feed first).
+- Not checked signed in as genesis.ops: that needs the account's own sign-in. Typecheck, lint and all 16 test sets pass.
+
 ## 113 · Approved trips on the cashier's board (8 Dec)
 
 Asked: "i approved genesis' balanga 8pm today, i want it in the monitoring screen of pitx admin and also in the cashier. its not in the live data."

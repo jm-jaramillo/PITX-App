@@ -148,6 +148,70 @@ export function companyIdForOperator(operatorId: string): string {
   return `op-${operatorId.toLowerCase()}`;
 }
 
+interface BookingRow {
+  id: string;
+  booking_date: string;
+  slot: number;
+  route: string | null;
+  operator_id: string | null;
+  operator_name: string | null;
+  trade_name: string | null;
+  trip_number: string | null;
+  plate_no: string | null;
+  assigned_bay_id: number | null;
+}
+
+/**
+ * For a signed-in operator: approved trips for the week (bookings_select lets any signed-in
+ * user read approved trips) and its own approved vehicles with their seat count. Null when
+ * nothing can be read (signed out, or the tables refuse).
+ */
+async function operatorFeed(from: string, to: string): Promise<{ trips: FeedTrip[]; vehicles: FeedVehicle[]; capacityOf: Map<string, number> } | null> {
+  const token = portalAccessToken();
+  if (!token) return null;
+  const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` };
+  const get = async <T,>(path: string): Promise<T[] | null> => {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers });
+      return res.ok ? ((await res.json()) as T[]) : null;
+    } catch {
+      return null;
+    }
+  };
+  const [bookings, bays, vehicles] = await Promise.all([
+    get<BookingRow>(
+      `bookings?select=id,booking_date,slot,route,operator_id,operator_name,trade_name,trip_number,plate_no,assigned_bay_id` +
+        `&status=eq.approved&booking_date=gte.${from}&booking_date=lte.${to}&order=booking_date,slot&limit=5000`,
+    ),
+    get<{ id: number; name: string | null }>("bays?select=id,name"),
+    get<{ plate_no: string | null; operator_id: string | null; trade_name: string | null; body_number: string | null; bus_type: string | null; seating_capacity: number | null }>(
+      "vehicles?select=plate_no,operator_id,trade_name,body_number,bus_type,seating_capacity&status=eq.approved",
+    ),
+  ]);
+  if (!bookings) return null;
+  const bayName = new Map((bays ?? []).map((b) => [b.id, b.name]));
+  const capacityOf = new Map<string, number>();
+  for (const v of vehicles ?? []) if (v.plate_no && v.seating_capacity) capacityOf.set(plateKey(v.plate_no), v.seating_capacity);
+  return {
+    trips: bookings.map((b) => ({
+      booking_id: b.id,
+      booking_date: b.booking_date,
+      slot: b.slot,
+      route: b.route ?? "",
+      operator_id: b.operator_id,
+      operator_name: b.operator_name,
+      trade_name: b.trade_name,
+      trip_number: b.trip_number,
+      plate_no: b.plate_no?.trim() ? b.plate_no : null,
+      bay_name: b.assigned_bay_id != null ? (bayName.get(b.assigned_bay_id) ?? null) : null,
+    })),
+    vehicles: (vehicles ?? [])
+      .filter((v) => v.plate_no)
+      .map((v) => ({ plate_no: v.plate_no as string, operator_id: v.operator_id, operator_name: null, trade_name: v.trade_name, body_number: v.body_number, bus_type: v.bus_type })),
+    capacityOf,
+  };
+}
+
 export interface LiveResult {
   db: Db;
   trips: number;
@@ -172,8 +236,15 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
   const staffFeed = feeds.some((f) => f && f.length > 0);
   const seatRows = seatTrips.flatMap((r) => r ?? []);
   const capacityOf = new Map(seatRows.map((r) => [r.booking_id, r.capacity ?? null]));
-  // Staff see every approved trip; others only the ones with a seat map.
-  const rows: FeedTrip[] = staffFeed ? feeds.flatMap((r) => r ?? []) : seatRows.map((r) => ({ ...r, operator_id: null }));
+  // Staff see every approved trip. An operator login (genesis.ops) gets nothing from the
+  // staff feed, so it reads approved bookings and its own vehicles as Trip Scheduling's
+  // own pages do (entry 114): every trip shows, with or without a bus yet.
+  const own = staffFeed ? null : await operatorFeed(dates[0], dates[dates.length - 1]);
+  const rows: FeedTrip[] = staffFeed
+    ? feeds.flatMap((r) => r ?? [])
+    : own && own.trips.length
+      ? own.trips
+      : seatRows.map((r) => ({ ...r, operator_id: null }));
   if (rows.length === 0) return null;
 
   // Companies: one per operator. Keyed by operator id, or by name when the feed hides it.
@@ -269,7 +340,7 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
   // The approved booking names the company first (entry 81): a vehicle registered under
   // another trade name (DNW9008 as "Saulog Transit") no longer renames Genesis.
   for (const r of rows) companyFor(r.operator_id, r.operator_name, r.trade_name);
-  for (const v of vehicles ?? []) {
+  for (const v of [...(vehicles ?? []), ...(own?.vehicles ?? [])]) {
     if (v.plate_no) busFor(companyFor(v.operator_id, v.operator_name, v.trade_name), v.plate_no, null, v.body_number, v.bus_type);
   }
 
@@ -313,7 +384,7 @@ export async function loadLive(base: Db): Promise<LiveResult | null> {
   const now = Date.now();
   const trips: Trip[] = rows.map((r) => {
     const company = companyFor(r.operator_id, r.operator_name, r.trade_name);
-    const capacity = r.capacity ?? capacityOf.get(r.booking_id);
+    const capacity = r.capacity ?? capacityOf.get(r.booking_id) ?? own?.capacityOf.get(plateKey(r.plate_no));
     const bus = r.plate_no ? busFor(company, r.plate_no, capacity) : undefined;
     const time = slotTime(r.slot);
     const departs = Date.parse(`${r.booking_date}T${time}:00+08:00`);
