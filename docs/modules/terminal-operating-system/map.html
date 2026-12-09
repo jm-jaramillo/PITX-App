@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-15" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-16" />
   </head>
   <body>
     <div class="app-shell">
@@ -54,7 +54,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, showMessage, startLive, liveText, terminalMap } from "./assets/tos.js?v=20261209-15";
+      import { guardPage, renderNav, showMessage, startLive, liveText, terminalMap } from "./assets/tos.js?v=20261209-16";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -96,11 +96,24 @@
         markFound();
       }
 
+      // Long numbers (an MV file number in place of a plate) get smaller type, just
+      // enough for the whole number to show in its bus.
+      function fitPlate(b) {
+        if (!b) return;
+        b.style.fontSize = b.style.letterSpacing = b.style.paddingInline = "";
+        if (b.scrollWidth <= b.clientWidth) return;
+        b.style.letterSpacing = "-0.02em";
+        b.style.paddingInline = "2px";
+        let size = parseFloat(getComputedStyle(b).fontSize);
+        while (b.scrollWidth > b.clientWidth && size > 6.5) b.style.fontSize = `${(size -= 0.25)}px`;
+      }
+
       // Highlight the bus whose plate matches what was typed (part of a plate is enough).
       function markFound(scroll = false) {
         const out = document.getElementById("found");
         const hits = [];
         document.querySelectorAll(".tmap-bus").forEach((el) => {
+          fitPlate(el.querySelector("b"));
           const hit = !!find && norm(el.querySelector("b")?.textContent).includes(find);
           el.classList.toggle("is-found", hit);
           if (hit) hits.push(el);
@@ -131,7 +144,7 @@
       });
 
       // The map moves its own buses every few seconds; keep the highlight on them.
-      setInterval(() => M && markFound(), 2000);
+      setInterval(() => M && markFound(), 1000);
       renderHead();
     </script>
   </body>

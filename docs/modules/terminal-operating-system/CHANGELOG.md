@@ -938,3 +938,4 @@ floor with each bay coloured by whether a bus can use it.
   - *Find a plate* highlights the matching bus, and part of a plate is enough. It is kept in the link (`map.html?plate=ABC1234`).
   - If the bus is not on the map yet, the page says where it is booked instead.
 - Gate and bay monitoring stays on Gate monitor and Bay display. Asset version `20261209-15`.
+- **Map view, long plate numbers (same day):** a bus with a long number in place of a plate (such as a 12–15 digit MV file number) gets its type stepped down just enough for the whole number to show in its bus, instead of being cut off. Asset version `20261209-16`.
