@@ -543,6 +543,7 @@
 .tos-sign-top { display: flex; align-items: center; gap: 18px 28px; flex-wrap: wrap; background: var(--blue); color: #fff; border-bottom: 4px solid var(--red-ink); padding: 16px clamp(14px, 3vw, 28px); }
 .tos-sign-ttl { font-weight: 800; font-size: clamp(22px, 3.2vw, 34px); letter-spacing: 0.03em; text-transform: uppercase; line-height: 1; }
 .tos-sign-ttl small { font-size: 0.55em; opacity: 0.8; margin-left: 8px; }
+.tos-sign-sample { background: #ffd34d; color: #3d2a00; font-weight: 800; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; padding: 6px 10px; border-radius: 6px; }
 .tos-sign-free { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tos-sign-free small { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; margin-right: 4px; }
 .tos-sign-free b { background: #fff; color: var(--green-ink); font-size: clamp(18px, 2.4vw, 28px); font-weight: 800; min-width: 1.9em; text-align: center; padding: 4px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
