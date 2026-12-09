@@ -592,3 +592,24 @@
 .tos-sign-foot { padding: 8px clamp(14px, 3vw, 28px) 12px; font-size: 12px; color: var(--label); border-top: 1px solid var(--divider); }
 .tos-sign-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 .tos-sign-tools .tos-board-tabs { padding: 0; border: 0; background: none; }
+.tos-plan .pl-bay { cursor: pointer; }
+.tos-plan .pl-bay.is-picked polygon { stroke: var(--blue); stroke-width: 2.4; }
+.tos-sign-bay { margin: 0 clamp(14px, 3vw, 28px) 10px; padding: 10px 14px; border: 1.5px solid var(--blue); border-radius: 10px; background: var(--blue-wash); }
+.tos-sign-bayhead { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+.tos-sign-bayhead b { font-size: 18px; color: var(--blue-ink); }
+.tos-sign-bayhead span { font-size: 13px; color: var(--text-2); font-weight: 600; }
+.tos-sign-bayhead .st { font-weight: 800; }
+.tos-sign-bayhead .st.b-free { color: var(--green-ink); }
+.tos-sign-bayhead .st.b-soon { color: var(--amber-ink); }
+.tos-sign-bayhead .st.b-occ { color: var(--red-ink); }
+.tos-sign-bayhead button { margin-left: auto; }
+.tos-sign-bay ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.tos-sign-bay li { font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tos-sign-list { border: 0; border-top: 1px solid var(--divider); border-radius: 0; }
+.tos-sign-listhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 12px clamp(14px, 3vw, 28px) 8px; }
+.tos-sign-listhead b { font-size: 16px; font-weight: 800; color: var(--blue-ink); text-transform: uppercase; letter-spacing: 0.04em; }
+.tos-sign-listhead span { font-size: 12px; color: var(--label); font-weight: 600; }
+.tos-sign-list td small { display: block; font-size: 11px; font-weight: 600; color: var(--label); margin-top: 2px; }
+.tos-sign-list tr.is-picked td { background: var(--blue-wash) !important; }
+.tos-sign-old { margin: 0; padding: 8px clamp(14px, 3vw, 28px); font-size: 12px; color: var(--label); }
+.tos-sign-list tbody tr { cursor: pointer; }
