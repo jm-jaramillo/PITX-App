@@ -14,7 +14,7 @@ Staff accounts can open it from the module picker after signing in.
 
 | Page | What it shows |
 | --- | --- |
-| `gates.html` | Gate monitor (landing page): barrier state per gate, buses expected at the gates in the next 2 hours, every plate read today, vehicles waiting for a staff decision, and test reads |
+| `gates.html` | Gate monitor (landing page), the admin view: counters, then a live terminal map (road in with buses by minutes to their bay window, entrance barrier and devices, every bay as a tile with its sensor and the bus in it, exit barrier, road out), then a hardware row, every plate read today, vehicles waiting for a staff decision, bay alerts, buses to fix before they arrive, and testing tools |
 | `overview.html` | On-time and late arrivals and departures for Today (refreshes every 20 s), any Day or any Month (`tos_overview_range`), with per-hour or per-day charts; `?day=YYYY-MM-DD` / `?month=YYYY-MM` / `&tests=1` |
 
 **Expected at the gates** lists approved trips whose bay window opens within

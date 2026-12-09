@@ -691,3 +691,73 @@ identified the bus and sent it to its bay, so TOS joins the two signals.
 - **Edge Function** `tos-device`: new route `/bay`, redeployed.
 
 ---
+
+## 22 · Gate monitor: live terminal map (9 Dec)
+
+Gate monitor now opens on a live, moving map of the terminal for admins,
+instead of tables. It shows every bus between the road in and the road out,
+and the hardware at each point.
+
+- **Counters at the top:**
+  - coming in in the next hour
+  - inside the terminal
+  - boarding now
+  - due out in the next 30 min
+  - **need attention** (staff decisions + bay alerts + buses due within the
+    hour that the gate camera can't match); turns amber when it isn't zero
+- **Road in:** each bus due in the next 60 min is a plate token, placed by
+  minutes until its bay window. Tokens creep toward the entrance gate every
+  5 seconds.
+  - Overdue buses and buses held at the gate wait at the gate (amber;
+    pulsing when held for staff).
+  - Buses the camera can't match (no plate, not registered, expired
+    papers) have a red dashed outline.
+  - The **Entrance gate** box shows each entry barrier (closed / open /
+    holding) and one light per device (camera, barrier).
+- **Bays:** all bays are shown as tiles, grouped by area (Gate 2, Gate 4,
+  Gate 5, other bays), each with its sensor dot. When the entry camera lets
+  a bus in, its token **slides into its bay tile**.
+  - The token shows the plate and ETD. A dashed blue token means the bus
+    is heading to its bay; solid green means it is at the bay; filled green
+    with a progress bar means it is boarding ("Boarding · 9 min left").
+  - An amber tile means the sensor hasn't seen the bus yet ("Not seen at
+    bay").
+  - A bus that a sensor finds in another bay sits in that bay, outlined in
+    red.
+  - A bay with a wrong-bay or unknown-vehicle alert pulses red.
+  - An empty bay whose next bus is due within the hour shows "Next 15:14 ·
+    DAET".
+- **Road out:**
+  - a bus that has left its bay waits at the **Exit barrier** box;
+  - when the exit camera reads it, it slides out and fades over 15 minutes.
+- Clicking any bus opens its trip on the Bay timeline.
+- A legend sits under the map.
+- **Below the map:**
+  - a hardware row (each gate's barrier, last read, counts and devices,
+    plus the bay sensors summary);
+  - the gate event log;
+  - Waiting for staff;
+  - Bay alerts;
+  - **Fix before they arrive** (buses the camera can't match);
+  - a collapsible **Testing tools** card.
+- Respects the system's "reduce motion" setting: no sliding or pulsing.
+- `tos.js`:
+  - new `terminalMap(root)` and `barrierState()`;
+  - `bayAlerts` items now carry `bayId`;
+  - the bay panel is split into `sensorSummary`, `bayAlertsHtml` and
+    `bayTestHtml`.
+  - Asset version `20261209-1`.
+- No database change.
+- **Tested** locally with fake data. On the map:
+  - buses on the road in, including an overdue bus, a bus with no plate and
+    a bus with its window open;
+  - buses in bays with every status, and a wrong-bay alert;
+  - a bus waiting at the exit;
+  - a departed bus fading out.
+
+  Then:
+  - "On-time bus" moved a token from the road into its bay;
+  - "Bus leaves" moved one onto the road out;
+  - checked at desktop and tablet widths.
+
+---
