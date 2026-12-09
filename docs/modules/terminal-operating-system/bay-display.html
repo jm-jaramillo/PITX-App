@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bay display · PITX Terminal Operations</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../shared/styles.css" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-5" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="nav"></aside>
+      <div class="app-content">
+        <main class="wrap">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">Terminal Operations &middot; Bays</p>
+              <h1>Bay display</h1>
+              <p class="subtle">
+                Each floor drawn as on the redevelopment drawings, with every bay coloured by what is
+                in it now. Made for a screen at the gates and ramps; updates by itself.
+              </p>
+            </div>
+            <div class="tos-head-right"><span id="live"></span></div>
+          </div>
+
+          <div class="hidden" id="message"></div>
+          <div class="tos-sign" id="sign">
+            <div class="tos-sign-top">
+              <div class="tos-sign-ttl" id="ttl">Bays</div>
+              <div class="tos-sign-free" id="free"></div>
+              <div class="tos-sign-clock"><small>Time now</small><span id="clock">--:--</span></div>
+            </div>
+            <div class="tos-sign-legend">
+              <span><i class="b-free"></i>Free</span>
+              <span><i class="b-soon"></i>Bus due within 15 min</span>
+              <span><i class="b-occ"></i>Bus in bay</span>
+              <span><i class="b-idle"></i>Not used for bookings · no sensor yet</span>
+              <span class="note">Time under a bay: when the bus in it leaves, or when the next one is due</span>
+            </div>
+            <div class="tos-sign-plan" id="plan"></div>
+            <div class="tos-sign-foot" id="foot"></div>
+          </div>
+          <div class="tos-sign-tools">
+            <div class="tos-board-tabs" role="group" aria-label="Floor" id="floors"></div>
+            <div class="tos-board-tabs" role="group" aria-label="Part of the floor" id="parts"></div>
+            <button type="button" class="btn-outline" id="full">Full screen</button>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script type="module">
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-5";
+
+      const profile = await guardPage("staff");
+      if (!profile) throw new Error("unauthorised");
+      renderNav(profile);
+
+      /*
+       * Floor plans, read from drawings PTX.FM.OPS 109 (GF) and 110 (2F), 3 Sep 2026.
+       * Units are drawing points: x is where the bay sits along the floor, left to right.
+       * Each floor is one row of angled bays, with the passenger platform and its
+       * gates on one side and the bus road on the other.
+       */
+      const PLANS = {
+        "2F": {
+          name: "2nd floor",
+          x: (p) => (p <= 4 ? 548 + (p - 1) * 22 : 652 + (p - 5) * 20.6),
+          gates: [{ name: "Gate 3", sub: "Boarding", x: 739 }, { name: "Gate 4", sub: "Arrival / boarding", x: 944 }],
+          road: { from: "right", inLabel: "Ramp from GF", outLabel: "Ramp to GF", turn: "left" },
+        },
+        GF: {
+          name: "Ground floor",
+          x: (p) => (p <= 13 ? 369 + (p - 1) * 20.5 : p <= 22 ? 641 + (p - 14) * 13 : 762 + (p - 23) * 20.5),
+          gates: [{ name: "Gate 1", sub: "Boarding", x: 362 }, { name: "Gate 2", sub: "Boarding", x: 699 }, { name: "Gate 3", sub: "Arrival", x: 1004 }],
+          road: { from: "right", inLabel: "Entry", outLabel: "Exit", turn: null },
+        },
+      };
+
+      const q = new URLSearchParams(location.search);
+      let floor = q.get("floor");
+      let part = q.get("gate"); // e.g. "Gate 1": only that gate's bays, larger
+      const here = q.get("here"); // e.g. "Gate 1": shows "You are here"
+
+      let M = null;
+      let updatedAt = null;
+      let loadError = null;
+
+      const setParam = (k, v) => {
+        const url = new URL(location.href);
+        if (v) url.searchParams.set(k, v);
+        else url.searchParams.delete(k);
+        history.replaceState(null, "", url);
+      };
+      document.getElementById("floors").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-floor]");
+        if (!b) return;
+        floor = b.dataset.floor;
+        part = null;
+        setParam("floor", floor);
+        setParam("gate", null);
+        render();
+      });
+      document.getElementById("parts").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-part]");
+        if (!b) return;
+        part = b.dataset.part || null;
+        setParam("gate", part);
+        render();
+      });
+      document.getElementById("full").addEventListener("click", () => document.getElementById("sign").requestFullscreen?.());
+
+      startLive({
+        onData: (model, at) => {
+          M = model;
+          updatedAt = at;
+          loadError = null;
+          showMessage("message", "");
+          render();
+        },
+        onError: (error) => {
+          loadError = error;
+          showMessage("message", `Could not load bays: ${error.message}`);
+          render();
+        },
+      });
+
+      /*
+       * What a bay shows now.
+       *   occ:  a bus is in the bay (bay sensor if it reports, otherwise the gate timing)
+       *   soon: a bus is on its way in, or due within 15 minutes
+       *   free: nothing in it and nothing due soon
+       *   idle: a bay Trip Scheduling does not book, with no sensor reporting yet
+       */
+      function bayState(b, now) {
+        const trips = M.trips.filter((t) => t.bayId === b.id && !t.denied && t.departedAt == null);
+        const live = M.sensorLive(b.id);
+        const inBay = trips.find((t) => {
+          const s = tripStatus(M, t, now);
+          return s === "At bay" || s === "Boarding" || (!live && s === "Entered gate");
+        });
+        const coming = trips.find((t) => ["Entered gate", "Going to bay", "Not at bay"].includes(tripStatus(M, t, now)) && t !== inBay);
+        const next = trips
+          .filter((t) => t.arrivedAt == null && t.dep >= now - 20)
+          .sort((a, c) => a.slot - c.slot)[0];
+        const sensed = live ? M.sensors[b.id]?.real : null;
+        const occupied = sensed ? sensed.occupied : !!inBay;
+        if (occupied) {
+          const t = inBay;
+          return { k: "occ", word: "In use", line: t ? fmt(t.dep) : "", t, next };
+        }
+        if (coming) return { k: "soon", word: "Coming", line: (coming.plate ?? "").slice(0, 7), t: coming, next };
+        if (next && next.slot - now <= 15) return { k: "soon", word: "Due", line: fmt(next.slot), t: next, next };
+        if (!live && b.active === false && !next) return { k: "idle", word: b.kind === "arrival" ? "Arrival" : b.kind === "jeepney" ? "Jeepney" : "", line: "", next };
+        return { k: "free", word: "Free", line: next ? fmt(next.slot) : "", next };
+      }
+
+      function render() {
+        document.getElementById("live").innerHTML = liveText(updatedAt, loadError);
+        if (!M) return;
+        const now = M.now();
+        document.getElementById("clock").textContent = fmt(now);
+
+        const floors = Object.keys(PLANS).filter((f) => M.bays.some((b) => b.floor === f));
+        if (!floors.length) {
+          document.getElementById("plan").innerHTML = `<p class="tos-board-empty">No bays have a floor yet. Set floors on Devices &amp; rules › Bays.</p>`;
+          return;
+        }
+        if (!floors.includes(floor)) floor = floors.includes("GF") ? "GF" : floors[0];
+        const P = PLANS[floor];
+        const all = M.bays.filter((b) => b.floor === floor && b.pos != null).sort((a, c) => a.pos - c.pos);
+        const gateOf = (b) => (b.gate || "").replace(new RegExp(`^${floor}\\s+`), "");
+        const parts = [...new Set(all.map(gateOf).filter(Boolean))];
+        if (part && !parts.includes(part)) part = null;
+        const bays = part ? all.filter((b) => gateOf(b) === part) : all;
+
+        document.getElementById("floors").innerHTML = floors
+          .map((f) => `<button type="button" data-floor="${f}" aria-pressed="${f === floor}">${PLANS[f].name}</button>`)
+          .join("");
+        document.getElementById("parts").innerHTML = [`<button type="button" data-part="" aria-pressed="${!part}">Whole floor</button>`]
+          .concat(parts.map((g) => `<button type="button" data-part="${escapeHtml(g)}" aria-pressed="${g === part}">${escapeHtml(g)}</button>`))
+          .join("");
+
+        const states = new Map(bays.map((b) => [b.id, bayState(b, now)]));
+        document.getElementById("ttl").innerHTML = `${escapeHtml(P.name)}${part ? ` <small>${escapeHtml(part)}</small>` : ""}`;
+
+        // Bays a dispatcher can send a bus to now: in service, free, nothing due for 30 minutes.
+        const open = bays.filter((b) => b.active !== false && states.get(b.id).k === "free" && !(states.get(b.id).next && states.get(b.id).next.slot - now <= 30));
+        document.getElementById("free").innerHTML = open.length
+          ? `<small>Free now</small>${open.slice(0, 6).map((b) => `<b>${escapeHtml(String(b.pos))}</b>`).join("")}${open.length > 6 ? `<em>+${open.length - 6}</em>` : ""}`
+          : `<small>Free now</small><em>None</em>`;
+
+        document.getElementById("plan").innerHTML = planSvg(P, bays, states, now);
+        const counts = { occ: 0, soon: 0, free: 0 };
+        states.forEach((s) => s.k in counts && counts[s.k]++);
+        document.getElementById("foot").textContent =
+          `${counts.occ} in use · ${counts.soon} bus${counts.soon === 1 ? "" : "es"} due · ${counts.free} free` +
+          ` · bays not yet reporting a sensor are shown from the gate readings`;
+      }
+
+      function planSvg(P, bays, states, now) {
+        if (!bays.length) return `<p class="tos-board-empty">No bays on this part of the floor.</p>`;
+        const xs = bays.map((b) => P.x(b.pos));
+        const gates = P.gates.filter((g) => !part || g.name === part || (g.x >= Math.min(...xs) - 30 && g.x <= Math.max(...xs) + 30));
+        const left = Math.min(...xs, ...gates.map((g) => g.x)) - 34;
+        const right = Math.max(...xs, ...gates.map((g) => g.x)) + 34;
+        const W = right - left;
+        const H = 150;
+        const X = (x) => x - left;
+        const step = 20.5;
+
+        // Passenger platform and gates (top), the bay row, the road (bottom).
+        let s = `<svg viewBox="0 ${here ? -12 : 0} ${W} ${H + (here ? 12 : 0)}" class="tos-plan" role="img" aria-label="${escapeHtml(P.name)} bay plan">`;
+        s += `<rect class="pl-platform" x="0" y="4" width="${W}" height="22" rx="3"/>`;
+        if (!gates.some((g) => X(g.x) < 110)) s += `<text class="pl-note" x="6" y="18">Passenger platform</text>`;
+        for (const g of gates) {
+          s += `<g class="pl-gate"><rect x="${X(g.x) - 22}" y="6" width="44" height="18" rx="3"/><text x="${X(g.x)}" y="14.5">${escapeHtml(g.name)}</text><text class="sub" x="${X(g.x)}" y="21">${escapeHtml(g.sub)}</text></g>`;
+          if (here && here === g.name) s += `<g class="pl-here"><path d="M${X(g.x)} 2 l-4 -7 h8 z"/><text x="${X(g.x) + 7}" y="-1">You are here</text></g>`;
+        }
+        // Road
+        s += `<rect class="pl-road" x="0" y="112" width="${W}" height="26" rx="4"/>`;
+        for (let x = 30; x < W - 30; x += 40) s += `<path class="pl-arrow" d="M${x + 6} 121 l-6 4 l6 4"/>`;
+        const lastFloor = P.road;
+        s += `<text class="pl-roadtxt" x="${W - 6}" y="148" text-anchor="end">← ${escapeHtml(lastFloor.inLabel)}</text>`;
+        s += `<text class="pl-roadtxt" x="6" y="148">${lastFloor.turn ? "↺ Turnaround" : `← ${escapeHtml(lastFloor.outLabel)}`}</text>`;
+
+        // Bays: angled slots like the drawing, number in the slot, status underneath.
+        for (const b of bays) {
+          const st = states.get(b.id);
+          const cx = X(P.x(b.pos));
+          const small = b.kind === "jeepney";
+          const w = small ? 10.5 : step * 0.78;
+          const top = small ? 44 : 34;
+          const h = small ? 34 : 46;
+          const lean = 9;
+          const pts = `${cx - w / 2 + lean / 2},${top} ${cx + w / 2 + lean / 2},${top} ${cx + w / 2 - lean / 2},${top + h} ${cx - w / 2 - lean / 2},${top + h}`;
+          const tip = [
+            `${b.name}${b.route_label ? ` · ${b.route_label}` : ""}`,
+            st.t ? `${st.t.trip ?? ""} ${st.t.route} · ${st.t.plate ?? "no plate"} · leaves ${fmt(st.t.dep)}` : "",
+            st.next && st.next !== st.t ? `Next: ${st.next.route} arrives from ${fmt(st.next.slot)}` : "",
+          ].filter(Boolean).join("\n");
+          s += `<g class="pl-bay b-${st.k}${b.kind === "arrival" ? " is-arr" : ""}"><title>${escapeHtml(tip)}</title>`;
+          s += `<polygon points="${pts}"/>`;
+          s += `<text class="num${small ? " sm" : ""}" x="${cx}" y="${top + h / 2 + (small ? 2.5 : 3.5)}">${b.pos}</text>`;
+          if (!small) {
+            s += `<text class="word" x="${cx}" y="${top + h + 9}">${escapeHtml(st.word)}</text>`;
+            if (st.line) s += `<text class="line" x="${cx}" y="${top + h + 16}">${escapeHtml(st.line)}</text>`;
+          } else if (st.k !== "idle") {
+            s += `<text class="word sm" x="${cx}" y="${top + h + 8}">${escapeHtml(st.k === "occ" ? "In" : st.k === "soon" ? "Due" : "Free")}</text>`;
+          }
+          s += `</g>`;
+        }
+        return s + `</svg>`;
+      }
+
+      setInterval(render, 5000);
+    </script>
+  </body>
+</html>

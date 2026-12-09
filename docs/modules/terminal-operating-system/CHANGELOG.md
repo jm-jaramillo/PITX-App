@@ -855,3 +855,33 @@ long-haul bays.
   - old bays appear at the bottom only while they still have trips.
 
   The label column is 150 px wide. Asset version `20261209-4`.
+
+---
+
+## 25 · Bay display: the floor plan with live bays (9 Dec)
+
+Asked for a screen like the bay signs at Japanese bus terminals: a picture of the
+floor with each bay coloured by whether a bus can use it.
+
+- **New page `bay-display.html`** ("Bay display" in the sidebar, after Bay timeline).
+- **Floor plans from the drawings** (PTX.FM.OPS 109 / 110):
+  - each floor is drawn as on paper: the passenger platform with its gates on top, the row of angled bays, and the bus road below;
+  - bays sit at their place along the floor, including the gap on 2F between bays 4 and 5 and the smaller jeepney bays GF 14–22;
+  - the road shows the direction of travel: GF entry on the right and exit on the left, 2F ramp on the right and turnaround on the left.
+- **Bay colours:**
+  - **green**: free;
+  - **amber**: a bus is coming in, or one is due within 15 min;
+  - **red**: a bus is in the bay. This comes from the bay sensor once it reports, and from the gate readings until then;
+  - **grey**: a bay Trip Scheduling does not book (arrival, jeepney, city routes) that has no sensor reporting yet.
+
+  Under each bay is a word and a time: when the bus in it leaves, or when the next one is due. Hovering over a bay shows its route and trip.
+- **Top bar:**
+  - the floor's name;
+  - **Free now**: bookable bays that are free with no bus due for 30 minutes, up to 6;
+  - the time.
+- **For screens at a gate:**
+  - `?floor=GF&gate=Gate 1` shows only that gate's bays, larger;
+  - `&here=Gate 1` adds a "You are here" marker;
+  - **Full screen** fills the TV with the display.
+- Asset version `20261209-5`.
+- **Tested** locally with fake trips at 1600 px: both floors, the whole floor and the single-gate views, and the colours against the trips.
