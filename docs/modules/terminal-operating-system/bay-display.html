@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-5" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-6" />
   </head>
   <body>
     <div class="app-shell">
@@ -34,6 +34,7 @@
           <div class="tos-sign" id="sign">
             <div class="tos-sign-top">
               <div class="tos-sign-ttl" id="ttl">Bays</div>
+              <div class="tos-sign-sample hidden" id="sampleTag">Sample data · not real buses</div>
               <div class="tos-sign-free" id="free"></div>
               <div class="tos-sign-clock"><small>Time now</small><span id="clock">--:--</span></div>
             </div>
@@ -50,6 +51,7 @@
           <div class="tos-sign-tools">
             <div class="tos-board-tabs" role="group" aria-label="Floor" id="floors"></div>
             <div class="tos-board-tabs" role="group" aria-label="Part of the floor" id="parts"></div>
+            <button type="button" class="btn-outline" id="sample" aria-pressed="false">Show sample data</button>
             <button type="button" class="btn-outline" id="full">Full screen</button>
           </div>
         </main>
@@ -57,7 +59,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-5";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-6";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -88,8 +90,12 @@
       let floor = q.get("floor");
       let part = q.get("gate"); // e.g. "Gate 1": only that gate's bays, larger
       const here = q.get("here"); // e.g. "Gate 1": shows "You are here"
+      // ?sample=1: made-up buses on the new bays, only on this screen (nothing is saved).
+      let sample = q.get("sample") === "1";
+      let sampleBase = null;
 
       let M = null;
+      let real = null;
       let updatedAt = null;
       let loadError = null;
 
@@ -115,11 +121,19 @@
         setParam("gate", part);
         render();
       });
+      document.getElementById("sample").addEventListener("click", () => {
+        sample = !sample;
+        sampleBase = null;
+        setParam("sample", sample ? "1" : null);
+        if (real) M = sample ? withSample(real) : real;
+        render();
+      });
       document.getElementById("full").addEventListener("click", () => document.getElementById("sign").requestFullscreen?.());
 
       startLive({
         onData: (model, at) => {
-          M = model;
+          real = model;
+          M = sample ? withSample(model) : model;
           updatedAt = at;
           loadError = null;
           showMessage("message", "");
@@ -131,6 +145,47 @@
           render();
         },
       });
+
+      /*
+       * Sample data: a made-up day on the floor-plan bays so the display can be shown
+       * before real trips use them. Times are set from when sample data was switched
+       * on, so bays move on by themselves (a bus boards and leaves, the next one is
+       * due), and the pattern starts again every 30 minutes. Nothing is saved.
+       */
+      const SAMPLE_ROUTES = ["BATANGAS", "NAGA", "LEGAZPI", "DAVAO", "ILOILO", "BAGUIO", "LUCENA", "SORSOGON", "TACLOBAN", "CATARMAN"];
+      function withSample(R) {
+        const nowMin = Math.floor(R.now());
+        if (sampleBase == null || nowMin - sampleBase > 30) sampleBase = nowMin;
+        const base = sampleBase;
+        const trips = [];
+        const live = new Set();
+        const sensors = { ...R.sensors };
+        R.bays.filter((b) => b.floor && b.pos != null).forEach((b, i) => {
+          const k = (b.pos * 7 + (b.floor === "2F" ? 3 : 0)) % 6;
+          // Arrival and jeepney bays have no bookings: show them through a sample bay sensor.
+          if (b.kind === "arrival" || b.kind === "jeepney") {
+            live.add(b.id);
+            sensors[b.id] = { device: { status: "online" }, real: { occupied: k % 2 === 0, since: base - 5 }, test: null };
+            return;
+          }
+          const add = (arrivedAgo, depIn) =>
+            trips.push({
+              id: `sample-${b.id}`, route: SAMPLE_ROUTES[i % SAMPLE_ROUTES.length], trip: `S${100 + i}`,
+              plate: `SMP ${String(1000 + i * 37).slice(-4)}`, operator: "SAMPLE BUS CO", trade: null,
+              bay: b.name, bayId: b.id, bayGate: b.gate, dep: base + depIn, slot: base + depIn - 30,
+              arrivedAt: arrivedAgo == null ? null : base - arrivedAgo, departedAt: null,
+              atBayAt: null, atBayId: null, leftBayAt: null, held: false, denied: false, isTest: true,
+              service: b.service === "commuter" ? "commuter" : "provincial",
+            });
+          if (k === 0) add(25, 9);        // in bay, boarding, leaves in 9 min
+          else if (k === 1) add(12, 45);  // in bay, leaves in 45 min
+          else if (k === 2) add(null, 36); // due in 6 min
+          else if (k === 3) add(null, 95); // free, next bus in about an hour
+          else if (k === 4) add(null, 150); // free, next bus in about two hours
+          else if (k === 5) add(null, 41);  // due in 11 min
+        });
+        return { ...R, trips, sensors, sensorLive: (id) => live.has(id) || R.sensorLive(id), events: [] };
+      }
 
       /*
        * What a bay shows now.
@@ -167,6 +222,10 @@
         if (!M) return;
         const now = M.now();
         document.getElementById("clock").textContent = fmt(now);
+        document.getElementById("sampleTag").classList.toggle("hidden", !sample);
+        const sb = document.getElementById("sample");
+        sb.setAttribute("aria-pressed", String(sample));
+        sb.textContent = sample ? "Show live data" : "Show sample data";
 
         const floors = Object.keys(PLANS).filter((f) => M.bays.some((b) => b.floor === f));
         if (!floors.length) {
@@ -202,7 +261,7 @@
         states.forEach((s) => s.k in counts && counts[s.k]++);
         document.getElementById("foot").textContent =
           `${counts.occ} in use · ${counts.soon} bus${counts.soon === 1 ? "" : "es"} due · ${counts.free} free` +
-          ` · bays not yet reporting a sensor are shown from the gate readings`;
+          (sample ? " · SAMPLE DATA: made-up buses for showing the display, not real trips" : ` · bays not yet reporting a sensor are shown from the gate readings`);
       }
 
       function planSvg(P, bays, states, now) {

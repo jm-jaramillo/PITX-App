@@ -885,3 +885,10 @@ floor with each bay coloured by whether a bus can use it.
   - **Full screen** fills the TV with the display.
 - Asset version `20261209-5`.
 - **Tested** locally with fake trips at 1600 px: both floors, the whole floor and the single-gate views, and the colours against the trips.
+- **Sample data (same day):** a **Show sample data** button, or `?sample=1` in the link, fills the new bays with made-up buses for showing the display.
+  - About a third of the bays have a bus in them, a third have one due and a third are free. Arrival and jeepney bays show a sample sensor.
+  - Times count from when the button is pressed, so bays change by themselves, and the pattern restarts every 30 minutes.
+  - A yellow **Sample data · not real buses** tag stays in the top bar.
+  - Nothing is saved and real trips are not touched. **Show live data** switches back.
+
+  Asset version `20261209-6`.
