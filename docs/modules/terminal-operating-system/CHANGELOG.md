@@ -916,3 +916,8 @@ floor with each bay coloured by whether a bus can use it.
   - The horizontal SVG map and the bay cards are gone; the gate buttons show one gate on its own.
   - Asset version `20261209-10`.
 - **Upright gate layouts reverted (same day):** back to the drawn floor layout with the simple bay cards under it. `bay-display.html` and `assets/tos.css` are restored from commit `9a09143`, and the asset version is `20261209-11`.
+- **Upright gate drawings (same day):** each gate is now its own floor drawing, turned upright, and the gates sit side by side.
+  - Each drawing has the passenger platform on the left, the gate's bays as angled slots top to bottom in drawing order (lowest number at the exit or turnaround end), and the road on the right. The road has up-arrows, the entry or ramp at the bottom and the exit or turnaround at the top.
+  - Inside each bay, filled with its state colour: number and state, the destination, trip and plate from Trip Scheduling, and the time with *leaves*, *arrives* or *late*.
+  - Jeepney bays are thin slots and arrival bays say *Drop-off only* or *Dropping off*. Tapping a bay still opens its panel.
+  - This replaces both the horizontal map and the bay cards. Asset version `20261209-12`.
