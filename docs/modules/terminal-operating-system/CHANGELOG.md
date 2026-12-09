@@ -909,3 +909,9 @@ floor with each bay coloured by whether a bus can use it.
   - Every gate fits in one row, and the small map shows colour only.
   - Cards work with the keyboard (Enter or Space), and text is bigger in full screen.
   - Asset version `20261209-9`.
+- **Upright gate layouts (same day):** the floor is no longer one horizontal row.
+  - Each gate is drawn on its own, turned upright, with gates side by side: passenger platform on the left, the gate's bays top to bottom in drawing order (lowest number at the exit or turnaround end), and the bus road on the right with the entry or ramp at the bottom.
+  - Beside each angled bay slot (number and state) sits its bus from Trip Scheduling: destination, *Leaves* or *Arrives* time, trip, plate, operator and status.
+  - Jeepney bays are thin rows and arrival bays say *Drop-off only* or *Dropping off*.
+  - The horizontal SVG map and the bay cards are gone; the gate buttons show one gate on its own.
+  - Asset version `20261209-10`.
