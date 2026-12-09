@@ -617,3 +617,13 @@
 .tos-gplan .tml.late { fill: #ffd34d; }
 .tos-gplan .b-soon .tml.late { fill: var(--red-ink); }
 .tos-sign:fullscreen .tos-lay { flex: 1; overflow-y: auto; }
+/* Passenger board: status filter row under the service tabs. */
+.tos-board-tabs.is-status { padding-top: 0; }
+.tos-board-tabs.is-status button { padding: 5px 11px; font-size: 12px; }
+/* Map view: plate number on top of each bus, drawn as a plate; plate search. */
+.tos-mapfind { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 12px; }
+.tos-mapfind label { font-weight: 700; }
+.tos-mapfind input { width: 180px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; }
+.tos-mapview .tmap-bus { padding: 2px 4px; }
+.tos-mapview .tmap-bus b { justify-self: start; max-width: 100%; font-size: 12.5px; letter-spacing: 0.02em; background: #fff; color: #111; border: 1.5px solid #111; border-radius: 4px; padding: 0 3px; line-height: 1.25; text-overflow: clip; }
+.tos-mapview .tmap-bus.is-found { z-index: 4; outline: 3px solid var(--red-ink); outline-offset: 2px; }

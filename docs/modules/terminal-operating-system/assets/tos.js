@@ -19,6 +19,7 @@ const LINKS = [
   { href: "bays.html", label: "Bay timeline", icon: ICONS.bays },
   { href: "bay-display.html", label: "Bay display", icon: ICONS.overview },
   { href: "board.html", label: "Passenger board", icon: ICONS.calendar },
+  { href: "map.html", label: "Map view", icon: ICONS.bus },
   { href: "feed.html", label: "Trip feed", icon: ICONS.bus },
   { href: "analytics.html", label: "Analytics", icon: ICONS.chart },
   { href: "commuter.html", label: "Commuter dispatch", icon: ICONS.users },
