@@ -623,8 +623,8 @@ export function barrierState(M, gateId, now = M.now()) {
 const MAP_AHEAD = 60; // road in: buses whose bay window opens within this many minutes
 const MAP_GONE = 15; // road out: buses that left within this many minutes
 const MAP_ROWS = 3; // token rows on each road
-const TOKEN_W = 96;
-const ROW_H = 38;
+const TOKEN_W = 112;
+const ROW_H = 40;
 
 /** Where a trip's bus belongs on the map now, or null when it isn't shown. */
 function mapPlace(M, t, now) {
@@ -661,29 +661,59 @@ export function terminalMap(root) {
   const tokens = new Map();
   const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // Bays shown on the map: every bay on the floor plan, plus any other bay that
+  // is in service or has a trip that day (old bays until their booked trips run).
+  const shownBays = () => M.bays.filter((b) => b.floor || b.active !== false || M.trips.some((t) => t.bayId === b.id));
+
+  function yardHtml() {
+    const bays = shownBays();
+    const tile = (b) => {
+      const num = b.floor && b.pos != null ? String(b.pos) : String(b.name).replace(/^Bay\s*/i, "");
+      return `<div class="tmap-bay${b.kind === "arrival" ? " t-arr" : b.kind === "jeepney" ? " t-jeep" : ""}" data-bay="${b.id}" data-route="${escapeHtml(b.route_label ?? "")}">
+        <div class="nm"><span>${escapeHtml(num)}</span><i class="tos-sns"></i></div><div class="slot"></div><div class="nx"></div><div class="pg"><i></i></div></div>`;
+    };
+    // Floors as on the drawings, top floor first; within a floor, gate by gate in drawing order.
+    const FLOOR_NAME = { "2F": "2nd floor", GF: "Ground floor" };
+    const floors = [...new Set(bays.filter((b) => b.floor).map((b) => b.floor))]
+      .sort((a, b) => (a === "GF") - (b === "GF") || b.localeCompare(a, undefined, { numeric: true }));
+    const out = floors.map((f) => {
+      const list = bays.filter((b) => b.floor === f).sort((a, b) => (a.pos ?? 999) - (b.pos ?? 999) || a.id - b.id);
+      const segs = [];
+      list.forEach((b) => {
+        const g = (b.gate || "").replace(new RegExp(`^${f}\\s+`), "") || "Bays";
+        if (!segs.length || segs[segs.length - 1].g !== g) segs.push({ g, list: [] });
+        segs[segs.length - 1].list.push(b);
+      });
+      return `<section class="tmap-floor"><h4>${escapeHtml(FLOOR_NAME[f] ?? f)}<small>${list.length} bays</small></h4>
+        <div class="tmap-segs">${segs.map((s) => {
+          const kinds = new Set(s.list.map((b) => b.kind));
+          const what = kinds.size === 1 && kinds.has("arrival") ? "arrivals" : kinds.has("jeepney") && kinds.size > 1 ? "jeepneys & P2P" : kinds.has("jeepney") ? "jeepneys" : "boarding";
+          return `<div class="tmap-area"><p>${escapeHtml(s.g)} <span>· ${what} · ${s.list[0].pos}–${s.list[s.list.length - 1].pos}</span></p><div class="tmap-bays">${s.list.map(tile).join("")}</div></div>`;
+        }).join("")}</div></section>`;
+    });
+    const loose = bays.filter((b) => !b.floor);
+    if (loose.length) {
+      const old = floors.length > 0;
+      out.push(`<section class="tmap-floor${old ? " is-old" : ""}"><h4>${old ? "Old bays" : "Bays"}<small>${old ? "only until the trips already booked on them have run" : `${loose.length} bays`}</small></h4>
+        <div class="tmap-segs"><div class="tmap-area"><div class="tmap-bays">${loose.map(tile).join("")}</div></div></div></section>`);
+    }
+    return out.join("");
+  }
+
   function skeleton() {
-    const groups = {};
-    M.bays
-      .filter((b) => b.active !== false || M.trips.some((t) => t.bayId === b.id))
-      .forEach((b) => (groups[b.gate || "Other bays"] ??= []).push(b));
-    const order = Object.keys(groups).sort((a, b) => (a === "Other bays") - (b === "Other bays") || a.localeCompare(b, undefined, { numeric: true }));
     const ticks = (labels) => labels.map(([p, l]) => `<span style="left:${p}%">${l}</span>`).join("");
     const node = (dir, title) => `<div class="tmap-node" data-node="${dir}"><b>${title}</b><div class="tmap-gates"></div></div>`;
     root.innerHTML = `<div class="tmap">
       <div class="tmap-road" data-road="in">
-        <div class="tmap-label"><b>Road in</b><small>bay window opens in…</small></div>
-        <div class="tmap-track"><div class="tmap-ticks">${ticks([[0, "60 min"], [25, "45"], [50, "30"], [75, "15"], [100, "due"]])}</div></div>
-        ${node("entry", "Entrance gate")}
+        <div class="tmap-label"><b>Arriving</b><small>next hour</small></div>
+        <div class="tmap-track"><div class="tmap-ticks">${ticks([[0, "in 60 min"], [25, "in 45"], [50, "in 30"], [75, "in 15"], [100, "now"]])}</div><p class="tmap-empty">No buses due in the next hour</p></div>
+        ${node("entry", "Entrance")}
       </div>
-      <div class="tmap-yard">${order
-        .map((g) => `<div class="tmap-area"><p>${escapeHtml(g)} <span>${groups[g].length}</span></p><div class="tmap-bays">${groups[g]
-          .map((b) => `<div class="tmap-bay" data-bay="${b.id}"><div class="nm"><i class="tos-sns"></i>${escapeHtml(b.name)}</div><div class="slot"></div><div class="nx"></div><div class="pg"><i></i></div></div>`)
-          .join("")}</div></div>`)
-        .join("")}</div>
+      <div class="tmap-yard">${yardHtml()}</div>
       <div class="tmap-road" data-road="out">
-        ${node("exit", "Exit barrier")}
-        <div class="tmap-track"><div class="tmap-ticks">${ticks([[0, "at barrier"], [33, "5 min ago"], [66, "10"], [100, "15"]])}</div></div>
-        <div class="tmap-label"><b>Road out</b><small>left the terminal</small></div>
+        ${node("exit", "Exit")}
+        <div class="tmap-track"><div class="tmap-ticks">${ticks([[0, "now"], [33, "5 min ago"], [66, "10 min ago"], [100, "15 min ago"]])}</div><p class="tmap-empty">No buses left in the last 15 minutes</p></div>
+        <div class="tmap-label"><b>Departed</b><small>last 15 min</small></div>
       </div>
       <div class="tmap-layer"></div>
     </div>`;
@@ -717,26 +747,28 @@ export function terminalMap(root) {
       const bus = here[0]?.t;
       const next = !bus && M.trips.find((t) => t.bayId === id && t.arrivedAt == null && !t.denied && t.slot - now <= MAP_AHEAD && t.dep >= now - 20);
       const alert = alerts[id];
-      let nx = "Free";
+      let nx = "";
       let pg = 0;
       if (bus) {
         const s = here[0].s;
         const mins = Math.round(bus.dep - now);
-        nx = s === "Boarding" ? (mins <= 0 ? `ETD ${fmt(bus.dep)} · due out` : `Boarding · ${mins} min left`) : s === "Not at bay" ? "Not seen at bay" : s === "At bay" ? `Boards in ${Math.max(0, Math.round(bus.dep - BOARDING - now))} min` : "Heading to bay";
+        nx = s === "Boarding" ? (mins <= 0 ? "Should have left" : `Boarding · ${mins} min`) : s === "Not at bay" ? "Not seen yet" : s === "At bay" ? `Boards in ${Math.max(0, Math.round(bus.dep - BOARDING - now))} min` : "On the way";
         if (s === "Boarding") pg = Math.min(1, Math.max(0, (now - (bus.dep - BOARDING)) / BOARDING));
-      } else if (alert) nx = BAY_ALERT[alert.type]?.[0] ?? "Alert";
-      else if (next) nx = `Next ${fmt(next.slot)} · ${next.route}`;
-      el.className = `tmap-bay${bus ? ` is-occ ${here[0].k.split(" ")[0]}` : next ? " is-next" : ""}${alert ? " is-alert" : ""}`;
+      } else if (alert) nx = BAY_ALERT[alert.type]?.[0] ?? "Problem";
+      else if (next) nx = `Next bus ${fmt(next.slot)}`;
+      else nx = el.dataset.route || "";
+      const type = el.classList.contains("t-arr") ? " t-arr" : el.classList.contains("t-jeep") ? " t-jeep" : "";
+      el.className = `tmap-bay${type}${bus ? ` is-occ ${here[0].k.split(" ")[0]}` : next ? " is-next" : ""}${alert ? " is-alert" : ""}`;
       el.querySelector(".nx").textContent = nx;
       el.querySelector(".pg i").style.width = `${pg * 100}%`;
-      el.title = alert ? alert.reason : "";
+      el.title = alert ? alert.reason : next ? `${next.route} · ${next.plate || "no plate"} · arrives from ${fmt(next.slot)}, leaves ${fmt(next.dep)}` : "";
     });
   }
 
   function update(model) {
     if (model) M = model;
     if (!M || !root.isConnected) return;
-    const s = M.bays.map((b) => `${b.id}:${b.name}:${b.gate}:${b.active}`).join("|");
+    const s = shownBays().map((b) => `${b.id}:${b.name}:${b.gate}:${b.floor}:${b.pos}:${b.kind}:${b.route_label}`).join("|");
     if (s !== sig) {
       sig = s;
       skeleton();
@@ -747,32 +779,40 @@ export function terminalMap(root) {
     nodes(now);
     tiles(now, placed);
 
+    // Roads: put tokens in rows so they don't cover each other, then size
+    // each road to the rows it needs (one row when quiet).
+    const trackEl = { in: root.querySelector('[data-road="in"] .tmap-track'), out: root.querySelector('[data-road="out"] .tmap-track') };
+    for (const zone of ["in", "out"]) {
+      const w = trackEl[zone].getBoundingClientRect().width;
+      const rowLeft = Array(MAP_ROWS).fill(Infinity); // leftmost token x per row, filled from the gate end
+      const list = placed.filter((p) => p.zone === zone);
+      list
+        .map((p) => ((p.rx = p.frac * Math.max(0, w - TOKEN_W)), p))
+        .sort((a, b) => b.rx - a.rx)
+        .forEach((p) => {
+          let row = rowLeft.findIndex((left) => p.rx + TOKEN_W + 4 <= left);
+          if (row < 0) row = rowLeft.indexOf(Math.max(...rowLeft)); // all full: overlap the least crowded row
+          rowLeft[row] = Math.min(rowLeft[row], p.rx);
+          p.row = row;
+        });
+      const used = rowLeft.filter((l) => l !== Infinity).length;
+      trackEl[zone].style.height = `${Math.max(1, used) * ROW_H + 8}px`;
+      trackEl[zone].classList.toggle("is-empty", !list.length);
+    }
+
     const map = root.querySelector(".tmap");
     const base = map.getBoundingClientRect();
     const rel = (el) => {
       const r = el.getBoundingClientRect();
       return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
     };
-    const tracks = { in: rel(root.querySelector('[data-road="in"] .tmap-track')), out: rel(root.querySelector('[data-road="out"] .tmap-track')) };
+    const tracks = { in: rel(trackEl.in), out: rel(trackEl.out) };
+    placed.filter((p) => p.zone === "in" || p.zone === "out").forEach((p) => {
+      p.x = tracks[p.zone].x + p.rx;
+      p.y = tracks[p.zone].y + 4 + p.row * ROW_H;
+    });
     const slots = {};
     root.querySelectorAll(".tmap-bay").forEach((el) => (slots[el.dataset.bay] = rel(el.querySelector(".slot"))));
-
-    // Road positions, in rows so tokens don't cover each other.
-    for (const zone of ["in", "out"]) {
-      const tr = tracks[zone];
-      // Leftmost token x in each row; fill from the gate end backwards.
-      const rowLeft = Array(MAP_ROWS).fill(Infinity);
-      placed
-        .filter((p) => p.zone === zone)
-        .map((p) => ((p.x = tr.x + p.frac * Math.max(0, tr.w - TOKEN_W)), p))
-        .sort((a, b) => b.x - a.x)
-        .forEach((p) => {
-          let row = rowLeft.findIndex((left) => p.x + TOKEN_W + 4 <= left);
-          if (row < 0) row = rowLeft.indexOf(Math.max(...rowLeft)); // all full: overlap the least crowded row
-          rowLeft[row] = Math.min(rowLeft[row], p.x);
-          p.y = tr.y + 4 + row * ROW_H;
-        });
-    }
     const perBay = {};
     placed.filter((p) => p.zone === "bay").forEach((p) => {
       const sl = slots[p.bay];
@@ -801,7 +841,15 @@ export function terminalMap(root) {
       const [why, , ready] = gateReadiness(M, t);
       el.className = `tmap-bus ${p.k}`;
       el.title = `${t.trip ?? ""} ${t.route} · ${t.plate || "no plate"} · ${t.bay} · ETD ${fmt(t.dep)} · ${p.s}${!ready && t.arrivedAt == null ? ` · ${why}` : ""}${t.isTest ? " · test" : ""}`;
-      el.innerHTML = `<b>${escapeHtml(t.plate || "No plate")}</b><small>${escapeHtml(p.zone === "bay" ? `ETD ${fmt(t.dep)}` : `${t.route} · ${t.bay}`)}</small>`;
+      const late = Math.round(now - t.slot);
+      const sub =
+        p.zone === "bay" ? `leaves ${fmt(t.dep)}`
+        : p.zone === "out" ? (p.k === "k-left" ? `at exit · ${t.bay}` : t.route)
+        : p.k.startsWith("k-gate") ? "held at gate"
+        : p.k.startsWith("k-overdue") ? `late ${late} min · ${t.bay}`
+        : late >= 0 ? `arriving · ${t.bay}`
+        : `in ${-late} min · ${t.bay}`;
+      el.innerHTML = `<b>${escapeHtml(t.plate || "No plate")}</b><small>${escapeHtml(sub)}</small>`;
       el.style.width = `${p.w ?? TOKEN_W}px`;
       el.style.opacity = p.k === "k-gone" ? String(1 - 0.65 * p.frac) : "";
       const to = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
