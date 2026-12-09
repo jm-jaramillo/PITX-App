@@ -257,13 +257,13 @@ export function bayAlerts(M, now = M.now()) {
     .forEach((e) => {
       const st = M.sensors[e.bayId]?.[e.isTest ? "test" : "real"];
       if (!st || !st.occupied || Math.abs(st.since - e.at) > 0.05) return; // bay freed since
-      out.push({ type: e.kind, at: e.at, bay: bayName(M, e.bayId), reason: e.reason, eventId: e.id, isTest: e.isTest, bid: e.suggested });
+      out.push({ type: e.kind, at: e.at, bayId: e.bayId, bay: bayName(M, e.bayId), reason: e.reason, eventId: e.id, isTest: e.isTest, bid: e.suggested });
     });
   M.trips
     .filter((t) => tripStatus(M, t, now) === "Not at bay")
     .forEach((t) =>
       out.push({
-        type: "missing", at: t.arrivedAt, bay: t.bay, bid: t.id, isTest: t.isTest,
+        type: "missing", at: t.arrivedAt, bayId: t.bayId, bay: t.bay, bid: t.id, isTest: t.isTest,
         reason: `${t.trip ?? "Trip"} ${t.plate ?? ""} entered at ${fmt(t.arrivedAt)} but ${t.bay}'s sensor has not seen it (${Math.round(now - t.arrivedAt)} min)`,
       })
     );
@@ -272,16 +272,18 @@ export function bayAlerts(M, now = M.now()) {
 
 const BAY_ALERT = { unexpected: ["Unexpected vehicle", "s-bad"], wrong_bay: ["Wrong bay", "s-warn"], missing: ["Not at bay", "s-warn"] };
 
-/** Gate monitor panel: bay alerts, sensor summary and the test-sensor tool. */
-export function bayPanelHtml(M, busy = false) {
-  const alerts = bayAlerts(M);
+/** Bay sensors at a glance: "3 occupied · 6 of 27 sensors live". */
+export function sensorSummary(M) {
   const ids = Object.keys(M.sensors).map(Number);
   const live = ids.filter((id) => M.sensorLive(id)).length;
   const occupied = ids.filter((id) => M.sensors[id].real?.occupied).length;
-  const head = `<div class="tos-panel-head"><h3>Bays<span class="tos-count${alerts.length ? "" : " is-zero"}">${alerts.length}</span></h3>
-    <span class="subtle">${live ? `${occupied} occupied · ${live} of ${ids.length} sensors live` : `${ids.length} bay sensors planned, none reporting yet`}</span></div>`;
-  const list = alerts.length
-    ? `<ul class="tos-queue">${alerts
+  return { total: ids.length, live, occupied, text: live ? `${occupied} occupied · ${live} of ${ids.length} sensors live` : `${ids.length} bay sensors planned, none reporting yet` };
+}
+
+/** Bay alert cards (wrong bay, unexpected vehicle, not at bay), or "" when there are none. */
+export function bayAlertsHtml(M, busy = false, alerts = bayAlerts(M)) {
+  if (!alerts.length) return "";
+  return `<ul class="tos-queue">${alerts
         .map((a) => {
           const [label, cls] = BAY_ALERT[a.type];
           return `<li><span class="stripe"></span><div>
@@ -291,19 +293,28 @@ export function bayPanelHtml(M, busy = false) {
             <div class="a">${a.eventId ? `<button type="button" class="btn-outline" data-act="bayack" data-id="${a.eventId}"${busy ? " disabled" : ""}>Handled, clear</button>` : ""}${a.bid ? `<button type="button" class="btn-outline" data-act="trip" data-id="${escapeHtml(a.bid)}">Open trip</button>` : ""}</div>
           </div></li>`;
         })
-        .join("")}</ul>`
-    : `<p class="tos-none">No bay alerts. A bay that fills with no bus due, or a bus that doesn't reach its bay within ${M.rules.bayMissing} min of entering, shows here.</p>`;
+        .join("")}</ul>`;
+}
+
+/** Test-sensor tool: pick a bay, Bus in / Bus out (matches test buses only). */
+export function bayTestHtml(M, busy = false) {
   const opts = M.bays.filter((b) => b.active !== false).map((b) => {
     const st = M.sensors[b.id]?.test;
     return `<option value="${b.id}">${escapeHtml(b.name)}${st?.occupied ? " · test: occupied" : ""}</option>`;
   }).join("");
-  const tool = `<div style="padding: 12px 16px; border-top: 1px solid var(--divider)">
-      <p class="subtle" style="margin: 0 0 8px">Test a bay sensor: only test buses (from the gate tests) are matched.</p>
+  return `<p class="subtle" style="margin: 0 0 8px">Test a bay sensor: only test buses (from the gate tests) are matched.</p>
       <div class="toolbar"><select id="baytest-bay" aria-label="Bay">${opts}</select>
       <button type="button" class="btn-outline" data-act="baytest" data-v="1"${busy ? " disabled" : ""}>Bus in</button>
-      <button type="button" class="btn-outline" data-act="baytest" data-v="0"${busy ? " disabled" : ""}>Bus out</button></div>
-    </div>`;
-  return head + list + tool;
+      <button type="button" class="btn-outline" data-act="baytest" data-v="0"${busy ? " disabled" : ""}>Bus out</button></div>`;
+}
+
+/** Bays panel: alerts, sensor summary and the test-sensor tool. */
+export function bayPanelHtml(M, busy = false) {
+  const alerts = bayAlerts(M);
+  return `<div class="tos-panel-head"><h3>Bays<span class="tos-count${alerts.length ? "" : " is-zero"}">${alerts.length}</span></h3>
+    <span class="subtle">${sensorSummary(M).text}</span></div>` +
+    (bayAlertsHtml(M, busy, alerts) || `<p class="tos-none">No bay alerts. A bay that fills with no bus due, or a bus that doesn't reach its bay within ${M.rules.bayMissing} min of entering, shows here.</p>`) +
+    `<div style="padding: 12px 16px; border-top: 1px solid var(--divider)">${bayTestHtml(M, busy)}</div>`;
 }
 
 const DECISION = {
@@ -596,6 +607,232 @@ export function expectedHtml(M, { horizon = 120, limit = 12 } = {}) {
         })
         .join("")}</tbody></table></div>
     ${rows.length > limit ? `<p class="tos-none" style="padding-top:8px">and ${rows.length - limit} more. See the Bay timeline.</p>` : ""}`;
+}
+
+/* ------------------------------------------------------ live terminal map */
+
+/** Barrier state for one gate from its reads: [class, label]. */
+export function barrierState(M, gateId, now = M.now()) {
+  const evs = M.events.filter((e) => e.gate === gateId);
+  const last = evs[0];
+  const holding = M.pending().some((e) => e.gate === gateId);
+  const open = !holding && last && last.opened && now - (last.resolvedAt ?? last.at) < 1.2;
+  return holding ? ["is-hold", "Holding"] : open ? ["is-open", "Open"] : ["", "Closed"];
+}
+
+const MAP_AHEAD = 60; // road in: buses whose bay window opens within this many minutes
+const MAP_GONE = 15; // road out: buses that left within this many minutes
+const MAP_ROWS = 3; // token rows on each road
+const TOKEN_W = 96;
+const ROW_H = 38;
+
+/** Where a trip's bus belongs on the map now, or null when it isn't shown. */
+function mapPlace(M, t, now) {
+  if (t.denied) return null;
+  const s = tripStatus(M, t, now);
+  if (t.departedAt != null) {
+    const ago = now - t.departedAt;
+    return ago <= MAP_GONE ? { zone: "out", frac: Math.max(0, ago) / MAP_GONE, k: "k-gone", s } : null;
+  }
+  if (t.arrivedAt != null) {
+    if (s === "Left bay") return { zone: "out", frac: 0, k: "k-left", s };
+    const bay = t.atBayId ?? t.bayId;
+    const k = { Boarding: "k-board", "At bay": "k-atbay", "Not at bay": "k-missing" }[s] || "k-going";
+    if (bay == null) return { zone: "in", frac: 1, k, s };
+    return { zone: "bay", bay, k: k + (t.atBayId != null && t.atBayId !== t.bayId ? " k-wrong" : ""), s };
+  }
+  if (s === "No-show") return null;
+  const until = t.slot - now;
+  if (until > MAP_AHEAD) return null;
+  const k = s === "In staging" || s === "At gate · review" ? "k-gate" : s === "Overdue" ? "k-overdue" : "k-coming";
+  return { zone: "in", frac: 1 - Math.max(0, until) / MAP_AHEAD, k: k + (gateReadiness(M, t)[2] ? "" : " k-notready"), s };
+}
+
+/**
+ * Live terminal map in `root`: a road in (buses by minutes until their bay
+ * window), the entry gate, every bay as a tile, the exit barrier and a road
+ * out. Bus tokens are kept between updates and slide to their new place.
+ * Call update(model) on new data; it also re-runs itself every 5 seconds.
+ */
+export function terminalMap(root) {
+  let M = null;
+  let sig = "";
+  let first = true;
+  const tokens = new Map();
+  const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function skeleton() {
+    const groups = {};
+    M.bays
+      .filter((b) => b.active !== false || M.trips.some((t) => t.bayId === b.id))
+      .forEach((b) => (groups[b.gate || "Other bays"] ??= []).push(b));
+    const order = Object.keys(groups).sort((a, b) => (a === "Other bays") - (b === "Other bays") || a.localeCompare(b, undefined, { numeric: true }));
+    const ticks = (labels) => labels.map(([p, l]) => `<span style="left:${p}%">${l}</span>`).join("");
+    const node = (dir, title) => `<div class="tmap-node" data-node="${dir}"><b>${title}</b><div class="tmap-gates"></div></div>`;
+    root.innerHTML = `<div class="tmap">
+      <div class="tmap-road" data-road="in">
+        <div class="tmap-label"><b>Road in</b><small>bay window opens in…</small></div>
+        <div class="tmap-track"><div class="tmap-ticks">${ticks([[0, "60 min"], [25, "45"], [50, "30"], [75, "15"], [100, "due"]])}</div></div>
+        ${node("entry", "Entrance gate")}
+      </div>
+      <div class="tmap-yard">${order
+        .map((g) => `<div class="tmap-area"><p>${escapeHtml(g)} <span>${groups[g].length}</span></p><div class="tmap-bays">${groups[g]
+          .map((b) => `<div class="tmap-bay" data-bay="${b.id}"><div class="nm"><i class="tos-sns"></i>${escapeHtml(b.name)}</div><div class="slot"></div><div class="nx"></div><div class="pg"><i></i></div></div>`)
+          .join("")}</div></div>`)
+        .join("")}</div>
+      <div class="tmap-road" data-road="out">
+        ${node("exit", "Exit barrier")}
+        <div class="tmap-track"><div class="tmap-ticks">${ticks([[0, "at barrier"], [33, "5 min ago"], [66, "10"], [100, "15"]])}</div></div>
+        <div class="tmap-label"><b>Road out</b><small>left the terminal</small></div>
+      </div>
+      <div class="tmap-layer"></div>
+    </div>`;
+    tokens.clear();
+  }
+
+  function nodes(now) {
+    for (const [dir, el] of [["entry", root.querySelector('[data-node="entry"] .tmap-gates')], ["exit", root.querySelector('[data-node="exit"] .tmap-gates')]]) {
+      const ids = Object.keys(M.gates).filter((id) => M.gates[id].mode !== "commuter" && (M.gates[id].direction === "exit") === (dir === "exit"));
+      el.innerHTML = ids.length
+        ? ids.map((id) => {
+            const g = M.gates[id];
+            const [cls, label] = barrierState(M, id, now);
+            const devs = g.devices.map((d) => `<i class="tmap-dev${d.status === "online" ? " is-on" : ""}" title="${escapeHtml(`${d.kind} · ${d.status}`)}"></i>`).join("");
+            return `<div class="tmap-gate ${cls}" title="${escapeHtml(g.name)}: barrier ${label.toLowerCase()}"><span class="lt"></span>${escapeHtml(g.name)}<em>${label}</em><span class="dv">${devs}</span></div>`;
+          }).join("")
+        : '<div class="tmap-gate"><em>No gate set up</em></div>';
+    }
+  }
+
+  function tiles(now, placed) {
+    const alerts = {};
+    bayAlerts(M, now).forEach((a) => (alerts[a.bayId] ??= a));
+    root.querySelectorAll(".tmap-bay").forEach((el) => {
+      const id = Number(el.dataset.bay);
+      const here = placed.filter((p) => p.zone === "bay" && p.bay === id);
+      const sn = M.sensors[id];
+      const dot = el.querySelector(".tos-sns");
+      dot.className = `tos-sns${!M.sensorLive(id) ? " is-off" : sn?.real?.occupied ? " is-occ" : ""}`;
+      dot.title = !M.sensorLive(id) ? "Bay sensor not reporting yet" : sn?.real?.occupied ? "Sensor: occupied" : "Sensor: empty";
+      const bus = here[0]?.t;
+      const next = !bus && M.trips.find((t) => t.bayId === id && t.arrivedAt == null && !t.denied && t.slot - now <= MAP_AHEAD && t.dep >= now - 20);
+      const alert = alerts[id];
+      let nx = "Free";
+      let pg = 0;
+      if (bus) {
+        const s = here[0].s;
+        const mins = Math.round(bus.dep - now);
+        nx = s === "Boarding" ? (mins <= 0 ? `ETD ${fmt(bus.dep)} · due out` : `Boarding · ${mins} min left`) : s === "Not at bay" ? "Not seen at bay" : s === "At bay" ? `Boards in ${Math.max(0, Math.round(bus.dep - BOARDING - now))} min` : "Heading to bay";
+        if (s === "Boarding") pg = Math.min(1, Math.max(0, (now - (bus.dep - BOARDING)) / BOARDING));
+      } else if (alert) nx = BAY_ALERT[alert.type]?.[0] ?? "Alert";
+      else if (next) nx = `Next ${fmt(next.slot)} · ${next.route}`;
+      el.className = `tmap-bay${bus ? ` is-occ ${here[0].k.split(" ")[0]}` : next ? " is-next" : ""}${alert ? " is-alert" : ""}`;
+      el.querySelector(".nx").textContent = nx;
+      el.querySelector(".pg i").style.width = `${pg * 100}%`;
+      el.title = alert ? alert.reason : "";
+    });
+  }
+
+  function update(model) {
+    if (model) M = model;
+    if (!M || !root.isConnected) return;
+    const s = M.bays.map((b) => `${b.id}:${b.name}:${b.gate}:${b.active}`).join("|");
+    if (s !== sig) {
+      sig = s;
+      skeleton();
+      first = true;
+    }
+    const now = M.now();
+    const placed = M.trips.map((t) => ({ t, ...mapPlace(M, t, now) })).filter((p) => p.zone);
+    nodes(now);
+    tiles(now, placed);
+
+    const map = root.querySelector(".tmap");
+    const base = map.getBoundingClientRect();
+    const rel = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
+    };
+    const tracks = { in: rel(root.querySelector('[data-road="in"] .tmap-track')), out: rel(root.querySelector('[data-road="out"] .tmap-track')) };
+    const slots = {};
+    root.querySelectorAll(".tmap-bay").forEach((el) => (slots[el.dataset.bay] = rel(el.querySelector(".slot"))));
+
+    // Road positions, in rows so tokens don't cover each other.
+    for (const zone of ["in", "out"]) {
+      const tr = tracks[zone];
+      // Leftmost token x in each row; fill from the gate end backwards.
+      const rowLeft = Array(MAP_ROWS).fill(Infinity);
+      placed
+        .filter((p) => p.zone === zone)
+        .map((p) => ((p.x = tr.x + p.frac * Math.max(0, tr.w - TOKEN_W)), p))
+        .sort((a, b) => b.x - a.x)
+        .forEach((p) => {
+          let row = rowLeft.findIndex((left) => p.x + TOKEN_W + 4 <= left);
+          if (row < 0) row = rowLeft.indexOf(Math.max(...rowLeft)); // all full: overlap the least crowded row
+          rowLeft[row] = Math.min(rowLeft[row], p.x);
+          p.y = tr.y + 4 + row * ROW_H;
+        });
+    }
+    const perBay = {};
+    placed.filter((p) => p.zone === "bay").forEach((p) => {
+      const sl = slots[p.bay];
+      if (!sl) return (p.zone = null);
+      const n = (perBay[p.bay] = (perBay[p.bay] ?? -1) + 1);
+      p.x = sl.x + n * 6;
+      p.y = sl.y + n * 6;
+      p.w = sl.w;
+    });
+
+    const layer = root.querySelector(".tmap-layer");
+    const seen = new Set();
+    placed.filter((p) => p.zone).forEach((p) => {
+      const t = p.t;
+      seen.add(t.id);
+      let el = tokens.get(t.id);
+      const fresh = !el;
+      if (fresh) {
+        el = document.createElement("button");
+        el.type = "button";
+        el.dataset.act = "trip";
+        el.dataset.id = t.id;
+        layer.appendChild(el);
+        tokens.set(t.id, el);
+      }
+      const [why, , ready] = gateReadiness(M, t);
+      el.className = `tmap-bus ${p.k}`;
+      el.title = `${t.trip ?? ""} ${t.route} · ${t.plate || "no plate"} · ${t.bay} · ETD ${fmt(t.dep)} · ${p.s}${!ready && t.arrivedAt == null ? ` · ${why}` : ""}${t.isTest ? " · test" : ""}`;
+      el.innerHTML = `<b>${escapeHtml(t.plate || "No plate")}</b><small>${escapeHtml(p.zone === "bay" ? `ETD ${fmt(t.dep)}` : `${t.route} · ${t.bay}`)}</small>`;
+      el.style.width = `${p.w ?? TOKEN_W}px`;
+      el.style.opacity = p.k === "k-gone" ? String(1 - 0.65 * p.frac) : "";
+      const to = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      if (fresh && !first && motion && p.zone === "in") {
+        // A bus joining the road fades in at the far end, then drives up.
+        el.style.transition = "none";
+        el.style.transform = `translate(${Math.round(tracks.in.x)}px, ${Math.round(p.y)}px)`;
+        el.style.opacity = "0";
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          el.style.transition = "";
+          el.style.opacity = "";
+          el.style.transform = to;
+        }));
+      } else if (fresh || first || !motion) {
+        el.style.transition = "none";
+        el.style.transform = to;
+        requestAnimationFrame(() => (el.style.transition = ""));
+      } else el.style.transform = to;
+    });
+    for (const [id, el] of tokens) {
+      if (seen.has(id)) continue;
+      tokens.delete(id);
+      el.style.opacity = "0";
+      setTimeout(() => el.remove(), 900);
+    }
+    first = false;
+  }
+
+  setInterval(() => document.visibilityState === "visible" && update(), 5000);
+  new ResizeObserver(() => update()).observe(root);
+  return { update };
 }
 
 /* ------------------------------------------------------------ live data */
