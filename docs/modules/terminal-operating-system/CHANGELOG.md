@@ -922,3 +922,8 @@ floor with each bay coloured by whether a bus can use it.
   - Jeepney bays are thin slots and arrival bays say *Drop-off only* or *Dropping off*. Tapping a bay still opens its panel.
   - This replaces both the horizontal map and the bay cards. Asset version `20261209-12`.
   - Fix: gate columns are a little narrower so all three ground-floor gates fit side by side next to the menu. Asset version `20261209-13`.
+- **Gate drawings now horizontal and stacked (same day):** each gate is drawn as on the plan, and the gates sit one under another so a whole floor fits one screen.
+  - Each drawing has the passenger platform along the top (gate name, *You are here*), the gate's bays as tall angled slots left to right, and the road along the bottom (entry or ramp on the right, exit or turnaround on the left).
+  - Inside each bay: number and state, destination, trip, plate, and a large time marked *leaves*, *arrives* or *late*.
+  - Drawings keep their size and shrink only on narrow screens.
+  - This replaces the upright side-by-side drawings. Asset version `20261209-14`.

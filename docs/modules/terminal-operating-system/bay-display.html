@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-13" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-14" />
   </head>
   <body>
     <div class="app-shell">
@@ -43,7 +43,7 @@
               <span><i class="b-soon"></i>Bus due within 15 min</span>
               <span><i class="b-occ"></i>Bus in bay</span>
               <span><i class="b-idle"></i>Not used for bookings · no sensor yet</span>
-              <span class="note">Each gate drawn upright: platform left, road right · time is when the bus leaves (in use) or arrives · tap a bay for more</span>
+              <span class="note">Each gate drawn as on the plan · time in a bay: when its bus leaves (in use) or arrives · tap a bay for more</span>
             </div>
             <div class="tos-sign-bay hidden" id="bayinfo"></div>
             <div class="tos-lay" id="lay"></div>
@@ -60,7 +60,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-13";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-14";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -70,8 +70,8 @@
        * Floor plans, read from drawings PTX.FM.OPS 109 (GF) and 110 (2F), 3 Sep 2026.
        * On the drawings each floor is one long row of angled bays, the passenger platform
        * on one side and the bus road on the other. Here each gate is drawn on its own,
-       * turned upright so it fits a screen: platform on the left, bays top to bottom
-       * (lowest number at the top, the exit end), road on the right.
+       * as on the plan (platform, bays left to right, road), and the gates are stacked
+       * one under another so the floor fits a screen.
        */
       const PLANS = {
         "2F": {
@@ -312,11 +312,9 @@
       const onOldBays = (now) => M.trips.filter((t) => !M.bays.find((b) => b.id === t.bayId)?.floor && !t.denied && t.departedAt == null && t.dep >= now - 20).length;
 
       /*
-       * The floor as one upright drawing per gate, side by side. In each drawing the
-       * passenger platform runs down the left, the gate's bays are angled slots top to
-       * bottom in drawing order, and the bus road runs up the right (from the entry or
-       * ramp at the bottom to the exit or turnaround at the top). Each bay carries its
-       * bus from Trip Scheduling: destination and time, trip and plate.
+       * The floor as one drawing per gate, stacked top to bottom so the whole floor fits
+       * a screen. Each drawing is laid out as on the plan (platform, bays left to right,
+       * road) and each bay carries its bus from Trip Scheduling.
        */
       function layoutHtml(P, bays, states, now, gateOf) {
         if (!bays.length) return `<p class="tos-board-empty">No bays on this part of the floor.</p>`;
@@ -341,48 +339,60 @@
 
       const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
-      // One gate, upright. Units are drawing points; the SVG scales to the column.
+      /*
+       * One gate as on the drawing: passenger platform along the top, the gate's bays
+       * as tall angled slots left to right, the bus road along the bottom. Units are
+       * pixels at full size; the drawing shrinks to fit a narrower screen. Inside each
+       * bay: number and state, destination, trip, plate, and the time it leaves or arrives.
+       */
       function gateSvg(P, g, list, states, now) {
-        const W = 300, PL = 30, RD = 40, X0 = PL + 6, X1 = W - RD - 6, LEAN = 7, GAP = 4;
-        const hOf = (b) => (b.kind === "jeepney" ? 20 : 40);
-        const H = 16 + list.reduce((a, b) => a + hOf(b) + GAP, 0) + 12;
-        let s = `<svg viewBox="0 0 ${W} ${H}" class="tos-gplan" role="img" aria-label="${escapeHtml(g)} bays">`;
-        // Platform (left) and road (right).
-        s += `<rect class="gp-plat" x="0" y="0" width="${PL}" height="${H}"/><line class="gp-edge" x1="${PL}" y1="0" x2="${PL}" y2="${H}"/>`;
-        s += `<text class="gp-vt" transform="translate(${PL / 2 + 3} ${H / 2}) rotate(-90)">PASSENGER PLATFORM</text>`;
-        s += `<rect class="gp-road" x="${W - RD}" y="0" width="${RD}" height="${H}"/>`;
-        for (let y = 84; y < H - 80; y += 34) s += `<path class="gp-arrow" d="M${W - RD / 2 - 6} ${y + 5} l6 -6 l6 6"/>`;
-        // Road ends, written along the road: exit or turnaround at the top, entry or ramp at the bottom.
-        s += `<text class="gp-rt" text-anchor="end" transform="translate(${W - RD / 2 + 2.5} 6) rotate(-90)">${escapeHtml(P.road.turn ? "Turnaround" : P.road.outLabel)} ▶</text>`;
-        s += `<text class="gp-rt" text-anchor="start" transform="translate(${W - RD / 2 + 2.5} ${H - 6}) rotate(-90)">${escapeHtml(P.road.inLabel)} ▶</text>`;
-        let y = 16;
+        const BW = 92, JW = 40, GAP = 4, LEAN = 14, PAD = 16, PLAT = 30, BH = 156, JH = 110, ROAD = 34;
+        const wOf = (b) => (b.kind === "jeepney" ? JW : BW);
+        const W = PAD * 2 + list.reduce((a, b) => a + wOf(b) + GAP, -GAP) + LEAN;
+        const TOP = PLAT + 8;
+        const H = TOP + BH + 8 + ROAD + 4;
+        const info = P.gates.find((x) => x.name === g);
+        let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" class="tos-gplan" role="img" aria-label="${escapeHtml(g)} bays">`;
+        // Platform with the gate on it.
+        s += `<rect class="gp-plat" x="0" y="0" width="${W}" height="${PLAT}" rx="4"/><line class="gp-edge" x1="0" y1="${PLAT}" x2="${W}" y2="${PLAT}"/>`;
+        const gl = `${g}${info ? ` · ${info.sub}` : ""}`;
+        const gw = 24 + gl.length * 7.4;
+        s += `<g class="gp-gate"><rect x="${W / 2 - gw / 2}" y="4" width="${gw}" height="${PLAT - 8}" rx="4"/><text x="${W / 2}" y="${PLAT / 2 + 4}">${escapeHtml(gl)}</text></g>`;
+        s += `<text class="gp-note" x="10" y="${PLAT / 2 + 4}">PASSENGER PLATFORM</text>`;
+        if (here && here === g) s += `<text class="gp-here" x="${W - 10}" y="${PLAT / 2 + 4}">▼ You are here</text>`;
+        // Road along the bottom: buses come in on the right and drive left.
+        const RY = TOP + BH + 8;
+        s += `<rect class="gp-road" x="0" y="${RY}" width="${W}" height="${ROAD}" rx="4"/>`;
+        for (let x = 150; x < W - 150; x += 60) s += `<path class="gp-arrow" d="M${x + 6} ${RY + ROAD / 2 - 6} l-7 6 l7 6"/>`;
+        s += `<text class="gp-rt" x="10" y="${RY + ROAD / 2 + 4}">◀ ${escapeHtml(P.road.turn ? "Turnaround" : P.road.outLabel)}</text>`;
+        s += `<text class="gp-rt" x="${W - 10}" y="${RY + ROAD / 2 + 4}" text-anchor="end">${escapeHtml(P.road.inLabel)} ◀</text>`;
+        let x = PAD;
         for (const b of list) {
           const st = states.get(b.id);
-          const h = hOf(b);
           const small = b.kind === "jeepney";
-          const pts = `${X0},${y + LEAN} ${X1},${y} ${X1},${y + h - LEAN} ${X0},${y + h}`;
+          const w = wOf(b), h = small ? JH : BH, y = TOP + (BH - h);
+          const pts = `${x + LEAN},${y} ${x + w + LEAN},${y} ${x + w},${y + h} ${x},${y + h}`;
+          const cx = x + w / 2 + LEAN / 2;
           const t = st.t || st.next || null;
           const word = st.k === "idle" ? "No sensor" : st.k === "soon" && st.word === "Coming" ? "Arriving" : st.word;
           s += `<g class="gp-bay b-${st.k}${small ? " is-jeep" : ""}${b.kind === "arrival" ? " is-arr" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" tabindex="0" role="button"><title>${escapeHtml(b.name + (b.route_label ? " · " + b.route_label : ""))} · tap for details</title>`;
           s += `<polygon points="${pts}"/>`;
-          const mid = y + h / 2 + LEAN / 4;
+          const L = (cls, dy, text) => `<text class="${cls}" x="${cx - (dy / h) * LEAN}" y="${y + dy}">${escapeHtml(text)}</text>`;
           if (small) {
-            s += `<text class="num sm" x="${X0 + 14}" y="${mid + 3.5}">${b.pos}</text><text class="txt sm" x="${X0 + 30}" y="${mid + 3}">Jeepney · ${escapeHtml(word)}</text>`;
+            s += L("num sm", 30, String(b.pos)) + L("wd", 46, st.k === "occ" ? "IN" : st.k === "free" ? "FREE" : st.k === "soon" ? "DUE" : "");
           } else {
-            s += `<text class="num" x="${X0 + 17}" y="${mid + 1}">${b.pos}</text><text class="wd" x="${X0 + 17}" y="${mid + 10}">${escapeHtml(word.toUpperCase())}</text>`;
-            const tx = X0 + 38;
-            if (b.kind === "arrival") s += `<text class="dest" x="${tx}" y="${mid - 1}">Arrival bay</text><text class="sub" x="${tx}" y="${mid + 10}">${st.k === "occ" ? "Dropping off" : "Drop-off only"}</text>`;
+            s += L("num", 30, String(b.pos)) + L("wd", 45, word.toUpperCase());
+            if (b.kind === "arrival") s += L("dest", 76, "Arrival") + L("sub", 94, st.k === "occ" ? "Dropping off" : "Drop-off only");
             else if (t) {
               const late = st.k !== "occ" && t.arrivedAt == null && now - t.slot > 0;
-              s += `<text class="dest" x="${tx}" y="${mid - 1}">${escapeHtml(cut(t.route, 13))}</text>`;
-              s += `<text class="sub" x="${tx}" y="${mid + 10}">${escapeHtml(cut([t.trip, t.plate ?? "no plate"].filter(Boolean).join(" · "), 22))}</text>`;
-              s += `<text class="tm" x="${X1 - 6}" y="${mid - 1}">${fmt(st.k === "occ" ? t.dep : t.slot)}</text>`;
-              s += `<text class="tml${late ? " late" : ""}" x="${X1 - 6}" y="${mid + 10}">${st.k === "occ" ? "leaves" : late ? "late" : "arrives"}</text>`;
-            } else if (st.k === "occ") s += `<text class="dest" x="${tx}" y="${mid + 3}">Bus in bay</text>`;
-            else s += `<text class="sub big" x="${tx}" y="${mid + 3}">${b.active === false ? "Not booked" : "No more bookings today"}</text>`;
+              s += L("dest", 72, cut(t.route, 10)) + L("sub", 89, t.trip ?? "") + L("sub", 103, cut(t.plate ?? "no plate", 11));
+              s += L("tm", 130, fmt(st.k === "occ" ? t.dep : t.slot)) + L(`tml${late ? " late" : ""}`, 145, st.k === "occ" ? "LEAVES" : late ? "LATE" : "ARRIVES");
+            } else if (st.k === "occ") s += L("dest", 80, "Bus in bay");
+            else if (b.active === false) s += L("sub big", 80, "Not booked");
+            else s += L("sub big", 76, "No more") + L("sub big", 91, "bookings");
           }
           s += `</g>`;
-          y += h + GAP;
+          x += w + GAP;
         }
         return s + `</svg>`;
       }
