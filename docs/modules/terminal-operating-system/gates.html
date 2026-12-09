@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-1" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-2" />
   </head>
   <body>
     <div class="app-shell">
@@ -22,29 +22,29 @@
             <div>
               <p class="eyebrow">Terminal Operations &middot; Gates</p>
               <h1>Gate monitor</h1>
-              <p class="subtle">
-                The terminal as the bus moves through it: buses coming to the entrance gate, buses at
-                the bays and boarding, and buses due at the exit barrier, with each point's hardware.
-                Anything that needs a staff decision is shown below.
-              </p>
+              <p class="subtle">Every bus from the road in, to its bay, to the exit. Updates by itself.</p>
             </div>
             <div class="tos-head-right" id="head-right"></div>
           </div>
 
           <div class="hidden" id="message"></div>
           <div id="top"></div>
-          <div id="tmap"></div>
-          <div class="tmap-legend">
-            <span><i></i>Coming in</span>
-            <span><i class="k-overdue"></i>Overdue / at gate</span>
-            <span><i class="k-notready"></i>Camera can't match</span>
-            <span><i class="k-going"></i>Heading to bay</span>
-            <span><i class="k-atbay"></i>At bay</span>
-            <span><i class="k-board"></i>Boarding</span>
-            <span><i class="k-next"></i>Bay due next</span>
-            <span><i class="k-alert"></i>Bay alert</span>
-            <span><i class="k-gone"></i>Left</span>
-            <span>Click a bus to open its trip</span>
+          <div class="tos-live">
+            <div>
+              <div id="tmap"></div>
+              <div class="tmap-legend">
+                <span><i class="k-atbay"></i>At bay</span>
+                <span><i class="k-board"></i>Boarding</span>
+                <span><i class="k-going"></i>On the way to bay</span>
+                <span><i class="k-overdue"></i>Late</span>
+                <span><i class="k-notready"></i>Will be stopped at gate</span>
+                <span><i class="k-alert"></i>Problem at bay</span>
+                <span><i class="t-arr"></i>Arrival bay</span>
+                <span><i class="t-jeep"></i>Jeepney bay</span>
+                <span class="muted">Click any bus for details</span>
+              </div>
+            </div>
+            <aside id="act"></aside>
           </div>
           <div id="view"></div>
         </main>
@@ -78,7 +78,7 @@
         sensorSummary,
         barrierState,
         terminalMap,
-      } from "./assets/tos.js?v=20261209-1";
+      } from "./assets/tos.js?v=20261209-2";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -103,7 +103,11 @@
       let busy = false;
       let testBay = null; // bay picked in the test-sensor tool, kept across redraws
       let testsOpen = false; // testing tools expanded, kept across redraws
-      document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("tos-tests")) testsOpen = e.target.open; }, true);
+      let hwOpen = false; // hardware status expanded, kept across redraws
+      document.addEventListener("toggle", (e) => {
+        if (e.target.classList?.contains("tos-tests")) testsOpen = e.target.open;
+        if (e.target.dataset?.keep === "hw") hwOpen = e.target.open;
+      }, true);
 
       const live = startLive({
         onData: (model, at) => {
@@ -143,59 +147,61 @@
         const pending = M.pending();
         const notReady = coming.filter((t) => !gateReadiness(M, t)[2]);
         const attention = pending.length + alerts.length + notReady.length;
-        const kpi = (n, label, cls = "") => `<div class="tos-kpi ${cls}"><b>${n}</b><span>${label}</span></div>`;
+        const boarding = inside.filter((t) => tripStatus(M, t, now) === "Boarding").length;
+        const stat = (n, label, cls = "") => `<div class="tos-stat ${cls}"><b>${n}</b> ${label}</div>`;
 
         document.getElementById("top").innerHTML = `
           ${M.trips.length ? "" : `<p class="tos-note">No approved trips in Trip Scheduling for today. Until there are, every registered bus is read as "No booking".</p>`}
           ${M.isToday ? "" : `<p class="tos-note">Showing ${escapeHtml(M.dayLabel)}.</p>`}
-          <div class="tos-kpis">
-            ${kpi(coming.length, "coming in, next hour")}
-            ${kpi(inside.length, "inside the terminal")}
-            ${kpi(inside.filter((t) => tripStatus(M, t, now) === "Boarding").length, "boarding now")}
-            ${kpi(inside.filter((t) => t.dep <= now + 30).length, "due out, next 30 min")}
-            ${kpi(attention, "need attention", attention ? "is-alert" : "is-ok")}
+          <div class="tos-stats-bar">
+            ${stat(coming.length, `bus${coming.length === 1 ? "" : "es"} arriving in the next hour`)}
+            ${stat(inside.length, "in the terminal")}
+            ${stat(boarding, "boarding")}
+            ${stat(inside.filter((t) => t.dep <= now + 30).length, "leaving in 30 min")}
+            ${stat(attention ? attention : "✓", attention ? `need${attention === 1 ? "s" : ""} you` : "all clear", attention ? "is-alert" : "is-ok")}
           </div>`;
         map.update(M);
 
+        // Everything a person has to act on, most urgent first.
+        const act = [];
+        if (pending.length) act.push(`<h4>Bus waiting at the gate</h4>${queueItemsHtml(pending)}`);
+        if (alerts.length) act.push(`<h4>Problem at a bay</h4>${bayAlertsHtml(M, busy, alerts)}`);
+        if (notReady.length) act.push(`<h4>Will be stopped at the gate</h4><ul class="tos-queue">${notReady.map((t) => {
+          const [label, cls] = gateReadiness(M, t);
+          return `<li><span class="stripe" style="background:var(--red-ink)"></span><div>
+            <div class="t">${escapeHtml(t.route)}</div>
+            <div class="d">${t.plate ? `${escapeHtml(t.plate)} · ` : ""}${escapeHtml(t.bay)} · leaves ${fmt(t.dep)}</div>
+            <div style="margin-top:6px">${pill(label, cls)}</div>
+            <div class="a"><button type="button" class="btn-outline" data-act="trip" data-id="${escapeHtml(t.id)}">Open trip</button></div>
+          </div></li>`;
+        }).join("")}</ul><p class="tos-act-hint">Fix in Trip Scheduling before the bus arrives.</p>`);
+        document.getElementById("act").innerHTML = `<section class="tos-act${act.length ? "" : " is-clear"}">
+          <div class="tos-panel-head"><h3>Needs you${act.length ? `<span class="tos-count">${attention}</span>` : ""}</h3></div>
+          ${act.length ? act.join("") : `<div class="tos-clear"><span>✓</span><b>All clear</b><p>Buses held at the gate, bay problems and buses that will be stopped show up here.</p></div>`}
+        </section>`;
+
         const sum = sensorSummary(M);
         document.getElementById("view").innerHTML = `
-          <div class="tos-hwrow">
-            ${gateIds.map((id) => barrierHtml(id)).join("")}
-            <div class="tos-gatebox">
-              <div class="tos-gatebox-top"><b>Bay sensors</b><div class="tos-barrier ${sum.live ? "is-open" : ""}"><i></i>${sum.live} of ${sum.total} live</div></div>
-              <div class="tos-last">${escapeHtml(sum.text)}</div>
-              <div class="tos-last">Until a bay's sensor reports, its bus counts as at the bay from the entry gate time.</div>
+          <section class="table-wrap" style="margin-top: 18px">
+            <div class="tos-panel-head">
+              <h3>Gate log</h3>
+              <div class="tos-seg" role="group" aria-label="Filter events">${FILTERS.map(
+                ([k, l]) => `<button type="button" data-act="filter" data-v="${k}" aria-pressed="${k === filter}">${l}</button>`
+              ).join("")}</div>
             </div>
-          </div>
-
-          <div class="tos-split">
-            <section class="table-wrap">
-              <div class="tos-panel-head">
-                <h3>Gate events</h3>
-                <div class="tos-seg" role="group" aria-label="Filter events">${FILTERS.map(
-                  ([k, l]) => `<button type="button" data-act="filter" data-v="${k}" aria-pressed="${k === filter}">${l}</button>`
-                ).join("")}</div>
+            ${feedHtml()}
+          </section>
+          <div class="tos-more">
+            <details class="card"${hwOpen ? " open" : ""} data-keep="hw">
+              <summary class="card-label">Hardware status</summary>
+              <div class="tos-hwrow" style="margin: 12px 0 0">
+                ${gateIds.map((id) => barrierHtml(id)).join("")}
+                <div class="tos-gatebox">
+                  <div class="tos-gatebox-top"><b>Bay sensors</b><div class="tos-barrier ${sum.live ? "is-open" : ""}"><i></i>${sum.live} of ${sum.total} live</div></div>
+                  <div class="tos-last">${escapeHtml(sum.text)}</div>
+                </div>
               </div>
-              ${feedHtml()}
-            </section>
-            <div class="tos-side">
-              <section class="table-wrap">${queueHtml()}</section>
-              <section class="table-wrap">
-                <div class="tos-panel-head"><h3>Bay alerts<span class="tos-count${alerts.length ? "" : " is-zero"}">${alerts.length}</span></h3></div>
-                ${bayAlertsHtml(M, busy, alerts) || `<p class="tos-none">No bay alerts. A bay that fills with no bus due, or a bus that doesn't reach its bay within ${M.rules.bayMissing} min of entering, shows here.</p>`}
-              </section>
-              ${notReady.length ? `<section class="table-wrap">
-                <div class="tos-panel-head"><h3>Fix before they arrive<span class="tos-count">${notReady.length}</span></h3></div>
-                <ul class="tos-queue">${notReady.map((t) => {
-                  const [label, cls] = gateReadiness(M, t);
-                  return `<li><span class="stripe" style="background:var(--red-ink)"></span><div>
-                    <div class="t">${pill(label, cls)} ${escapeHtml(t.route)}</div>
-                    <div class="d">${escapeHtml(t.trip ?? "")} · ${escapeHtml(t.bay)} · bay window ${fmt(t.slot)}${t.plate ? ` · ${escapeHtml(t.plate)}` : ""}</div>
-                    <div class="a"><button type="button" class="btn-outline" data-act="trip" data-id="${escapeHtml(t.id)}">Open trip</button></div>
-                  </div></li>`;
-                }).join("")}</ul>
-                <p class="tos-none" style="padding-top:0">The gate camera can't match these buses. Fix them in Trip Scheduling.</p>
-              </section>` : ""}
+            </details>
               <details class="card tos-tests"${testsOpen ? " open" : ""}>
                 <summary class="card-label">Testing tools (until the hardware is connected)</summary>
                 <p class="subtle" style="margin: 10px 0 12px">
@@ -208,7 +214,6 @@
                 ).join("")}</div>
                 <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider)">${bayTestHtml(M, busy)}</div>
               </details>
-            </div>
           </div>`;
         const sel = document.getElementById("baytest-bay");
         if (sel && testBay) sel.value = testBay;
@@ -263,11 +268,9 @@
             .join("")}</tbody></table></div>`;
       }
 
-      function queueHtml() {
-        const items = M.pending();
-        const head = `<div class="tos-panel-head"><h3>Waiting for staff<span class="tos-count${items.length ? "" : " is-zero"}">${items.length}</span></h3></div>`;
-        if (!items.length) return head + `<p class="tos-none">No vehicles waiting. Late arrivals and unclear plate reads land here.</p>`;
-        return head + `<ul class="tos-queue">${items
+      // Buses held at a gate for a staff decision, with allow / deny / swap actions.
+      function queueItemsHtml(items) {
+        return `<ul class="tos-queue">${items
           .map((e) => {
             const v = M.vehicles[e.plate];
             const t = e.bid && M.byId[e.bid];

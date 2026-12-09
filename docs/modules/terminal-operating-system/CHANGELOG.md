@@ -761,3 +761,88 @@ and the hardware at each point.
   - checked at desktop and tablet widths.
 
 ---
+
+## 23 · Gate monitor: simpler, friendlier layout (9 Dec)
+
+Follow-up to 22. The first version of the map was hard to read: 27 large
+"Free" tiles filled the screen, the road was a big empty grey box, problems
+were at the bottom of the page and the wording was jargon.
+
+- **Status strip** instead of five large cards. It reads as plain sentences:
+  "4 buses arriving in the next hour · 7 in the terminal · 1 boarding ·
+  3 leaving in 30 min · 3 need you" (or a green **✓ all clear**).
+- **"Needs you" panel** next to the map. It stays in view while scrolling, and
+  on tablets it comes first. It has one list in three parts, shown only when
+  they have something in them:
+  - **Bus waiting at the gate**, with the allow / deny / swap actions;
+  - **Problem at a bay**;
+  - **Will be stopped at the gate**, for buses with no plate, an unregistered
+    plate or expired papers.
+
+  When nothing needs a person, it shows "All clear".
+- **Map:**
+  - **Roads:** "Arriving · next hour" (ticks *in 60 min … now*) and
+    "Departed · last 15 min". A road is only as tall as the buses on it
+    need, and shows "No buses due in the next hour" when empty.
+  - **Bus tags** say what matters: "in 24 min · Bay 14", "late 25 min ·
+    Bay 2", "held at gate", "leaves 15:49", "at exit · Bay 11".
+  - **Bay tiles** are smaller, with a big bay number and the sensor dot.
+    An empty bay is plain grey with no text; a bay with a bus due within
+    the hour shows "Next bus 14:49".
+  - **Tile text** is plain: "Boarding · 9 min", "Boards in 34 min", "On the
+    way", "Not seen yet", "Wrong bay".
+  - **The legend** is shorter: At bay, Boarding, On the way to bay, Late,
+    Will be stopped at gate, Problem at bay.
+- **Below the map:**
+  - the **Gate log** (was "Gate events");
+  - **Hardware status** (each gate's barrier and devices, and the bay
+    sensors) and **Testing tools**, side by side and both folded away.
+- Asset version `20261209-2`.
+- **Tested** locally with fake data at 1440 px and tablet width: tags sit
+  in their bays, long alert text wraps, and the panel stays in view.
+
+---
+
+## 24 · Bays follow the redevelopment drawings, 2F and GF (9 Dec)
+
+Source: facilities drawings **PTX.FM.OPS 109** (Redevelopment Ground Floor v2)
+and **PTX.FM.OPS 110** (Redevelopment Second Floor), both dated 3 Sep 2026.
+
+**Decisions (TOS owner):** the drawings are the real bays; they are named
+"2F 1 … 2F 23" and "GF 1 … GF 37"; GF 31–37 are arrival bays; the switch
+happens now and keeps existing bookings; Trip Scheduling books only the
+long-haul bays.
+
+- **Database** (migration `202612091000_terminal-operating-system_redevelopment_bays.sql`):
+  - Adds 60 bays to `public.bays` with gates as drawn:
+    - 2F 1–11: 2F Gate 3
+    - 2F 12–23: 2F Gate 4
+    - GF 1–13: GF Gate 1
+    - GF 14–30: GF Gate 2
+    - GF 31–37: GF Gate 3
+  - `tos.bay_floor` gains `pos` (order along the floor on the drawing) and
+    `kind` (boarding / arrival / jeepney). Each new bay gets its floor, route
+    label from the drawing, kind and service (commuter for the jeepney,
+    city and P2P bays).
+  - **Only the 16 long-haul bays are switched on:** GF 1–7 and 2F 15–23.
+    The others are on the map with a sensor but are never booked.
+  - **The 27 old bays (Bay 1–23, 33–36) are switched off.** Their 125
+    future trips keep their bay. Each switch-off is logged in Bay changes.
+  - Bay sensors cover only bays on the floor plan or in service; the unused
+    "planned" sensors of the old bays are removed.
+  - `tos_snapshot` and `tos_bays` return floor, pos, kind, service and route
+    label, sorted floor by floor.
+- **Gate monitor map:** the 2nd floor is drawn above the ground floor. Bays
+  appear in drawing order, split by gate, with the route painted on the
+  drawing on each empty tile. Arrival bays are hatched and jeepney bays are
+  blue. An **Old bays** strip appears only while trips booked before the
+  switch still use them.
+- **Cross-module (Trip Scheduling, @jm-jaramillo please review):**
+  - approval capacity follows the active bay count, so it drops from 27 to 16;
+  - `route_gate()` still returns Gate 2/4/5, which no new bay uses, so bay
+    suggestions just balance over the long-haul bays.
+- **Tested:** the migration was dry-run on production and rolled back:
+  - 16 active bays, 60 new, 60 sensors, 0 old bays active, 27 switch-offs logged;
+  - new bookings go to 2F/GF long-haul bays only.
+
+  The map was tested locally with fake data at 1440 px.
