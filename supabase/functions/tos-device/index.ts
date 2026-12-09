@@ -7,6 +7,7 @@
 //   POST /tos-device/read        one plate read          -> decision + what to do with the barrier
 //   POST /tos-device/reads       up to 100 queued reads  -> one answer per read, same order
 //   GET  /tos-device/event?id=N  current state of a read (poll while waiting for staff)
+//   POST /tos-device/bay         bay sensor: occupied / free (one, or { events: [...] } up to 100)
 //   POST /tos-device/heartbeat   device status list
 //   GET  /tos-device/bundle      rules, gates, today's trips and the vehicle masterfile (offline use)
 //   GET  /tos-device/ping        no key needed; server time
@@ -40,9 +41,10 @@ function fail(message: string) {
   const code =
     message.startsWith("DEVICE_AUTH") ? "unauthorized" :
     message.startsWith("DEVICE_GATE") ? "wrong_gate" :
-    message.startsWith("DEVICE_NOT_FOUND") ? "not_found" : "rejected";
-  const status = { unauthorized: 401, wrong_gate: 403, not_found: 404, rejected: 422 }[code];
-  return { status, body: { error: code, message: message.replace(/^DEVICE_\w+:\s*/, "") } };
+    message.startsWith("DEVICE_NOT_FOUND") ? "not_found" :
+    message.startsWith("BAY_UNKNOWN") ? "unknown_bay" : "rejected";
+  const status = { unauthorized: 401, wrong_gate: 403, not_found: 404, unknown_bay: 422, rejected: 422 }[code];
+  return { status, body: { error: code, message: message.replace(/^(DEVICE_\w+|BAY_UNKNOWN):\s*/, "") } };
 }
 
 async function rpc(fn: string, args: Record<string, unknown>) {
@@ -66,6 +68,23 @@ function readArgs(key: string, r: Read) {
 }
 
 const BAD_READ = { error: "bad_request", message: "A read needs gate (text), plate (text) and confidence (0 to 1)" };
+
+type BayEvent = { bay?: string | number; occupied?: boolean; read_at?: string; read_id?: string; test?: boolean };
+
+function bayArgs(key: string, e: BayEvent) {
+  if (!e || typeof e !== "object") return null;
+  if ((typeof e.bay !== "string" && typeof e.bay !== "number") || typeof e.occupied !== "boolean") return null;
+  return {
+    p_key: key,
+    p_bay: String(e.bay),
+    p_occupied: e.occupied,
+    p_read_at: e.read_at ?? null,
+    p_read_id: e.read_id ?? null,
+    p_test: e.test === true,
+  };
+}
+
+const BAD_BAY = { error: "bad_request", message: "A bay event needs bay (name or number, e.g. \"Bay 12\" or 12) and occupied (true or false)" };
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -104,6 +123,27 @@ Deno.serve(async (req) => {
       const out = await rpc("tos_device_read", args);
       if (out.status === 401) return json(out.body, 401);
       results.push({ read_id: r.read_id ?? null, status: out.status, ...out.body });
+    }
+    return json({ results });
+  }
+
+  if (req.method === "POST" && route === "/bay") {
+    const batch: BayEvent[] | null = Array.isArray(body) ? body : Array.isArray(body?.events) ? body.events : null;
+    if (!batch) {
+      const args = bayArgs(key, body);
+      if (!args) return json(BAD_BAY, 400);
+      const r = await rpc("tos_device_bay", args);
+      return json(r.body, r.status);
+    }
+    if (batch.length > MAX_BATCH) return json({ error: "bad_request", message: `At most ${MAX_BATCH} events per call` }, 400);
+    // Oldest first, in the order the sensors saw them.
+    const results = [];
+    for (const e of batch) {
+      const args = bayArgs(key, e);
+      if (!args) { results.push({ read_id: e?.read_id ?? null, status: 400, ...BAD_BAY }); continue; }
+      const out = await rpc("tos_device_bay", args);
+      if (out.status === 401) return json(out.body, 401);
+      results.push({ read_id: e.read_id ?? null, status: out.status, ...out.body });
     }
     return json({ results });
   }
