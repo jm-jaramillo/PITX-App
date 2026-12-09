@@ -904,3 +904,8 @@ floor with each bay coloured by whether a bus can use it.
   - Jeepney bays are small cards. Arrival bays say *Drop-off only*, or *Dropping off passengers* when a bus is in.
   - Clicking a card still opens the bay panel with its next four bookings.
   - Trips still on the old bays are counted in the footer. Asset version `20261209-8`.
+- **Simpler bay cards (same day):** each card now shows only the bay number, its state, the destination and one time: when the bus leaves if it is in the bay, otherwise when the next one arrives (*Late* when overdue).
+  - Trip, plate and operator are in the panel that opens on a tap.
+  - Every gate fits in one row, and the small map shows colour only.
+  - Cards work with the keyboard (Enter or Space), and text is bigger in full screen.
+  - Asset version `20261209-9`.

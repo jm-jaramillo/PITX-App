@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-8" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-9" />
   </head>
   <body>
     <div class="app-shell">
@@ -43,7 +43,7 @@
               <span><i class="b-soon"></i>Bus due within 15 min</span>
               <span><i class="b-occ"></i>Bus in bay</span>
               <span><i class="b-idle"></i>Not used for bookings · no sensor yet</span>
-              <span class="note">Each bay card shows its bus from Trip Scheduling: the one in it now, or the next one booked</span>
+              <span class="note">Time: when the bus leaves (in use) or arrives (due, free) · tap a bay for details</span>
             </div>
             <div class="tos-sign-plan" id="plan"></div>
             <div class="tos-sign-bay hidden" id="bayinfo"></div>
@@ -61,7 +61,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-8";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-9";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -140,6 +140,12 @@
       };
       document.getElementById("plan").addEventListener("click", pickBay);
       document.getElementById("lay").addEventListener("click", pickBay);
+      document.getElementById("lay").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          pickBay(e);
+        }
+      });
       document.getElementById("bayinfo").addEventListener("click", (e) => {
         if (e.target.closest("[data-close]")) {
           pickedBay = null;
@@ -336,32 +342,25 @@
           .join("");
       }
 
+      // One bay: number and state, then just where its bus goes and one time.
+      // Trip, plate and operator are in the panel that opens on a tap.
       function cardHtml(b, st, now) {
         const small = b.kind === "jeepney";
-        const own = M.trips
-          .filter((x) => x.bayId === b.id && !x.denied && x.departedAt == null && x.dep >= now - 20)
-          .sort((a, c) => a.slot - c.slot);
         const t = st.t || st.next || null;
-        const later = own.find((x) => x !== t && x.arrivedAt == null && (!t || x.slot >= t.slot));
         const word = st.k === "idle" ? (b.kind === "arrival" ? "Arrival" : b.kind === "jeepney" ? "Jeepney" : "No sensor") : st.k === "soon" && st.word === "Coming" ? "Arriving" : st.word;
         let body = "";
         if (small) body = "";
         else if (t) {
-          const [text, cls] = remark(t, now);
-          body =
-            `<div class="lb-lbl">${st.k === "occ" ? "In bay now" : "Next bus"}</div>` +
-            `<div class="lb-dest">${escapeHtml(t.route)}</div>` +
-            `<div class="lb-row"><b>${escapeHtml(t.trip ?? "—")}</b> · ${escapeHtml(t.plate ?? "no plate")}</div>` +
-            `<div class="lb-row">${escapeHtml(t.trade || t.operator || "—")}</div>` +
-            `<div class="lb-time"><span>Arr <b>${fmt(t.slot)}</b></span><span>Dep <b>${fmt(t.dep)}</b></span></div>` +
-            `<span class="tos-remark ${cls}">${escapeHtml(text)}</span>`;
-        } else if (b.kind === "arrival") body = `<div class="lb-lbl">Arrival bay</div>${st.k === "occ" ? `<div class="lb-dest">Bus in bay</div><div class="lb-row">Dropping off passengers</div>` : `<div class="lb-row">Drop-off only</div>`}`;
-        else if (st.k === "occ") body = `<div class="lb-lbl">In bay now</div><div class="lb-dest">Bus in bay</div><div class="lb-row">No booking on this bay</div>`;
-        else if (b.active === false) body = `<div class="lb-row">Not booked by Trip Scheduling</div>`;
-        else body = `<div class="lb-lbl">Next bus</div><div class="lb-row">No more bookings today</div>`;
-        const then = !small && later ? `<div class="lb-then">Then <b>${fmt(later.slot)}</b> ${escapeHtml(later.route)}</div>` : "";
-        return `<div class="lay-bay b-${st.k}${small ? " is-jeep" : ""}${b.kind === "arrival" ? " is-arr" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" title="${escapeHtml(b.name + (b.route_label ? " · " + b.route_label : ""))}"><div class="lb-head"><span class="lb-num">${b.pos}</span><span class="lb-st">${escapeHtml(word)}</span></div>${
-          body || then ? `<div class="lb-body">${body}${then}</div>` : ""
+          const late = t.arrivedAt == null && now - t.slot > 0 && st.k !== "occ";
+          // In use: when it leaves. Otherwise: when the next bus arrives.
+          const time = st.k === "occ" ? `<b>${fmt(t.dep)}</b>` : late ? `<em>Late</em> <b>${fmt(t.slot)}</b>` : `<b>${fmt(t.slot)}</b>`;
+          body = `<div class="lb-dest" title="${escapeHtml(t.route)}">${escapeHtml(t.route)}</div><div class="lb-time">${time}</div>`;
+        } else if (b.kind === "arrival") body = `<div class="lb-time">${st.k === "occ" ? "Dropping off" : "Drop-off only"}</div>`;
+        else if (st.k === "occ") body = `<div class="lb-dest">Bus in bay</div>`;
+        else if (b.active === false) body = `<div class="lb-time">Not booked</div>`;
+        else body = `<div class="lb-time">No more today</div>`;
+        return `<div class="lay-bay b-${st.k}${small ? " is-jeep" : ""}${b.kind === "arrival" ? " is-arr" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" role="button" tabindex="0" title="${escapeHtml(b.name)} · tap for details"><div class="lb-head"><span class="lb-num">${b.pos}</span><span class="lb-st">${escapeHtml(word)}</span></div>${
+          body ? `<div class="lb-body">${body}</div>` : ""
         }</div>`;
       }
       // The clicked bay: what is in it and its next bookings today.
@@ -428,12 +427,7 @@
           s += `<g class="pl-bay b-${st.k}${b.kind === "arrival" ? " is-arr" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}"><title>${escapeHtml(tip)}</title>`;
           s += `<polygon points="${pts}"/>`;
           s += `<text class="num${small ? " sm" : ""}" x="${cx}" y="${top + h / 2 + (small ? 2.5 : 3.5)}">${b.pos}</text>`;
-          if (!small) {
-            s += `<text class="word" x="${cx}" y="${top + h + 9}">${escapeHtml(st.word)}</text>`;
-            if (st.line) s += `<text class="line" x="${cx}" y="${top + h + 16}">${escapeHtml(st.line)}</text>`;
-          } else if (st.k !== "idle") {
-            s += `<text class="word sm" x="${cx}" y="${top + h + 8}">${escapeHtml(st.k === "occ" ? "In" : st.k === "soon" ? "Due" : "Free")}</text>`;
-          }
+          // Words and times are on the bay cards below; the map shows colour only.
           s += `</g>`;
         }
         return s + `</svg>`;
