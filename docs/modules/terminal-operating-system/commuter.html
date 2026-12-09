@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-10" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-11" />
     <style>
       .cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
       .cm-card { background: var(--card, #fff); border: 1px solid var(--divider); border-radius: 10px; padding: 14px; display: grid; gap: 10px; border-top: 4px solid var(--divider); }
@@ -173,7 +173,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, liveText, supabase, manilaToday, act, downloadCsv, formatDateTime, toast } from "./assets/tos.js?v=20261209-10";
+      import { guardPage, renderNav, escapeHtml, showMessage, liveText, supabase, manilaToday, act, downloadCsv, formatDateTime, toast } from "./assets/tos.js?v=20261209-11";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");

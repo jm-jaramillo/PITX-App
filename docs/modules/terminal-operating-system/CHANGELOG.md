@@ -915,3 +915,4 @@ floor with each bay coloured by whether a bus can use it.
   - Jeepney bays are thin rows and arrival bays say *Drop-off only* or *Dropping off*.
   - The horizontal SVG map and the bay cards are gone; the gate buttons show one gate on its own.
   - Asset version `20261209-10`.
+- **Upright gate layouts reverted (same day):** back to the drawn floor layout with the simple bay cards under it. `bay-display.html` and `assets/tos.css` are restored from commit `9a09143`, and the asset version is `20261209-11`.
