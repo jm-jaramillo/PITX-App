@@ -892,3 +892,8 @@ floor with each bay coloured by whether a bus can use it.
   - Nothing is saved and real trips are not touched. **Show live data** switches back.
 
   Asset version `20261209-6`.
+- **Booked trip details (same day):**
+  - **Incoming buses:** a list under the plan of the trips booked in Trip Scheduling on that floor (or gate) that are on their way and arrive in the next 90 minutes, or are late, up to 10. Each row has the arrival window, bay, trip number, destination (provincial or commuter), operator and body number, plate, departure time and status (*In 6 min*, *Due now*, *Late 12 min*, *Held at gate*, *Arriving at bay*, *Not seen at bay*, *No plate yet*). Buses already in a bay show on the plan.
+  - **Bay details:** clicking a bay, or a row, opens a panel with that bay's route, gate and state, and its next four bookings today.
+  - While trips are still on the old bays, a line says how many there are.
+  - Works with sample data too. Asset version `20261209-7`.
