@@ -391,7 +391,15 @@
 .tos-gantt { position: relative; width: max-content; padding-bottom: 8px; }
 .tos-g-row { display: flex; height: 34px; }
 .tos-g-axis { display: flex; }
-.tos-g-label { width: 88px; flex: none; position: sticky; left: 0; z-index: 3; background: var(--surface); font-size: 12px; font-weight: 700; display: flex; align-items: center; padding-left: 16px; border-right: 1px solid var(--divider); white-space: nowrap; }
+.tos-g-label { width: 150px; flex: none; position: sticky; left: 0; z-index: 3; background: var(--surface); font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 16px; border-right: 1px solid var(--divider); white-space: nowrap; overflow: hidden; box-sizing: border-box; }
+.tos-g-label b { flex: none; }
+.tos-g-label small { font-size: 11px; font-weight: 500; color: var(--label); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tos-g-row.is-off .tos-g-label b { color: var(--label); }
+.tos-g-row.t-arr .tos-g-track { background-color: var(--inset); }
+.tos-g-row.t-arr .tos-g-label { box-shadow: inset 3px 0 0 var(--placeholder); }
+.tos-g-row.t-jeep .tos-g-label { box-shadow: inset 3px 0 0 var(--info-br); }
+.tos-g-floor { position: sticky; left: 0; width: max-content; font-size: 14px; font-weight: 800; padding: 20px 16px 2px; display: flex; align-items: baseline; gap: 8px; }
+.tos-g-floor small { font-size: 11px; font-weight: 500; color: var(--label); }
 .tos-g-track { position: relative; width: 900px; flex: none; }
 .tos-g-axis .tos-g-track { height: 30px; }
 .tos-g-row .tos-g-track { background-image: repeating-linear-gradient(to right, var(--divider) 0 1px, transparent 1px 90px); border-bottom: 1px solid var(--divider); }
