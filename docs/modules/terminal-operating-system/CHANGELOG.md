@@ -927,3 +927,14 @@ floor with each bay coloured by whether a bus can use it.
   - Inside each bay: number and state, destination, trip, plate, and a large time marked *leaves*, *arrives* or *late*.
   - Drawings keep their size and shrink only on narrow screens.
   - This replaces the upright side-by-side drawings. Asset version `20261209-14`.
+
+## Board: schedule status filter and Map view (9 Dec 2026)
+
+- **Passenger board status filter:** a second row of chips under All / Provincial / Commuter filters departures by status, with a count on each chip.
+  - The statuses are *On time*, *Bus arriving*, *At bay / boarding*, *Delayed*, *Departed* and *Cancelled*. They group the remarks in the last column.
+  - The choice is kept in the link (`board.html?status=delayed`), so a screen can be set to one view.
+- **New Map view page** (`map.html`, in the menu after Passenger board): the live terminal map on its own.
+  - Every bus shows its plate number on top, drawn as a plate: on the road in, at its bay, and leaving.
+  - *Find a plate* highlights the matching bus, and part of a plate is enough. It is kept in the link (`map.html?plate=ABC1234`).
+  - If the bus is not on the map yet, the page says where it is booked instead.
+- Gate and bay monitoring stays on Gate monitor and Bay display. Asset version `20261209-15`.

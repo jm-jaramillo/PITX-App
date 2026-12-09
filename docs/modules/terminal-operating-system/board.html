@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-14" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-15" />
   </head>
   <body>
     <div class="app-shell">
@@ -23,8 +23,9 @@
               <p class="eyebrow">Terminal Operations &middot; Concourse</p>
               <h1>Passenger board</h1>
               <p class="subtle">
-                What the concourse departure screens show. "Bus at bay" appears the moment the entry
-                gate lets the bus in, and the row clears when the exit gate reads it leaving.
+                What the concourse departure screens show: departure time and status of every bus.
+                Filter by service and by status. "Bus at bay" appears the moment the entry gate lets the
+                bus in, and the row clears when the exit gate reads it leaving.
               </p>
             </div>
             <div class="tos-head-right"><span id="live"></span></div>
@@ -37,6 +38,7 @@
               <div class="tos-board-clock" id="clock">--:--</div>
             </div>
             <div class="tos-board-tabs" role="group" aria-label="Departures shown" id="tabs"></div>
+            <div class="tos-board-tabs is-status" role="group" aria-label="Status" id="status"></div>
             <div class="tos-board-scroll" id="rows"></div>
           </div>
         </main>
@@ -44,7 +46,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-14";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-15";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -54,6 +56,18 @@
       const TABS = [["all", "All departures"], ["provincial", "Provincial"], ["commuter", "Commuter"]];
       const fromUrl = new URLSearchParams(location.search).get("tab");
       let tab = TABS.some(([k]) => k === fromUrl) ? fromUrl : "all";
+      // Status filter: groups of the remarks shown in the last column.
+      const STATUS = [
+        ["any", "Any status"],
+        ["ontime", "On time"],
+        ["arriving", "Bus arriving"],
+        ["boarding", "At bay / boarding"],
+        ["delayed", "Delayed"],
+        ["departed", "Departed"],
+        ["cancelled", "Cancelled"],
+      ];
+      const statusFromUrl = new URLSearchParams(location.search).get("status");
+      let status = STATUS.some(([k]) => k === statusFromUrl) ? statusFromUrl : "any";
 
       let M = null;
       let updatedAt = null;
@@ -63,12 +77,22 @@
         const b = e.target.closest("button[data-tab]");
         if (!b) return;
         tab = b.dataset.tab;
+        keepInUrl("tab", tab, "all");
+      });
+      document.getElementById("status").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-status]");
+        if (!b) return;
+        status = b.dataset.status;
+        keepInUrl("status", status, "any");
+      });
+      // The chosen filters stay in the link, so a screen can be set to one view.
+      function keepInUrl(key, value, none) {
         const url = new URL(location.href);
-        if (tab === "all") url.searchParams.delete("tab");
-        else url.searchParams.set("tab", tab);
+        if (value === none) url.searchParams.delete(key);
+        else url.searchParams.set(key, value);
         history.replaceState(null, "", url);
         render();
-      });
+      }
 
       startLive({
         onData: (model, at) => {
@@ -89,16 +113,16 @@
       // blue once passengers should move, red when they must act or plans change.
       function remark(t, now) {
         const s = tripStatus(M, t, now);
-        if (s === "Departed") return [`DEPARTED ${fmt(t.departedAt)}`, "r-gone", true];
-        if (s === "Denied entry" || s === "No-show") return ["CANCELLED · SEE COUNTER", "r-bad"];
-        if (s === "Boarding") return now >= t.dep - 5 ? ["FINAL CALL", "r-final"] : ["BOARDING", "r-board"];
+        if (s === "Departed") return [`DEPARTED ${fmt(t.departedAt)}`, "r-gone", true, "departed"];
+        if (s === "Denied entry" || s === "No-show") return ["CANCELLED · SEE COUNTER", "r-bad", false, "cancelled"];
+        if (s === "Boarding") return now >= t.dep - 5 ? ["FINAL CALL", "r-final", false, "boarding"] : ["BOARDING", "r-board", false, "boarding"];
         // With a bay sensor, "BUS AT BAY" shows only once the sensor has seen the bus there.
-        if (s === "At bay") return ["BUS AT BAY", "r-board"];
-        if (s === "Left bay") return ["DEPARTING", "r-gone"];
-        if (s === "Entered gate" || s === "Going to bay" || s === "Not at bay") return ["BUS ARRIVING", "r-arrived"];
-        if (s === "In staging" || s === "At gate · review") return ["BUS ARRIVED", "r-arrived"];
-        if (s === "Overdue") return [now > t.dep ? "DELAYED" : "BUS NOT YET ARRIVED", "r-bad"];
-        return ["ON TIME", "r-ontime"];
+        if (s === "At bay") return ["BUS AT BAY", "r-board", false, "boarding"];
+        if (s === "Left bay") return ["DEPARTING", "r-gone", false, "departed"];
+        if (s === "Entered gate" || s === "Going to bay" || s === "Not at bay") return ["BUS ARRIVING", "r-arrived", false, "arriving"];
+        if (s === "In staging" || s === "At gate · review") return ["BUS ARRIVED", "r-arrived", false, "arriving"];
+        if (s === "Overdue") return [now > t.dep ? "DELAYED" : "BUS NOT YET ARRIVED", "r-bad", false, "delayed"];
+        return ["ON TIME", "r-ontime", false, "ontime"];
       }
 
       function render() {
@@ -114,8 +138,14 @@
           ([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${l}<span>${count(k)}</span></button>`
         ).join("");
 
-        const rows = upcoming.filter((t) => tab === "all" || t.service === tab).slice(0, 15);
-        const label = tab === "all" ? "" : `${tab} `;
+        const inTab = upcoming.filter((t) => tab === "all" || t.service === tab);
+        const groupOf = new Map(inTab.map((t) => [t, remark(t, now)[3]]));
+        const countStatus = (k) => (k === "any" ? inTab.length : inTab.filter((t) => groupOf.get(t) === k).length);
+        document.getElementById("status").innerHTML = STATUS.map(
+          ([k, l]) => `<button type="button" data-status="${k}" aria-pressed="${k === status}">${l}<span>${countStatus(k)}</span></button>`
+        ).join("");
+        const rows = inTab.filter((t) => status === "any" || groupOf.get(t) === status).slice(0, 15);
+        const label = (tab === "all" ? "" : `${tab} `) + (status === "any" ? "" : `"${STATUS.find(([k]) => k === status)[1].toLowerCase()}" `);
         document.getElementById("rows").innerHTML = rows.length
           ? `<table><thead><tr><th>ETD</th><th>Trip</th><th>Destination</th><th>Operator</th><th>Bay</th><th>Remarks</th></tr></thead><tbody>${rows
               .map((t) => {

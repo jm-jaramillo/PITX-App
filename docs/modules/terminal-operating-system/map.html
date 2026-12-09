@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Map view · PITX Terminal Operations</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../shared/styles.css" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-15" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="nav"></aside>
+      <div class="app-content">
+        <main class="wrap">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">Terminal Operations &middot; Map</p>
+              <h1>Map view</h1>
+              <p class="subtle">
+                Every bus on the terminal map with its plate number on top: on the road in, at its bay,
+                and leaving. Updates by itself; click a bus for its trip.
+              </p>
+            </div>
+            <div class="tos-head-right" id="head-right"></div>
+          </div>
+
+          <div class="hidden" id="message"></div>
+          <form class="tos-mapfind" id="find" role="search">
+            <label for="plate">Find a plate</label>
+            <input id="plate" name="plate" autocomplete="off" spellcheck="false" maxlength="12" placeholder="e.g. ABC1234" />
+            <span id="found" class="subtle" aria-live="polite"></span>
+          </form>
+          <div class="tos-mapview">
+            <div id="tmap"></div>
+            <div class="tmap-legend">
+              <span><i class="k-atbay"></i>At bay</span>
+              <span><i class="k-board"></i>Boarding</span>
+              <span><i class="k-going"></i>On the way to bay</span>
+              <span><i class="k-overdue"></i>Late</span>
+              <span><i class="k-notready"></i>Will be stopped at gate</span>
+              <span><i class="k-alert"></i>Problem at bay</span>
+              <span><i class="t-arr"></i>Arrival bay</span>
+              <span><i class="t-jeep"></i>Jeepney bay</span>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script type="module">
+      import { guardPage, renderNav, showMessage, startLive, liveText, terminalMap } from "./assets/tos.js?v=20261209-15";
+
+      const profile = await guardPage("staff");
+      if (!profile) throw new Error("unauthorised");
+      renderNav(profile);
+
+      let M = null;
+      let updatedAt = null;
+      let loadError = null;
+      const norm = (s) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      let find = norm(new URLSearchParams(location.search).get("plate"));
+      document.getElementById("plate").value = find;
+
+      const live = startLive({
+        onData: (model, at) => {
+          M = model;
+          updatedAt = at;
+          loadError = null;
+          showMessage("message", "");
+          render();
+        },
+        onError: (error) => {
+          loadError = error;
+          if (!M) showMessage("message", `Could not load the map: ${error.message}`);
+          renderHead();
+        },
+      });
+
+      function renderHead() {
+        document.getElementById("head-right").innerHTML =
+          liveText(updatedAt, loadError) + `<button type="button" class="btn-outline" data-act="refresh">Refresh</button>`;
+      }
+
+      const map = terminalMap(document.getElementById("tmap"));
+
+      function render() {
+        renderHead();
+        if (!M) return;
+        map.update(M);
+        markFound();
+      }
+
+      // Highlight the bus whose plate matches what was typed (part of a plate is enough).
+      function markFound(scroll = false) {
+        const out = document.getElementById("found");
+        const hits = [];
+        document.querySelectorAll(".tmap-bus").forEach((el) => {
+          const hit = !!find && norm(el.querySelector("b")?.textContent).includes(find);
+          el.classList.toggle("is-found", hit);
+          if (hit) hits.push(el);
+        });
+        if (!find) out.textContent = "";
+        else if (!hits.length) {
+          const t = M?.trips.find((x) => norm(x.plate).includes(find));
+          out.textContent = t ? `${t.plate}: ${t.route}, ${t.bay}, not on the map right now (more than an hour away or already gone).` : "No bus with that plate today.";
+        } else out.textContent = `${hits.length} bus${hits.length === 1 ? "" : "es"} found`;
+        if (scroll && hits[0]) hits[0].scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+
+      document.getElementById("find").addEventListener("submit", (e) => e.preventDefault());
+      document.getElementById("plate").addEventListener("input", (e) => {
+        find = norm(e.target.value);
+        const url = new URL(location.href);
+        if (find) url.searchParams.set("plate", find);
+        else url.searchParams.delete("plate");
+        history.replaceState(null, "", url);
+        markFound(true);
+      });
+
+      document.addEventListener("click", (event) => {
+        const el = event.target.closest("[data-act]");
+        if (!el) return;
+        if (el.dataset.act === "refresh") live.refresh();
+        else if (el.dataset.act === "trip") location.href = `bays.html?trip=${encodeURIComponent(el.dataset.id)}`;
+      });
+
+      // The map moves its own buses every few seconds; keep the highlight on them.
+      setInterval(() => M && markFound(), 2000);
+      renderHead();
+    </script>
+  </body>
+</html>
