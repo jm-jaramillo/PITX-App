@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261119-1" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261204-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -84,7 +84,7 @@
                 <div class="tos-fbox is-core"><b>TOS gate rules</b><span>Match plate to trip and masterfile, check bay-window timing and documents, then open, stage, ask staff, or deny</span></div>
                 <div class="tos-farrow" aria-hidden="true">⇄</div>
                 <div class="tos-fstack">
-                  <div class="tos-fbox"><b>Device adapter</b><span>LPR cameras, RFID, boom barriers</span></div>
+                  <div class="tos-fbox"><b>Device adapter</b><span>LPR cameras, RFID, boom barriers, a presence sensor at every bay</span></div>
                   <div class="tos-fbox"><b>Outputs</b><span>Concourse and bay displays, staff alerts</span></div>
                 </div>
               </div>
@@ -130,7 +130,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261119-1";
+      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261204-1";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -146,6 +146,7 @@
         ["on_substitute", "Substitute bus", "Registered bus not on any trip, while its operator has a trip to the same destination due now. Ask staff lets them swap its plate onto that trip."],
         ["on_unregistered", "Unregistered plate", "Plate not in the approved vehicle masterfile. Ask staff: they type the plate on the bus for the record, then let it in or keep it out."],
         ["min_confidence", "Minimum plate read confidence", "Below this, staff confirm on camera.", "%", 50, 99, 1],
+        ["bay_missing_min", "Bus not at its bay", "Minutes after a bus enters the gate before Gate monitor flags it, if its bay's sensor has not seen it. Applies to bays whose sensor is reporting.", "min", 2, 60, 1],
       ];
 
       let snap = null;
@@ -164,21 +165,32 @@
       function render() {
         const r = snap.rules;
         document.getElementById("rules-note").textContent = `Last changed ${formatDateTime(r.updated_at)} · applies from the next read`;
-        document.getElementById("rules").innerHTML = RULES.map(([key, title, help, unit, min, max, step]) => {
+        document.getElementById("rules").innerHTML = RULES.filter(([key]) => r[key] !== undefined).map(([key, title, help, unit, min, max, step]) => {
           const control = unit
             ? `<div class="tos-inline"><input type="number" id="r-${key}" data-key="${key}" min="${min}" max="${max}" step="${step}" value="${r[key]}"${busy ? " disabled" : ""} /><span>${unit}</span></div>`
             : `<select id="r-${key}" data-key="${key}"${busy ? " disabled" : ""}>${ACTIONS.map(([v, l]) => `<option value="${v}"${v === r[key] ? " selected" : ""}>${l}</option>`).join("")}</select>`;
           return `<div class="tos-rule"><div><b>${title}</b><span>${help}</span></div>${control}</div>`;
         }).join("");
 
+        // Bay sensors (one per bay) are summed up in one row with a chip per bay.
+        const sensors = model.devices.filter((d) => d.bay_id != null);
+        const reporting = sensors.filter((d) => d.status === "online" || d.status === "offline");
+        const sensorRow = sensors.length
+          ? `<tr><td>All bays (${sensors.length})</td><td><span class="cell-strong">Bay sensors</span><span class="cell-sub">One presence sensor per bay (loop, radar or ultrasonic). It only says occupied or free; TOS matches that to the bus the entry camera let in. Device ids SNS-&lt;bay id&gt;.</span>
+              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${sensors
+                .map((d) => `<span class="tos-pill ${d.status === "online" ? "s-ok" : d.status === "offline" ? "s-warn" : "s-muted"}" title="${escapeHtml(d.id)} · ${escapeHtml(d.status)}${d.hb != null ? " · heartbeat " + fmt(d.hb) : ""}">${escapeHtml(d.location)}</span>`)
+                .join("")}</div></td>
+              <td>${reporting.length ? pill(`${reporting.length} reporting`, "s-ok") : pill("Planned", "s-sched")}</td></tr>`
+          : "";
         document.getElementById("devices").innerHTML = `<table><thead><tr><th>Location</th><th>Device</th><th>Status</th></tr></thead><tbody>${model.devices
+          .filter((d) => d.bay_id == null)
           .map(
             (d) => `<tr><td>${escapeHtml(d.location)}</td><td><span class="cell-strong">${escapeHtml(d.kind)}</span><span class="cell-sub">${escapeHtml(d.role ?? "")}</span></td>
               <td>${d.status === "online" ? pill("Online", "s-ok") + (d.hb != null ? `<span class="cell-sub">heartbeat ${fmt(d.hb)}</span>` : "") : pill(d.status.replace(/^./, (c) => c.toUpperCase()), d.status === "planned" ? "s-sched" : "s-done")}</td></tr>`
           )
-          .join("")}</tbody></table>`;
+          .join("")}${sensorRow}</tbody></table>`;
 
-        const tests = model.events.filter((e) => e.isTest).length;
+        const tests = model.events.filter((e) => e.isTest).length + model.bayEvents.filter((e) => e.isTest).length;
         document.getElementById("tests").innerHTML = clearArmed
           ? `<button type="button" class="btn-danger-outline" data-act="clear"${busy ? " disabled" : ""}>Delete all test reads</button><button type="button" class="btn-outline" data-act="cancel">Cancel</button>`
           : `<button type="button" class="btn-outline" data-act="arm"${busy ? " disabled" : ""}>Clear test reads</button><span class="subtle" style="align-self:center">${tests} test read${tests === 1 ? "" : "s"} today</span>`;

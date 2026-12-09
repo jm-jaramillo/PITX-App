@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261119-1" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261204-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -70,7 +70,7 @@
         swapFormActive,
         handleSwapForms,
         handleLateMoves,
-      } from "./assets/tos.js?v=20261119-1";
+      } from "./assets/tos.js?v=20261204-1";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -90,7 +90,7 @@
       let scrolled = false;
       let busy = false;
 
-      document.getElementById("legend").innerHTML = ["Booked", "No plate", "Overdue", "At bay", "Boarding", "Departed", "No-show"]
+      document.getElementById("legend").innerHTML = ["Booked", "No plate", "Overdue", "Going to bay", "Not at bay", "At bay", "Boarding", "Departed", "No-show"]
         .map((s) => pill(s, STATUS_CLASS[s]))
         .join("");
 
@@ -158,20 +158,31 @@
           h += `<div class="tos-g-group">${escapeHtml(gate)}</div>`;
           for (const bay of bays) {
             const off = bay.active === false;
-            h += `<div class="tos-g-row"><div class="tos-g-label"${off ? ` title="Out of service: no new trips are assigned here" style="opacity:.6"` : ""}>${escapeHtml(bay.name)}${off ? " ·off" : ""}</div><div class="tos-g-track" style="width:${width}px">`;
+            h += `<div class="tos-g-row"><div class="tos-g-label"${off ? ` title="Out of service: no new trips are assigned here" style="opacity:.6"` : ""}>${sensorDot(bay.id)}${escapeHtml(bay.name)}${off ? " ·off" : ""}</div><div class="tos-g-track" style="width:${width}px">`;
             for (const t of M.trips.filter((t) => t.bayId === bay.id)) {
               const end = t.departedAt != null ? Math.max(t.departedAt, t.slot + 5) : t.dep;
               const s = tripStatus(M, t);
               const bad = s === "No-show" || s === "Denied entry";
+              const sensed = t.atBayAt != null ? ` · at bay ${fmt(t.atBayAt)}${t.leftBayAt != null ? `, left ${fmt(t.leftBayAt)}` : ""}` : "";
               h += `<button type="button" class="tos-blk ${STATUS_CLASS[s]}${bad ? " is-bad" : ""}${selected === t.id ? " is-sel" : ""}"
                 data-act="select" data-id="${escapeHtml(t.id)}" style="left:${x(t.slot)}px;width:${Math.max(x(end) - x(t.slot), 6)}px"
-                title="${escapeHtml(`${t.trip ?? ""} · ${t.route} · ${s}`)}">${fmt(t.dep)} ${escapeHtml(t.route)}</button>`;
+                title="${escapeHtml(`${t.trip ?? ""} · ${t.route} · ${s}${sensed}`)}">${t.atBayAt != null ? `<i class="tos-atbay" style="left:${Math.max(0, x(t.atBayAt) - x(t.slot))}px"></i>` : ""}${fmt(t.dep)} ${escapeHtml(t.route)}</button>`;
             }
             h += `</div></div>`;
           }
         }
         if (M.isToday) h += `<div class="tos-now" style="left:${88 + x(M.now())}px"></div>`;
         return h;
+      }
+
+      // Bay sensor state beside the bay name (today only): filled = occupied.
+      function sensorDot(bayId) {
+        if (!M.isToday) return "";
+        const sn = M.sensors[bayId];
+        if (!sn) return "";
+        if (!M.sensorLive(bayId)) return `<span class="tos-sns is-off" title="Bay sensor not reporting yet"></span>`;
+        const occ = sn.real?.occupied;
+        return `<span class="tos-sns${occ ? " is-occ" : ""}" title="Bay sensor: ${occ ? "occupied" : "free"}${sn.real ? " since " + fmt(sn.real.since) : ""}"></span>`;
       }
 
       function detailHtml() {
@@ -183,6 +194,14 @@
         const evs = M.events.filter((e) => e.bid === t.id).slice().reverse();
         const pending = evs.find((e) => e.pending);
         const cls = (e) => (e.resolution === "DENIED" || e.decision === "DENY" ? "bad" : e.decision === "HOLD" || e.pending ? "mid" : "ok");
+        // Gate reads and bay sensor events for this trip, oldest first.
+        const BAYK = { arrived: "Bay sensor · bus at bay", left: "Bay sensor · bus left bay", wrong_bay: "Bay sensor · seen at another bay?" };
+        const hist = [
+          ...evs.map((e) => ({ at: e.at, html: `<li class="${cls(e)}"><span class="ht">${fmt(e.at)}</span> ${escapeHtml(M.gates[e.gate]?.name ?? e.gate)} · ${escapeHtml(decisionLabel(e))}${e.resolvedAt != null ? " at " + fmt(e.resolvedAt) : ""}${e.isTest ? " (test)" : ""}<div class="subtle">${escapeHtml(e.reason)}</div></li>` })),
+          ...M.bayEvents
+            .filter((b) => b.bid === t.id || b.suggested === t.id)
+            .map((b) => ({ at: b.at, html: `<li class="${b.kind === "wrong_bay" ? "mid" : "ok"}"><span class="ht">${fmt(b.at)}</span> ${escapeHtml(BAYK[b.kind] ?? b.kind)}${b.isTest ? " (test)" : ""}<div class="subtle">${escapeHtml(b.reason)}</div></li>` })),
+        ].sort((a, b) => a.at - b.at);
         const exp = (d) => (d && d < M.date ? "tos-exp" : "");
         return `
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
@@ -194,6 +213,7 @@
             <dt>ETD</dt><dd>${fmt(t.dep)}</dd>
             <dt>Bay window</dt><dd>${escapeHtml(t.bay)} · ${fmt(t.slot)}–${fmt(t.dep)}</dd>
             <dt>Bus</dt><dd>${plateChip(M, t.plate)}${v?.body_number ? " body " + escapeHtml(v.body_number) : ""}</dd>
+            <dt>Bay sensor</dt><dd>${t.atBayAt != null ? `At bay ${fmt(t.atBayAt)}${t.leftBayAt != null ? ` · left ${fmt(t.leftBayAt)}` : ""}` : M.sensorLive(t.bayId) ? (t.arrivedAt != null ? "Not seen at the bay yet" : "Waiting for the bus") : "Not reporting yet (bay status from gate timing)"}</dd>
             ${v ? `<dt>Type</dt><dd>${escapeHtml(v.bus_type ?? "—")}</dd>
             <dt>CPC validity</dt><dd class="${exp(v.cpc_validity)}">${escapeHtml(v.cpc_validity ?? "Not recorded")}</dd>
             <dt>OR/CR validity</dt><dd class="${exp(v.orcr_validity)}">${escapeHtml(v.orcr_validity ?? "Not recorded")}</dd>` : ""}
@@ -203,12 +223,10 @@
           ${docsExpired(v, M.date) ? `<p class="tos-warnbox">Documents expired. The gate applies the "Expired CPC or OR/CR" rule.</p>` : ""}
           ${pending ? `<p class="tos-warnbox">${escapeHtml(pending.reason)}</p>
             <div class="tos-actions" style="margin-bottom:14px">${reviewActionsHtml(M, pending, busy)}</div>` : ""}
-          <p class="card-label" style="margin-top:8px">Gate history</p>
-          ${evs.length
-            ? `<ul class="tos-hist">${evs
-                .map((e) => `<li class="${cls(e)}"><span class="ht">${fmt(e.at)}</span> ${escapeHtml(M.gates[e.gate]?.name ?? e.gate)} · ${escapeHtml(decisionLabel(e))}${e.resolvedAt != null ? " at " + fmt(e.resolvedAt) : ""}${e.isTest ? " (test)" : ""}<div class="subtle">${escapeHtml(e.reason)}</div></li>`)
-                .join("")}</ul>`
-            : `<p class="subtle" style="margin:0">No gate reads for this trip.</p>`}
+          <p class="card-label" style="margin-top:8px">Gate and bay history</p>
+          ${hist.length
+            ? `<ul class="tos-hist">${hist.map((h) => h.html).join("")}</ul>`
+            : `<p class="subtle" style="margin:0">No gate reads or bay sensor events for this trip.</p>`}
           <p class="subtle" style="margin-top:12px">Trip changes are made in Trip Scheduling. TOS only records what happens at the gate.</p>`;
       }
 

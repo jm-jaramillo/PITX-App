@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261119-1" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261204-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -55,7 +55,8 @@
         swapFormActive,
         handleSwapForms,
         handleLateMoves,
-      } from "./assets/tos.js?v=20261119-1";
+        bayPanelHtml,
+      } from "./assets/tos.js?v=20261204-1";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -78,6 +79,7 @@
       let loadError = null;
       let filter = "all";
       let busy = false;
+      let testBay = null; // bay picked in the test-sensor tool, kept across redraws
 
       const live = startLive({
         onData: (model, at) => {
@@ -126,6 +128,7 @@
             </section>
             <div class="tos-side">
               <section class="table-wrap">${queueHtml()}</section>
+              <section class="table-wrap">${bayPanelHtml(M, busy)}</section>
               <section class="card">
                 <p class="card-label">Test a vehicle at the gate</p>
                 <p class="subtle" style="margin: -6px 0 12px">
@@ -139,6 +142,8 @@
               </section>
             </div>
           </div>`;
+        const sel = document.getElementById("baytest-bay");
+        if (sel && testBay) sel.value = testBay;
       }
 
       function gateTile(id) {
@@ -229,6 +234,12 @@
         else if (a === "trip") location.href = `bays.html?trip=${encodeURIComponent(id)}`;
         else if (a === "allow" || a === "deny")
           run("tos_resolve_review", { p_event: Number(id), p_allow: a === "allow" }, `${plate}: ${a === "allow" ? "barrier opened" : "kept out"}`);
+        else if (a === "bayack") run("tos_ack_bay_event", { p_event: Number(id) }, "Bay alert cleared");
+        else if (a === "baytest") {
+          testBay = document.getElementById("baytest-bay")?.value ?? null;
+          if (!testBay) return;
+          run("tos_bay_sensor_test", { p_bay: Number(testBay), p_occupied: v === "1" }, (r) => `${r.bay}: ${r.reason}`);
+        }
         else if (a === "sim")
           run("tos_simulate", { p_kind: v }, (r) => {
             if (!r?.ok) return r?.msg ?? "No suitable vehicle for that test right now.";
@@ -261,6 +272,10 @@
 
       // Late bus: move the trip to the bay TOS found (own bay later, same gate, same floor) and let it in.
       handleLateMoves({ rerender: () => render(), after: () => live.refresh() });
+
+      document.addEventListener("change", (event) => {
+        if (event.target.id === "baytest-bay") testBay = event.target.value;
+      });
 
       setInterval(() => M && !busy && render(), 15000);
       renderHead();

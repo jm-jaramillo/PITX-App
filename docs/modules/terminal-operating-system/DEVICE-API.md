@@ -62,6 +62,7 @@ The current list is also in the `gates` part of `GET /bundle`.
 | `POST` | `/read` | One plate read. Returns the decision and what to do with the barrier. |
 | `POST` | `/reads` | Up to 100 queued reads (after an outage), oldest first. |
 | `GET` | `/event?id=N` | Current state of a read, used while waiting for staff. |
+| `POST` | `/bay` | Bay sensor: a bay turned occupied or free (one event, or up to 100). See §2.7. |
 | `POST` | `/heartbeat` | Device status, every 60 seconds. |
 | `GET` | `/bundle` | Rules, gates, today's trips and the vehicle masterfile, for offline fallback. |
 
@@ -210,6 +211,56 @@ logs the plate. It never holds the bus, and the answer is always:
   *Commuter dispatch* page. It can be `null` for a plate TOS doesn't know yet; the read is still logged.
 * `/event` polling is not used for commuter reads.
 
+### 2.7 Bay sensors (`POST /bay`)
+
+There is no ANPR camera at the bays. **Every bay has one presence sensor** instead: an inductive loop, a
+radar/microwave presence sensor or an ultrasonic sensor. It only reports **occupied** or **free**. The
+entry-gate camera has already identified the bus, so TOS joins the two:
+
+```
+Entry LPR ── "NKC1637, trip CEB1600, go to Bay 12" ──▶ TOS ◀── "Bay 12 occupied" ── Bay 12 sensor
+                                                       └──▶ CEB1600 is AT BAY → boarding can be announced
+```
+
+Send an event **only when the state changes** (after debouncing: occupied for ~10 s, free for ~20 s, so a
+passing bus or a person does not count).
+
+```json
+POST /bay
+{ "bay": "Bay 12", "occupied": true, "read_at": "2026-12-04T15:31:05+08:00", "read_id": "B12-000431", "test": false }
+```
+
+* `bay`: the bay's name as in TOS (`"Bay 12"`), or just its number (`"12"` or `12`).
+* Several events at once (after an outage, oldest first): `{ "events": [ { … }, { … } ] }`, at most 100.
+  The answer is `{ "results": [ … ] }`, one per event, in the same order.
+* Bay sensors report with a **terminal-wide key** (gate set to *any gate*). A key limited to one gate gets `403 wrong_gate`.
+* A `/bay` event also counts as a heartbeat for that bay's sensor. Sensors can also be listed in `/heartbeat`
+  with device ID `SNS-<bay id>` (shown on Devices & rules, e.g. Bay 33 is `SNS-24`).
+
+Answer:
+
+```json
+{ "event_id": 55, "bay": "Bay 12", "bay_id": 12, "occupied": true, "kind": "arrived",
+  "booking_id": "…", "trip_number": "CEB1600", "reason": "CEB1600 NKC1637 reached Bay 12",
+  "display": "CEBU · 16:00", "duplicate": false, "server_time": "…" }
+```
+
+| `kind` | When | What TOS does |
+| --- | --- | --- |
+| `arrived` | Occupied, and a bus that entered the gate is due at this bay | Trip is **At bay**; the passenger board shows BUS AT BAY, then BOARDING |
+| `wrong_bay` | Occupied, nobody due here, but a bus that entered is not at its bay yet | Alert on Gate monitor naming the likely bus and its right bay |
+| `unexpected` | Occupied, and no bus has entered for it | Alert on Gate monitor (unknown vehicle in a bay) |
+| `left` | Free, and a bus was at this bay | Trip marked as left the bay (it departs at the exit camera) |
+| `cleared` | Free, nothing was matched there | Recorded only |
+| `repeat` | Same state as the last event | Nothing new recorded |
+
+* `display` is optional text for a **bay sign** if one is fitted (route and ETD, or `WRONG BAY · SEE MARSHAL`).
+* A bus that entered but whose bay sensor has not seen it within **N minutes** (Devices & rules ›
+  *Bus not at its bay*, default 10) is flagged on Gate monitor. TOS works this out itself; the sensor sends nothing.
+* Until a bay's sensor has reported at least once, TOS keeps estimating "at bay" from the entry-gate time,
+  so bays can be fitted one at a time.
+* `read_id`, `read_at`, retries and offline queueing work as in §3–§4.
+
 ## 3. Reliability rules
 
 1. **Timeouts:** wait at most **3 seconds** for `/read`. If no answer, treat TOS as offline (§4).
@@ -238,6 +289,7 @@ The barrier must also have a **manual override** at the gate that works with no 
 | 401 | `unauthorized` | Missing, wrong or revoked key | Stop and alert IT |
 | 403 | `wrong_gate` | Key is limited to another gate | Fix the gate ID or the key |
 | 404 | `not_found` | Unknown event or route | — |
+| 422 | `unknown_bay` | `/bay` named a bay TOS doesn't have | Fix the bay name in the sensor config |
 | 422 | `rejected` | TOS refused the read (unknown gate, bad confidence, `read_at` too old/in future) | Log it; do not retry as is |
 | 5xx / timeout | — | TOS or the network is down | Offline mode (§4); retry later with the same `read_id` |
 
@@ -253,7 +305,11 @@ Body: `{ "error": "wrong_gate", "message": "this key is for gate G1, not X1" }`
 .\device-simulator.ps1 -KeyFile key.txt -Action read -Gate G1 -Plate ABC1234 -Confidence 0.6
 .\device-simulator.ps1 -KeyFile key.txt -Action wait -EventId 1234
 .\device-simulator.ps1 -KeyFile key.txt -Action offline -Gate G1 -Plate ABC1234,XYZ5678
+.\device-simulator.ps1 -KeyFile key.txt -Action bay -Bay "Bay 12" -Occupied $true
 ```
+
+* Bay sensors without hardware: Gate monitor › **Bays** › *Test a bay sensor* (Bus in / Bus out). Test
+  sensor events only match test buses, and are removed with **Clear test reads**.
 
 * curl:
 
@@ -275,6 +331,9 @@ decision, offline queue and retry) gives the right barrier action on the real ha
 7. Time sync (NTP) and the camera's time zone setting.
 8. Who maintains the controller program after go-live, and how are updates delivered?
 9. Is there an LED board or screen at each gate for driver directions (§2.1a)? How many characters per line, and how is it driven?
+10. Bay sensors (§2.7): which type suits the bay floor (loop cut into concrete, or surface radar/ultrasonic)? Can one
+    controller collect all bays on a floor (RS-485, LoRa, PoE) and call `/bay`? Debounce settings, and how a sensor
+    reports a fault?
 
 ## 8. Change control
 
@@ -287,3 +346,4 @@ version agreed with IT and the vendor.
 | 1.0 | 2026-11-03 | First version: read, batch reads, event poll, heartbeat, bundle |
 | 1.1 | 2026-11-11 | Answers add `bay`, `trip.etd` and `display` (driver directions for the gate board) |
 | 1.2 | 2026-11-19 | Commuter lanes `CE1` / `CX1`: log-only ANPR reads (§2.6); `/bundle` gates carry `mode` |
+| 1.3 | 2026-12-04 | Bay sensors: `POST /bay` (§2.7), one presence sensor per bay (`SNS-<bay id>`), error `unknown_bay` |

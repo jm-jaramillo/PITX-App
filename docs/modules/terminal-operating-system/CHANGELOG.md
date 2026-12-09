@@ -403,6 +403,7 @@ Commits `cc8b40c`, `7dd16ea`, `e6b2986`
 | `202611121200_terminal-operating-system_overview_punctuality.sql` | 18 |
 | `202611191000_terminal-operating-system_commuter_tracking.sql` | 19 |
 | `202612031000_terminal-operating-system_commuter_demand.sql` | 20 |
+| `202612041000_terminal-operating-system_bay_sensors.sql` | 21 |
 
 ## Open items
 
@@ -612,5 +613,81 @@ built yet.
   - rules `commuter_sqm_per_pax` and `commuter_round_lambda`
   - `tos_commuter_demand`, `tos_commuter_set_demand`,
     `tos_commuter_set_options`, `tos_commuter_live`
+
+---
+
+## 21 · Bay sensors: TOS confirms the bus is at its bay (4 Dec)
+
+There is no ANPR camera at the bays, because one per bay costs too much.
+**Every bay gets one cheap presence sensor** instead (loop, radar or
+ultrasonic) that only says occupied or free. The entry-gate camera has already
+identified the bus and sent it to its bay, so TOS joins the two signals.
+
+- **Matching, when a bay turns occupied:**
+  - A bus that entered the gate is due at this bay → the trip is **At bay**.
+    This confirms boarding can start.
+  - Nobody is due here, but a bus that entered hasn't reached its bay →
+    **Wrong bay** alert naming the likely bus and its right bay.
+  - No bus entered for it → **Unexpected vehicle** alert.
+  - When the bay turns free, the trip is marked as having **left the bay**.
+    It still departs at the exit camera.
+- **Bus not at its bay:** a bus that entered but whose bay sensor hasn't seen
+  it within N minutes is flagged. The rule is on Devices & rules ›
+  *Bus not at its bay*, default 10.
+- **Statuses:** Entered gate → **Going to bay** → **At bay** → Boarding →
+  **Left bay** → Departed, plus **Not at bay**. A bay whose sensor has never
+  reported keeps the old estimate from the entry-gate time, so bays can be
+  fitted one at a time.
+- **Gate monitor:** new **Bays** panel:
+  - open bay alerts, with **Handled, clear**
+  - how many bays are occupied and how many sensors are live
+  - **Test a bay sensor**: pick a bay, then Bus in or Bus out
+- **Bay timeline:**
+  - a dot by each bay name for today: filled = occupied, dashed = not reporting
+  - a green tick in a trip's block when its bus was seen at the bay
+  - trip detail has a *Bay sensor* line, and the history now lists gate and
+    bay events together
+- **Passenger board:** BUS AT BAY only once the sensor has seen the bus;
+  before that, BUS ARRIVING. When the bus leaves the bay, DEPARTING.
+- **Devices & rules:**
+  - the 27 bay sensors show as one row, with a chip per bay
+  - the flow diagram now includes the bay sensors
+  - the new rule *Bus not at its bay*
+- **Device API v1.3:**
+  - `POST /bay` with `{ bay, occupied, read_at, read_id, test }`, single or a
+    batch of up to 100
+  - the error code `unknown_bay`
+  - sensor device ids `SNS-<bay id>`, which `/heartbeat` accepts
+  - sensors need a key set to any gate
+  - `tools/device-simulator.ps1 -Action bay`
+- **Test data never touches real trips:** test sensor events match only test
+  buses, keep their own sensor state, and are removed by **Clear test reads**.
+- **Tested:**
+  - In a rolled-back transaction on live data, with the 3 Dec trip LEG2000 at
+    Bay 23 as a test arrival:
+    - occupied → arrived; the sign text read "LEGAZPI CITY · 20:00"
+    - the same state again → repeat, nothing recorded
+    - another bay occupied → unexpected
+    - a real (non-test) event on Bay 23 → unexpected, so the test trip was
+      not touched
+    - free → left
+    - a bus still to reach its bay while Bay 7 filled → wrong bay, "Probably
+      LEG2000, due at Bay 23"
+    - device call with "Bay 33" and then "33" → the second came back as a
+      duplicate; the sensor showed online
+    - the snapshot carried the sensor data; **Clear test reads** removed it
+  - Locally with fake data: the pages listed under Gate monitor, Bay timeline,
+    Passenger board and Devices & rules above.
+- **Migration** `202612041000_terminal-operating-system_bay_sensors.sql`:
+  - `tos.bay_sensor_state`, `tos.bay_events`
+  - `trip_state.at_bay_at`, `at_bay_id`, `left_bay_at`
+  - `devices.bay_id`, one `SNS-<bay id>` row per bay, kept in step with the
+    bays by `tos.ensure_bay_sensors()`, so a bay added later gets a sensor too
+  - rule `bay_missing_min`
+  - `tos_device_bay` (service role only), `tos_bay_sensor_test`,
+    `tos_ack_bay_event`
+  - updated `tos_snapshot`, `tos_set_rules`, `tos_clear_tests`
+  - No change to Trip Scheduling tables.
+- **Edge Function** `tos-device`: new route `/bay`, redeployed.
 
 ---

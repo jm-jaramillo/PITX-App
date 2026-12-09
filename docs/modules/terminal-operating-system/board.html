@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261119-1" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261204-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -44,7 +44,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261119-1";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261204-1";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -92,7 +92,10 @@
         if (s === "Departed") return [`DEPARTED ${fmt(t.departedAt)}`, "r-gone", true];
         if (s === "Denied entry" || s === "No-show") return ["CANCELLED · SEE COUNTER", "r-bad"];
         if (s === "Boarding") return now >= t.dep - 5 ? ["FINAL CALL", "r-final"] : ["BOARDING", "r-board"];
-        if (s === "At bay" || s === "Entered gate") return ["BUS AT BAY", "r-board"];
+        // With a bay sensor, "BUS AT BAY" shows only once the sensor has seen the bus there.
+        if (s === "At bay") return ["BUS AT BAY", "r-board"];
+        if (s === "Left bay") return ["DEPARTING", "r-gone"];
+        if (s === "Entered gate" || s === "Going to bay" || s === "Not at bay") return ["BUS ARRIVING", "r-arrived"];
         if (s === "In staging" || s === "At gate · review") return ["BUS ARRIVED", "r-arrived"];
         if (s === "Overdue") return [now > t.dep ? "DELAYED" : "BUS NOT YET ARRIVED", "r-bad"];
         return ["ON TIME", "r-ontime"];

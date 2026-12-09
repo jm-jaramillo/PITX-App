@@ -22,7 +22,7 @@ Staff accounts can open it from the module picker after signing in.
 before its bus arrives: no plate assigned, plate not in the masterfile, or
 expired documents means the gate camera cannot let it in, so staff can fix
 it in Trip Scheduling first.
-| `bays.html` | Bay timeline for any day, with trip detail, documents and gate history |
+| `bays.html` | Bay timeline for any day, with trip detail, documents, gate history and bay sensor events; a dot by each bay shows its sensor (filled = occupied) |
 | `board.html` | Concourse departures board in PITX blue and red, with All / Provincial / Commuter tabs |
 | `feed.html` | What TOS receives from Trip Scheduling: approved trips for a day, the vehicle masterfile, and vehicles with expired documents |
 | `analytics.html` | Four sheets for a date range of up to 62 days, each exportable to CSV: bay utilization from booked trips, late arrivals, early arrivals (staging), and unregistered plates |
@@ -63,6 +63,23 @@ minutes before ETD, and the gate rules are measured from that moment:
 7. Otherwise the barrier opens.
 
 The exit gate marks the trip departed.
+
+## How TOS knows a bus is at its bay
+
+There is no camera at the bays. Every bay has one presence sensor (device
+`SNS-<bay id>`) that only reports occupied or free, through `POST /bay`
+(DEVICE-API.md §2.7). The entry camera has already identified the bus, so:
+
+- Occupied, and a bus that entered is due at this bay: the trip is **At bay**,
+  and the passenger board can show BUS AT BAY, then BOARDING.
+- Occupied with nobody due: a **Wrong bay** alert (naming the likely bus) or
+  an **Unexpected vehicle** alert on Gate monitor › Bays.
+- Free again: the trip has **left the bay**. It departs at the exit camera.
+- A bus that entered but isn't seen at its bay within *Bus not at its bay*
+  minutes (Devices & rules, default 10) is flagged **Not at bay**.
+
+Until a bay's sensor has reported once, TOS estimates "at bay" from the
+entry-gate time as before, so bays can be fitted one at a time.
 
 ### Unregistered and unclear reads: staff record the plate
 
@@ -125,7 +142,8 @@ Migrations:
 | `tos_commuter_live(include_tests)` / `tos_commuter_demand()` / `tos_commuter_set_demand(rows, replace)` / `tos_commuter_set_options(sqm_per_pax, round_lambda)` | Commuter Live tab, display board and Demand plan tab (`202612031000_…_commuter_demand.sql`) |
 | `tos_set_bay_service(bay, service, route_label)` | Devices & rules › Bays: provincial or commuter, and a free-text route label; the late-bus search stays within the same service (`202611121000_…_bay_service.sql`) |
 | `tos_bays()` / `tos_set_bay_active(bay, active, note)` | Devices & rules → Bays in service. TOS is the only place bays are switched on or off; a trigger on `public.bays` blocks direct changes (`202611111000_…_bay_activation.sql`) |
-| `tos_device_read` / `_event` / `_heartbeat` / `_bundle` | the `tos-device` Edge Function only (service role) |
+| `tos_device_read` / `_event` / `_heartbeat` / `_bundle` / `_bay` | the `tos-device` Edge Function only (service role) |
+| `tos_bay_sensor_test(bay, occupied)` / `tos_ack_bay_event(event)` | Gate monitor › Bays: test a bay sensor (matches test buses only), clear a bay alert (`202612041000_…_bay_sensors.sql`) |
 | `tos_resolve_review(event, allow)` | Open barrier / Keep closed |
 | `tos_analytics(from, to, include_tests)` | Analytics sheets: bay utilization (a booked trip holds its bay for its 30-minute window; utilization is booked time over 24 h per day), late, early and unregistered reads, and daily totals (`202610301000_…_analytics.sql`) |
 | `tos_confirm_plate(event, plate, allow)` | Unregistered or unclear read: record the typed plate, then let in or keep out (`202610291800_…_confirm_plate.sql`) |
@@ -154,4 +172,6 @@ Trip Scheduling feed functions also answer the service role.
 
 - Gate hardware: the endpoint is ready, but no device is connected. Devices are
   listed as "planned" until a gate controller sends heartbeats.
+- Bay sensors: the endpoint and screens are ready; the sensor type and wiring
+  are open questions for the vendor (DEVICE-API.md §7, question 10).
 - Entry gates are not tied to destinations yet. Test reads use Entry Gate 1.
