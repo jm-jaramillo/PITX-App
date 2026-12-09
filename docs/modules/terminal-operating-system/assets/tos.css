@@ -535,3 +535,59 @@
   font-weight: 600;
   margin: 0 0 16px;
 }
+
+/* bay display: the floor drawn as on the redevelopment drawings, one colour per bay state */
+.tos-sign { background: var(--surface); border: 1px solid var(--border-card); border-radius: var(--r-card); overflow: hidden; min-width: 0; }
+.tos-sign:fullscreen { border-radius: 0; display: flex; flex-direction: column; }
+.tos-sign:fullscreen .tos-sign-plan { flex: 1; display: flex; align-items: center; }
+.tos-sign-top { display: flex; align-items: center; gap: 18px 28px; flex-wrap: wrap; background: var(--blue); color: #fff; border-bottom: 4px solid var(--red-ink); padding: 16px clamp(14px, 3vw, 28px); }
+.tos-sign-ttl { font-weight: 800; font-size: clamp(22px, 3.2vw, 34px); letter-spacing: 0.03em; text-transform: uppercase; line-height: 1; }
+.tos-sign-ttl small { font-size: 0.55em; opacity: 0.8; margin-left: 8px; }
+.tos-sign-free { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tos-sign-free small { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; margin-right: 4px; }
+.tos-sign-free b { background: #fff; color: var(--green-ink); font-size: clamp(18px, 2.4vw, 28px); font-weight: 800; min-width: 1.9em; text-align: center; padding: 4px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.tos-sign-free em { font-style: normal; font-weight: 700; font-size: 18px; }
+.tos-sign-clock { margin-left: auto; display: flex; align-items: baseline; gap: 10px; }
+.tos-sign-clock small { font-size: 13px; font-weight: 700; opacity: 0.85; }
+.tos-sign-clock span { font-size: clamp(28px, 4vw, 44px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.tos-sign-legend { display: flex; gap: 8px 22px; flex-wrap: wrap; padding: 10px clamp(14px, 3vw, 28px); border-bottom: 1px solid var(--divider); font-size: 13px; font-weight: 700; color: var(--text-2); }
+.tos-sign-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.tos-sign-legend .note { font-weight: 500; color: var(--label); }
+.tos-sign-legend i { width: 18px; height: 14px; border-radius: 3px; border: 2px solid; }
+.tos-sign-legend i.b-free { background: var(--green-ink); border-color: var(--green-ink); }
+.tos-sign-legend i.b-soon { background: var(--amber-wash); border-color: #d99a00; }
+.tos-sign-legend i.b-occ { background: var(--red-ink); border-color: var(--red-ink); }
+.tos-sign-legend i.b-idle { background: var(--neutral-br); border-color: var(--border); }
+.tos-sign-plan { padding: 12px clamp(8px, 2vw, 20px) 6px; overflow-x: auto; }
+.tos-plan { display: block; width: 100%; min-width: 720px; height: auto; font-family: Inter, system-ui, sans-serif; }
+.tos-plan .pl-platform { fill: var(--blue-wash); }
+.tos-plan .pl-note { font-size: 5.5px; font-weight: 700; fill: var(--blue-ink); letter-spacing: 0.05em; text-transform: uppercase; }
+.tos-plan .pl-gate rect { fill: var(--blue); }
+.tos-plan .pl-gate text { fill: #fff; font-size: 6.5px; font-weight: 800; text-anchor: middle; }
+.tos-plan .pl-gate text.sub { font-size: 4.2px; font-weight: 600; }
+.tos-plan .pl-here path { fill: var(--red-ink); }
+.tos-plan .pl-here text { fill: var(--red-ink); font-size: 6px; font-weight: 800; }
+.tos-plan .pl-road { fill: #d6d9de; }
+.tos-plan .pl-arrow { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tos-plan .pl-roadtxt { font-size: 6px; font-weight: 700; fill: var(--label); }
+.tos-plan .pl-bay polygon { stroke-width: 1.2; }
+.tos-plan .pl-bay text { text-anchor: middle; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tos-plan .pl-bay .num { font-size: 10px; fill: #fff; }
+.tos-plan .pl-bay .num.sm { font-size: 6px; }
+.tos-plan .pl-bay .word { font-size: 4.6px; fill: var(--text-2); }
+.tos-plan .pl-bay .word.sm { font-size: 3.6px; }
+.tos-plan .pl-bay .line { font-size: 4.6px; font-weight: 700; fill: var(--label); }
+.tos-plan .b-free polygon { fill: var(--green-ink); stroke: var(--green-ink); }
+.tos-plan .b-free .word { fill: var(--green-ink); }
+.tos-plan .b-soon polygon { fill: var(--amber-wash); stroke: #d99a00; }
+.tos-plan .b-soon .num { fill: var(--amber-ink); }
+.tos-plan .b-soon .word { fill: var(--amber-ink); }
+.tos-plan .b-occ polygon { fill: var(--red-ink); stroke: var(--red-ink); }
+.tos-plan .b-occ .word { fill: var(--red-ink); }
+.tos-plan .b-idle polygon { fill: var(--neutral-br); stroke: var(--border); }
+.tos-plan .b-idle .num { fill: var(--neutral-ink); }
+.tos-plan .b-idle .word { fill: var(--faint); font-weight: 600; }
+.tos-plan .b-idle.is-arr polygon { fill: var(--inset); stroke-dasharray: 2 1.5; }
+.tos-sign-foot { padding: 8px clamp(14px, 3vw, 28px) 12px; font-size: 12px; color: var(--label); border-top: 1px solid var(--divider); }
+.tos-sign-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.tos-sign-tools .tos-board-tabs { padding: 0; border: 0; background: none; }
