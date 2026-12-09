@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-3" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-4" />
   </head>
   <body>
     <div class="app-shell">
@@ -70,7 +70,7 @@
         swapFormActive,
         handleSwapForms,
         handleLateMoves,
-      } from "./assets/tos.js?v=20261209-3";
+      } from "./assets/tos.js?v=20261209-4";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -149,16 +149,47 @@
         for (let m = DAY_FROM; m < DAY_TO; m += 30) h += `<span class="tos-tick${m === DAY_FROM ? " is-first" : ""}" style="left:${x(m)}px">${fmt(m)}</span>`;
         h += `</div></div>`;
 
-        const groups = {};
-        // Out-of-service bays only appear when trips were already booked on them.
-        M.bays
-          .filter((b) => b.active !== false || M.trips.some((t) => t.bayId === b.id))
-          .forEach((b) => (groups[b.gate || "No gate"] ??= []).push(b));
-        for (const [gate, bays] of Object.entries(groups)) {
-          h += `<div class="tos-g-group">${escapeHtml(gate)}</div>`;
+        // Same layout as the Gate monitor map: floors from the drawings (2nd floor
+        // first), gate by gate in drawing order. Bays not on a floor plan only
+        // appear when they are in service or trips were already booked on them.
+        const hasTrips = (b) => M.trips.some((t) => t.bayId === b.id);
+        const onPlan = M.bays.filter((b) => b.floor);
+        const loose = M.bays.filter((b) => !b.floor && (b.active !== false || hasTrips(b)));
+        const FLOOR_NAME = { "2F": "2nd floor", GF: "Ground floor" };
+        const floors = [...new Set(onPlan.map((b) => b.floor))]
+          .sort((a, b) => (a === "GF") - (b === "GF") || b.localeCompare(a, undefined, { numeric: true }));
+        const sections = floors.map((f) => {
+          const list = onPlan.filter((b) => b.floor === f).sort((a, b) => (a.pos ?? 999) - (b.pos ?? 999) || a.id - b.id);
+          const groups = [];
+          list.forEach((b) => {
+            const g = (b.gate || "").replace(new RegExp(`^${f}\\s+`), "") || "Bays";
+            if (!groups.length || groups[groups.length - 1].g !== g) groups.push({ g, bays: [] });
+            groups[groups.length - 1].bays.push(b);
+          });
+          return { title: FLOOR_NAME[f] ?? f, note: `${list.filter((b) => b.active !== false).length} of ${list.length} bays take bookings`, groups };
+        });
+        if (loose.length) {
+          const old = floors.length > 0;
+          const groups = [];
+          loose.forEach((b) => {
+            const g = b.gate || "No gate";
+            const grp = groups.find((x) => x.g === g) ?? (groups.push({ g, bays: [] }), groups[groups.length - 1]);
+            grp.bays.push(b);
+          });
+          sections.push({ title: old ? "Old bays" : "", note: old ? "only until the trips already booked on them have run" : "", groups });
+        }
+        const KIND = { arrival: "arrival", jeepney: "jeepney" };
+        for (const sec of sections) {
+          if (sec.title) h += `<div class="tos-g-floor">${escapeHtml(sec.title)}<small>${escapeHtml(sec.note)}</small></div>`;
+          for (const { g, bays } of sec.groups) {
+          h += `<div class="tos-g-group">${escapeHtml(g)}</div>`;
           for (const bay of bays) {
             const off = bay.active === false;
-            h += `<div class="tos-g-row"><div class="tos-g-label"${off ? ` title="Out of service: no new trips are assigned here" style="opacity:.6"` : ""}>${sensorDot(bay.id)}${escapeHtml(bay.name)}${off ? " ·off" : ""}</div><div class="tos-g-track" style="width:${width}px">`;
+            const tip = bay.floor
+              ? [bay.route_label, KIND[bay.kind] ? `${KIND[bay.kind]} bay` : "", off ? "not booked by Trip Scheduling" : "takes bookings"].filter(Boolean).join(" · ")
+              : off ? "Out of service: no new trips are assigned here" : "";
+            const label = bay.floor ? String(bay.pos ?? bay.name) : bay.name;
+            h += `<div class="tos-g-row${bay.floor && KIND[bay.kind] ? ` t-${bay.kind === "arrival" ? "arr" : "jeep"}` : ""}${off ? " is-off" : ""}"><div class="tos-g-label" title="${escapeHtml(tip)}">${sensorDot(bay.id)}<b>${escapeHtml(bay.floor ? `${bay.floor} ${label}` : label)}</b>${bay.floor && bay.route_label ? `<small>${escapeHtml(bay.route_label)}</small>` : off ? "<small>off</small>" : ""}</div><div class="tos-g-track" style="width:${width}px">`;
             for (const t of M.trips.filter((t) => t.bayId === bay.id)) {
               const end = t.departedAt != null ? Math.max(t.departedAt, t.slot + 5) : t.dep;
               const s = tripStatus(M, t);
@@ -170,8 +201,9 @@
             }
             h += `</div></div>`;
           }
+          }
         }
-        if (M.isToday) h += `<div class="tos-now" style="left:${88 + x(M.now())}px"></div>`;
+        if (M.isToday) h += `<div class="tos-now" style="left:${150 + x(M.now())}px"></div>`;
         return h;
       }
 

@@ -849,3 +849,9 @@ long-haul bays.
 - **Fix (same day):** a gate group's label lists every kind of bay in it, so 2F Gate 4 reads
   "arrivals & boarding" (2F 12–14 are arrival bays) and GF Gate 2 reads "jeepneys & boarding".
   Asset version `20261209-3`.
+- **Bay timeline follows the layout too (same day):**
+  - rows are grouped 2nd floor then Ground floor, gate by gate in drawing order, and all 60 bays are listed;
+  - each row shows its route label, with arrival bays shaded and jeepney bays marked;
+  - old bays appear at the bottom only while they still have trips.
+
+  The label column is 150 px wide. Asset version `20261209-4`.
