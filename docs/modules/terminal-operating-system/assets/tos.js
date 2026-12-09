@@ -687,7 +687,8 @@ export function terminalMap(root) {
       return `<section class="tmap-floor"><h4>${escapeHtml(FLOOR_NAME[f] ?? f)}<small>${list.length} bays</small></h4>
         <div class="tmap-segs">${segs.map((s) => {
           const kinds = new Set(s.list.map((b) => b.kind));
-          const what = kinds.size === 1 && kinds.has("arrival") ? "arrivals" : kinds.has("jeepney") && kinds.size > 1 ? "jeepneys & P2P" : kinds.has("jeepney") ? "jeepneys" : "boarding";
+          const KIND_LABEL = { arrival: "arrivals", jeepney: "jeepneys", boarding: "boarding" };
+          const what = [...kinds].map((k) => KIND_LABEL[k] ?? k).join(" & ");
           return `<div class="tmap-area"><p>${escapeHtml(s.g)} <span>· ${what} · ${s.list[0].pos}–${s.list[s.list.length - 1].pos}</span></p><div class="tmap-bays">${s.list.map(tile).join("")}</div></div>`;
         }).join("")}</div></section>`;
     });
