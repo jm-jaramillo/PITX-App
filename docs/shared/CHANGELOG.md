@@ -3,6 +3,12 @@
 Changes to `docs/shared/`, `supabase/functions/` and `core` migrations.
 Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 
+## 2026-12-04 - `tos-device`: bay sensor route `/bay` (@Jcbllanto16)
+- `supabase/functions/tos-device/index.ts`: new `POST /bay` for the presence sensor at each bay
+  (`{ bay, occupied, read_at, read_id, test }`, or `{ events: [...] }` up to 100). It calls
+  `tos_device_bay` (service role only), and a new error code is `unknown_bay` (422). Other routes are
+  unchanged. Contract: DEVICE-API.md v1.3 §2.7; details in the TOS CHANGELOG, entry 21.
+
 ## 2026-12-04 - Sidebar: minimize to an icon rail, smooth slide in and out (@Jcbllanto16)
 - **Minimize button:** `platform.js` `renderNav` adds a small icon button («) in the sidebar
   header. It sits at the right of the module-name line under the PITX logo, and shrinks the
