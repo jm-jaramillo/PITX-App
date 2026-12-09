@@ -573,11 +573,13 @@
 .tos-sign-bay ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .tos-sign-bay li { font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* Bay display: each gate drawn upright, side by side, with each bay's bus inside it. */
-.tos-lay { padding: 12px clamp(10px, 2vw, 20px) 16px; }
-.vg-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 440px)); gap: 14px; align-items: start; justify-content: center; }
+.tos-lay { padding: 12px 8px 16px; }
+.vg-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: start; justify-content: center; }
 .vg-wrap.is-one { grid-template-columns: minmax(0, 520px); }
+.vg-wrap.is-one .vg-gate { max-width: 520px; }
+.tos-sign:fullscreen .vg-gate { max-width: none; }
 .tos-sign:fullscreen .vg-wrap { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-.vg-gate { border: 1px solid var(--border-card); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.vg-gate { width: 100%; max-width: 440px; justify-self: center; border: 1px solid var(--border-card); border-radius: 10px; overflow: hidden; background: var(--surface); }
 .vg-head { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; background: var(--blue); color: #fff; padding: 8px 12px; }
 .vg-head b { font-size: 18px; font-weight: 800; }
 .vg-head span { font-size: 12px; font-weight: 700; opacity: 0.9; }
