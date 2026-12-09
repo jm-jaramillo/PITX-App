@@ -572,50 +572,48 @@
 .tos-sign-bayhead button { margin-left: auto; }
 .tos-sign-bay ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .tos-sign-bay li { font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-/* Bay display: each gate drawn upright, side by side, with each bay's bus inside it. */
-.tos-lay { padding: 12px 8px 16px; }
-.vg-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: start; justify-content: center; }
-.vg-wrap.is-one { grid-template-columns: minmax(0, 520px); }
-.vg-wrap.is-one .vg-gate { max-width: 520px; }
-.tos-sign:fullscreen .vg-gate { max-width: none; }
-.tos-sign:fullscreen .vg-wrap { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-.vg-gate { width: 100%; max-width: 440px; justify-self: center; border: 1px solid var(--border-card); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.vg-head { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; background: var(--blue); color: #fff; padding: 8px 12px; }
-.vg-head b { font-size: 18px; font-weight: 800; }
+/* Bay display: one drawing per gate (platform, bays left to right, road), gates stacked. */
+.tos-lay { padding: 12px clamp(8px, 2vw, 20px) 16px; }
+.vg-wrap { display: grid; gap: 12px; }
+.vg-gate { border: 1px solid var(--border-card); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.vg-head { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; background: var(--blue); color: #fff; padding: 6px 12px; }
+.vg-head b { font-size: 16px; font-weight: 800; }
 .vg-head span { font-size: 12px; font-weight: 700; opacity: 0.9; }
 .vg-head .vg-count { margin-left: auto; background: #fff; color: var(--green-ink); padding: 1px 8px; border-radius: 5px; opacity: 1; }
 .lay-here { font-style: normal; font-weight: 800; font-size: 12px; color: #fff; background: var(--red-ink); padding: 2px 8px; border-radius: 5px; }
-.tos-gplan { display: block; width: 100%; height: auto; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.tos-gplan { display: block; max-width: 100%; height: auto; margin: 8px auto; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .tos-gplan .gp-plat { fill: var(--blue-wash); }
-.tos-gplan .gp-edge { stroke: var(--blue); stroke-width: 2.5; }
-.tos-gplan .gp-vt { font-size: 7px; font-weight: 800; letter-spacing: 0.14em; fill: var(--blue-ink); text-anchor: middle; }
+.tos-gplan .gp-edge { stroke: var(--blue); stroke-width: 3; }
+.tos-gplan .gp-gate rect { fill: var(--blue); }
+.tos-gplan .gp-gate text { fill: #fff; font-size: 12px; font-weight: 800; text-anchor: middle; }
+.tos-gplan .gp-note { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; fill: var(--blue-ink); }
+.tos-gplan .gp-here { font-size: 12px; font-weight: 800; fill: var(--red-ink); text-anchor: end; }
 .tos-gplan .gp-road { fill: #d6d9de; }
-.tos-gplan .gp-arrow { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tos-gplan .gp-rt { font-size: 7px; font-weight: 800; fill: var(--text-2); text-transform: uppercase; letter-spacing: 0.08em; }
+.tos-gplan .gp-arrow { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.tos-gplan .gp-rt { font-size: 11px; font-weight: 800; fill: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; }
 .tos-gplan .gp-bay { cursor: pointer; }
 .tos-gplan .gp-bay:focus { outline: none; }
-.tos-gplan .gp-bay polygon { stroke-width: 1.2; }
-.tos-gplan .gp-bay:focus-visible polygon, .tos-gplan .gp-bay.is-picked polygon { stroke: var(--blue); stroke-width: 3; }
-.tos-gplan .gp-bay text { font-weight: 800; }
-.tos-gplan .num { font-size: 17px; text-anchor: middle; }
-.tos-gplan .num.sm { font-size: 11px; }
-.tos-gplan .wd { font-size: 5.5px; text-anchor: middle; letter-spacing: 0.04em; }
-.tos-gplan .txt.sm { font-size: 8px; font-weight: 700; }
-.tos-gplan .dest { font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; }
-.tos-gplan .sub { font-size: 7.5px; font-weight: 600; }
-.tos-gplan .sub.big { font-size: 9px; }
-.tos-gplan .tm { font-size: 14px; text-anchor: end; }
-.tos-gplan .tml { font-size: 6.5px; font-weight: 700; text-anchor: end; text-transform: uppercase; letter-spacing: 0.06em; }
+.tos-gplan .gp-bay polygon { stroke-width: 1.5; }
+.tos-gplan .gp-bay:focus-visible polygon, .tos-gplan .gp-bay.is-picked polygon { stroke: var(--blue); stroke-width: 4; }
+.tos-gplan .gp-bay text { font-weight: 800; text-anchor: middle; }
+.tos-gplan .num { font-size: 26px; }
+.tos-gplan .num.sm { font-size: 17px; }
+.tos-gplan .wd { font-size: 9px; letter-spacing: 0.06em; }
+.tos-gplan .dest { font-size: 13px; letter-spacing: 0.01em; text-transform: uppercase; }
+.tos-gplan .sub { font-size: 10.5px; font-weight: 600; }
+.tos-gplan .sub.big { font-size: 11.5px; font-weight: 700; }
+.tos-gplan .tm { font-size: 21px; }
+.tos-gplan .tml { font-size: 9px; letter-spacing: 0.08em; }
 /* In use: red slot, white text. Due: amber. Free: green. Idle: grey. */
 .tos-gplan .b-occ polygon { fill: var(--red-ink); stroke: var(--red-ink); }
 .tos-gplan .b-occ text { fill: #fff; }
-.tos-gplan .b-soon polygon { fill: #fde9a8; stroke: #d99a00; stroke-width: 1.6; }
+.tos-gplan .b-soon polygon { fill: #fde9a8; stroke: #d99a00; stroke-width: 2; }
 .tos-gplan .b-soon text { fill: #3d2a00; }
 .tos-gplan .b-free polygon { fill: var(--green-ink); stroke: var(--green-ink); }
 .tos-gplan .b-free text { fill: #fff; }
 .tos-gplan .b-idle polygon { fill: var(--neutral-br); stroke: var(--border); }
 .tos-gplan .b-idle text { fill: var(--neutral-ink); }
-.tos-gplan .b-idle.is-arr polygon { fill: var(--inset); stroke-dasharray: 3 2; }
+.tos-gplan .b-idle.is-arr polygon { fill: var(--inset); stroke-dasharray: 4 3; }
 .tos-gplan .tml.late { fill: #ffd34d; }
 .tos-gplan .b-soon .tml.late { fill: var(--red-ink); }
 .tos-sign:fullscreen .tos-lay { flex: 1; overflow-y: auto; }
