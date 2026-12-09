@@ -20,9 +20,10 @@
     .\device-simulator.ps1 -KeyFile key.txt -Action heartbeat -Devices G1-LPR,G1-BAR
     .\device-simulator.ps1 -KeyFile key.txt -Action bundle
     .\device-simulator.ps1 -KeyFile key.txt -Action demo -Gate G1
+    .\device-simulator.ps1 -KeyFile key.txt -Action bay -Bay "Bay 12" -Occupied $true   (bay sensor; needs an any-gate key)
 #>
 param(
-  [ValidateSet('ping', 'read', 'wait', 'offline', 'heartbeat', 'bundle', 'demo')]
+  [ValidateSet('ping', 'read', 'wait', 'offline', 'heartbeat', 'bundle', 'demo', 'bay')]
   [string]   $Action = 'demo',
   [string]   $Gate = 'G1',
   [string[]] $Plate,
@@ -31,6 +32,8 @@ param(
   [string[]] $Devices = @('G1-LPR', 'G1-BAR'),
   [string]   $KeyFile,
   [string]   $BaseUrl = 'https://nuezknlzwfkfxlicrgol.supabase.co/functions/v1/tos-device',
+  [string]   $Bay,
+  [bool]     $Occupied = $true,
   [switch]   $Live
 )
 
@@ -78,6 +81,19 @@ function Show($r) {
 
 switch ($Action) {
   'ping' { Call GET '/ping' }
+
+  'bay' {
+    # Bay presence sensor: one event when the bay turns occupied or free.
+    if (-not $Bay) { throw 'Pass -Bay, e.g. -Bay "Bay 12"' }
+    $r = Call POST '/bay' @{
+      bay      = $Bay
+      occupied = $Occupied
+      read_at  = (Get-Date).ToUniversalTime().ToString('o')
+      read_id  = 'BAY-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+      test     = -not $Live
+    }
+    if ($r.kind) { '{0,-11} {1,-8} {2}' -f $r.kind.ToUpper(), $r.bay, $r.reason; if ($r.display) { Write-Host "         [ $($r.display) ]" -ForegroundColor Cyan } } else { $r | ConvertTo-Json -Depth 6 }
+  }
 
   'read' {
     foreach ($p in $Plate) { Show (Call POST '/read' (NewRead $p $Confidence (Get-Date))) }
