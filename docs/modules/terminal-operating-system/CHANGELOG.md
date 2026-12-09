@@ -921,3 +921,4 @@ floor with each bay coloured by whether a bus can use it.
   - Inside each bay, filled with its state colour: number and state, the destination, trip and plate from Trip Scheduling, and the time with *leaves*, *arrives* or *late*.
   - Jeepney bays are thin slots and arrival bays say *Drop-off only* or *Dropping off*. Tapping a bay still opens its panel.
   - This replaces both the horizontal map and the bay cards. Asset version `20261209-12`.
+  - Fix: gate columns are a little narrower so all three ground-floor gates fit side by side next to the menu. Asset version `20261209-13`.
