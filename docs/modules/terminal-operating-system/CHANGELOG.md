@@ -897,3 +897,10 @@ floor with each bay coloured by whether a bus can use it.
   - **Bay details:** clicking a bay, or a row, opens a panel with that bay's route, gate and state, and its next four bookings today.
   - While trips are still on the old bays, a line says how many there are.
   - Works with sample data too. Asset version `20261209-7`.
+- **Bus details in the layout (same day):** the trip details now sit in the bays themselves rather than in a separate list (the *Incoming buses* list is gone).
+  - The drawing stays at the top as a small map.
+  - Below it, the floor is laid out gate by gate, left to right as on the drawing (platform bar with gate name, use and *N of M free*, plus *You are here*).
+  - Every bay is a card coloured by its state. It shows the bus in it now, or the next one booked in Trip Scheduling: destination, trip number, plate, operator, arrive and depart times, and status. Underneath is the booking after that.
+  - Jeepney bays are small cards. Arrival bays say *Drop-off only*, or *Dropping off passengers* when a bus is in.
+  - Clicking a card still opens the bay panel with its next four bookings.
+  - Trips still on the old bays are counted in the footer. Asset version `20261209-8`.

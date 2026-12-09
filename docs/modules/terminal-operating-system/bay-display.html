@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-7" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-8" />
   </head>
   <body>
     <div class="app-shell">
@@ -23,8 +23,8 @@
               <p class="eyebrow">Terminal Operations &middot; Bays</p>
               <h1>Bay display</h1>
               <p class="subtle">
-                Each floor drawn as on the redevelopment drawings, with every bay coloured by what is
-                in it now. Made for a screen at the gates and ramps; updates by itself.
+                Each floor drawn as on the redevelopment drawings, then gate by gate with every bay's bus
+                from Trip Scheduling. Made for a screen at the gates and ramps; updates by itself.
               </p>
             </div>
             <div class="tos-head-right"><span id="live"></span></div>
@@ -43,11 +43,11 @@
               <span><i class="b-soon"></i>Bus due within 15 min</span>
               <span><i class="b-occ"></i>Bus in bay</span>
               <span><i class="b-idle"></i>Not used for bookings · no sensor yet</span>
-              <span class="note">Time under a bay: when the bus in it leaves, or when the next one is due</span>
+              <span class="note">Each bay card shows its bus from Trip Scheduling: the one in it now, or the next one booked</span>
             </div>
             <div class="tos-sign-plan" id="plan"></div>
             <div class="tos-sign-bay hidden" id="bayinfo"></div>
-            <div class="tos-sign-list tos-board" id="incoming"></div>
+            <div class="tos-lay" id="lay"></div>
             <div class="tos-sign-foot" id="foot"></div>
           </div>
           <div class="tos-sign-tools">
@@ -61,7 +61,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-7";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-8";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -139,7 +139,7 @@
         render();
       };
       document.getElementById("plan").addEventListener("click", pickBay);
-      document.getElementById("incoming").addEventListener("click", pickBay);
+      document.getElementById("lay").addEventListener("click", pickBay);
       document.getElementById("bayinfo").addEventListener("click", (e) => {
         if (e.target.closest("[data-close]")) {
           pickedBay = null;
@@ -279,17 +279,18 @@
         const info = document.getElementById("bayinfo");
         info.classList.toggle("hidden", pickedBay == null);
         if (pickedBay != null) info.innerHTML = bayInfoHtml(bays.find((b) => b.id === pickedBay), states.get(pickedBay), now);
-        document.getElementById("incoming").innerHTML = incomingHtml(bays, now);
+        document.getElementById("lay").innerHTML = layoutHtml(P, bays, states, now, gateOf);
         const counts = { occ: 0, soon: 0, free: 0 };
         states.forEach((s) => s.k in counts && counts[s.k]++);
         document.getElementById("foot").textContent =
           `${counts.occ} in use · ${counts.soon} bus${counts.soon === 1 ? "" : "es"} due · ${counts.free} free` +
-          (sample ? " · SAMPLE DATA: made-up buses for showing the display, not real trips" : ` · bays not yet reporting a sensor are shown from the gate readings`);
+          (sample ? " · SAMPLE DATA: made-up buses for showing the display, not real trips" : ` · bays not yet reporting a sensor are shown from the gate readings`) +
+          (onOldBays(now) ? ` · ${onOldBays(now)} trip${onOldBays(now) === 1 ? " is" : "s are"} still booked on the old bays today (see Bay timeline)` : "");
       }
 
       /*
-       * Booked trips from Trip Scheduling (approved, with a bay on this view): where
-       * they stand at the gates, in the words the passenger board uses.
+       * Where a booked trip from Trip Scheduling stands at the gates, in the words the
+       * passenger board uses.
        */
       function remark(t, now) {
         const s = tripStatus(M, t, now);
@@ -306,30 +307,63 @@
         return [t.slot - now <= 0 ? "Due now" : `In ${Math.round(t.slot - now)} min`, "r-ontime"];
       }
 
-      // Buses booked onto this floor (or gate) arriving in the next 90 minutes, or late,
-      // that are not in their bay yet: the next ten. Buses already in a bay show on the plan.
-      function incomingHtml(bays, now) {
-        const ids = new Set(bays.map((b) => b.id));
-        const rows = M.trips
-          .filter((t) => ids.has(t.bayId) && !t.denied && t.departedAt == null && t.dep >= now - 20 && t.slot <= now + 90)
-          // Still on their way: not yet in (or seen in) their bay.
-          .filter((t) => !["At bay", "Boarding", "Left bay", "No-show"].includes(tripStatus(M, t, now)))
-          .sort((a, c) => a.slot - c.slot || a.dep - c.dep)
-          .slice(0, 10);
-        const onOld = M.trips.filter((t) => !M.bays.find((b) => b.id === t.bayId)?.floor && t.departedAt == null && t.dep >= now - 20).length;
-        const head = `<div class="tos-sign-listhead"><b>Incoming buses</b><span>Booked in Trip Scheduling · arriving in the next 90 minutes</span></div>`;
-        const old = onOld ? `<p class="tos-sign-old">${onOld} more trip${onOld === 1 ? " is" : "s are"} still booked on the old bays today; see Bay timeline.</p>` : "";
-        if (!rows.length) return head + `<p class="tos-board-empty">No booked buses arriving here in the next 90 minutes.</p>` + old;
-        return head + `<div class="tos-board-scroll"><table><thead><tr><th>Arrives</th><th>Bay</th><th>Trip</th><th>Destination</th><th>Operator</th><th>Plate</th><th>Departs</th><th>Status</th></tr></thead><tbody>${rows
-          .map((t) => {
-            const [text, cls] = remark(t, now);
-            const b = M.bays.find((x) => x.id === t.bayId);
-            const v = t.plate ? M.vehicles[t.plate] : null;
-            return `<tr data-bay="${t.bayId}" class="${pickedBay === t.bayId ? "is-picked" : ""}"><td class="etd">${fmt(t.slot)}<small>to ${fmt(t.dep)}</small></td><td><span class="bay-chip">${escapeHtml(b?.pos != null ? String(b.pos) : t.bay)}</span></td><td class="trip">${escapeHtml(t.trip ?? "—")}</td><td class="dest">${escapeHtml(t.route)}<small>${t.service === "commuter" ? "Commuter" : "Provincial"}</small></td><td>${escapeHtml(t.trade || t.operator || "—")}${v?.body_number ? `<small>Body no. ${escapeHtml(v.body_number)}</small>` : ""}</td><td class="trip">${escapeHtml(t.plate ?? "—")}</td><td class="etd">${fmt(t.dep)}</td><td><span class="tos-remark ${cls}">${escapeHtml(text)}</span></td></tr>`;
+      const onOldBays = (now) => M.trips.filter((t) => !M.bays.find((b) => b.id === t.bayId)?.floor && !t.denied && t.departedAt == null && t.dep >= now - 20).length;
+
+      /*
+       * The floor laid out gate by gate, left to right as on the drawing, every bay a
+       * card with its bus from Trip Scheduling: the one in it now, or the next one
+       * booked (destination, trip, plate, operator, arrive and depart times, status),
+       * then the booking after that.
+       */
+      function layoutHtml(P, bays, states, now, gateOf) {
+        if (!bays.length) return "";
+        const groups = [];
+        for (const b of bays) {
+          const g = gateOf(b) || "No gate";
+          if (!groups.length || groups[groups.length - 1].g !== g) groups.push({ g, bays: [] });
+          groups[groups.length - 1].bays.push(b);
+        }
+        const KIND = { boarding: "Long haul", arrival: "Arrival", jeepney: "Modern jeepney" };
+        return groups
+          .map(({ g, bays: list }) => {
+            const info = P.gates.find((x) => x.name === g);
+            const kinds = [...new Set(list.map((b) => KIND[b.kind] || "Bays"))].join(" & ");
+            const open = list.filter((b) => states.get(b.id).k === "free").length;
+            return `<section class="lay-gate"><div class="lay-plat"><b>${escapeHtml(g)}</b><span>${escapeHtml([info?.sub, kinds].filter(Boolean).join(" · "))}</span>${
+              here && here === g ? `<em class="lay-here">You are here</em>` : ""
+            }<span class="lay-count">${open} of ${list.length} free</span></div><div class="lay-bays">${list.map((b) => cardHtml(b, states.get(b.id), now)).join("")}</div></section>`;
           })
-          .join("")}</tbody></table></div>` + old;
+          .join("");
       }
 
+      function cardHtml(b, st, now) {
+        const small = b.kind === "jeepney";
+        const own = M.trips
+          .filter((x) => x.bayId === b.id && !x.denied && x.departedAt == null && x.dep >= now - 20)
+          .sort((a, c) => a.slot - c.slot);
+        const t = st.t || st.next || null;
+        const later = own.find((x) => x !== t && x.arrivedAt == null && (!t || x.slot >= t.slot));
+        const word = st.k === "idle" ? (b.kind === "arrival" ? "Arrival" : b.kind === "jeepney" ? "Jeepney" : "No sensor") : st.k === "soon" && st.word === "Coming" ? "Arriving" : st.word;
+        let body = "";
+        if (small) body = "";
+        else if (t) {
+          const [text, cls] = remark(t, now);
+          body =
+            `<div class="lb-lbl">${st.k === "occ" ? "In bay now" : "Next bus"}</div>` +
+            `<div class="lb-dest">${escapeHtml(t.route)}</div>` +
+            `<div class="lb-row"><b>${escapeHtml(t.trip ?? "—")}</b> · ${escapeHtml(t.plate ?? "no plate")}</div>` +
+            `<div class="lb-row">${escapeHtml(t.trade || t.operator || "—")}</div>` +
+            `<div class="lb-time"><span>Arr <b>${fmt(t.slot)}</b></span><span>Dep <b>${fmt(t.dep)}</b></span></div>` +
+            `<span class="tos-remark ${cls}">${escapeHtml(text)}</span>`;
+        } else if (b.kind === "arrival") body = `<div class="lb-lbl">Arrival bay</div>${st.k === "occ" ? `<div class="lb-dest">Bus in bay</div><div class="lb-row">Dropping off passengers</div>` : `<div class="lb-row">Drop-off only</div>`}`;
+        else if (st.k === "occ") body = `<div class="lb-lbl">In bay now</div><div class="lb-dest">Bus in bay</div><div class="lb-row">No booking on this bay</div>`;
+        else if (b.active === false) body = `<div class="lb-row">Not booked by Trip Scheduling</div>`;
+        else body = `<div class="lb-lbl">Next bus</div><div class="lb-row">No more bookings today</div>`;
+        const then = !small && later ? `<div class="lb-then">Then <b>${fmt(later.slot)}</b> ${escapeHtml(later.route)}</div>` : "";
+        return `<div class="lay-bay b-${st.k}${small ? " is-jeep" : ""}${b.kind === "arrival" ? " is-arr" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" title="${escapeHtml(b.name + (b.route_label ? " · " + b.route_label : ""))}"><div class="lb-head"><span class="lb-num">${b.pos}</span><span class="lb-st">${escapeHtml(word)}</span></div>${
+          body || then ? `<div class="lb-body">${body}${then}</div>` : ""
+        }</div>`;
+      }
       // The clicked bay: what is in it and its next bookings today.
       function bayInfoHtml(b, st, now) {
         const list = M.trips
@@ -362,7 +396,7 @@
         const step = 20.5;
 
         // Passenger platform and gates (top), the bay row, the road (bottom).
-        let s = `<svg viewBox="0 ${here ? -12 : 0} ${W} ${H + (here ? 12 : 0)}" class="tos-plan" role="img" aria-label="${escapeHtml(P.name)} bay plan">`;
+        let s = `<svg viewBox="0 ${here ? -12 : 0} ${W} ${H + (here ? 12 : 0)}" class="tos-plan is-mini" role="img" aria-label="${escapeHtml(P.name)} bay plan">`;
         s += `<rect class="pl-platform" x="0" y="4" width="${W}" height="22" rx="3"/>`;
         if (!gates.some((g) => X(g.x) < 110)) s += `<text class="pl-note" x="6" y="18">Passenger platform</text>`;
         for (const g of gates) {
