@@ -846,3 +846,6 @@ long-haul bays.
   - new bookings go to 2F/GF long-haul bays only.
 
   The map was tested locally with fake data at 1440 px.
+- **Fix (same day):** a gate group's label lists every kind of bay in it, so 2F Gate 4 reads
+  "arrivals & boarding" (2F 12–14 are arrival bays) and GF Gate 2 reads "jeepneys & boarding".
+  Asset version `20261209-3`.
