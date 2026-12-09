@@ -3,6 +3,18 @@
 Changes to `docs/shared/`, `supabase/functions/` and `core` migrations.
 Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 
+## 2026-12-09 - `public.bays`: redevelopment layout, 2F and GF (@Jcbllanto16; @jm-jaramillo please review)
+- Migration `202612091000_terminal-operating-system_redevelopment_bays.sql` (applied). It follows
+  drawings PTX.FM.OPS 109 and 110.
+- Adds 60 bays, "2F 1"–"2F 23" and "GF 1"–"GF 37", with gates "2F Gate 3/4" and "GF Gate 1/2/3".
+- Only the long-haul bays are active: GF 1–7 and 2F 15–23 (16 bays).
+- The 27 old bays (Bay 1–23, 33–36) are inactive. Their 125 future bookings keep their bay.
+- **Trip Scheduling effects:**
+  - per-slot approval capacity follows the active bay count, so it goes from 27 to 16;
+  - `route_gate()` still returns Gate 2/4/5, which no new bay uses, so `pick_balanced_bay` only
+    balances over the 16 long-haul bays.
+- Details in the TOS CHANGELOG, entry 24.
+
 ## 2026-12-04 - `tos-device`: bay sensor route `/bay` (@Jcbllanto16)
 - `supabase/functions/tos-device/index.ts`: new `POST /bay` for the presence sensor at each bay
   (`{ bay, occupied, read_at, read_id, test }`, or `{ events: [...] }` up to 100). It calls
