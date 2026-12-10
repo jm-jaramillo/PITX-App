@@ -36,7 +36,7 @@ export function routeGroupRows(db: Db, from: string, to: string, companyId = "")
     // No-shows only once the bus is marked Departed, the same rule as the manifest.
     const left = trip.status === "Departed";
     row.trips++;
-    row.seats += trip.busId ? seatCapacity(db, trip) : 0;
+    row.seats += seatCapacity(db, trip);
     for (const t of db.tickets) {
       if (t.tripId !== trip.id) continue;
       if (t.status === "Voided") {

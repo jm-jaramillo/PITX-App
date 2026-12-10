@@ -7,7 +7,7 @@ import { todayManila } from "./format";
 import { routeGroupOf, type RouteGroup } from "./places";
 import { routeName, shiftRemittance } from "./reports";
 import { sells, setsUnits } from "./roles";
-import { getLayout, parseBlockedSeats, prioritySeats } from "./seat-layouts";
+import { getLayout, parseBlockedSeats } from "./seat-layouts";
 import { addDays, OPENING_CHECKS, SAMPLE_DAYS, SAMPLE_RULES, seedDb } from "./seed";
 import { FEE_RANGE, GATEWAY_PERCENT_RANGE, TOP_UP_RANGE, VEHICLE_TYPES, feeRules, type VehicleType } from "./terminal-fees";
 import { topUpToday, withUserSamples } from "./user-samples";
@@ -286,9 +286,10 @@ export function ticketAvailability(data: Db, trip: Trip): { status: Availability
   const capacity = seatCapacity(data, trip);
   // Seats under an unpaid cash reservation (entry 45) aren't open either.
   const reserved = activeHolds(trip).filter((h) => h.holder.startsWith("reservation|")).length;
-  const left = trip.busId ? Math.max(0, capacity - takenSeats(data, trip.id).size - reserved) : 0;
-  // No seat count for the bus yet (entry 81): not on sale, rather than shown as fully booked.
-  if (!trip.busId || trip.stopSelling || !tripSeating(data, trip).layout) return { status: "On-Hold", left };
+  const left = Math.max(0, capacity - takenSeats(data, trip.id).size - reserved);
+  // No seat selection (entry 115): a trip is on sale as soon as it is confirmed, at the
+  // smallest bus size until the plate is set.
+  if (trip.stopSelling) return { status: "On-Hold", left };
   if (left === 0) return { status: "Sold Out", left };
   return { status: left <= capacity * LAST_FEW_SHARE ? "Last Few Seats" : "Available", left };
 }
@@ -320,19 +321,19 @@ export function assignUnit(tripId: string, busId: string): string | null {
     (t) => t.id !== tripId && busId && t.busId === busId && t.date === trip.date && t.time === trip.time && t.status !== "Cancelled",
   );
   if (clash) return `${bus?.plateNo} already runs ${clash.tripNo} at ${trip.time}.`;
-  // Seats already sold must exist on the new bus (entry 71).
-  if (bus) {
-    const seats = getLayout(current.busTypes.find((b) => b.id === bus.busTypeId)?.layoutId)?.seats ?? 0;
-    const over = current.tickets.filter((t) => t.tripId === tripId && t.status !== "Voided" && t.seatNo > seats);
-    if (over.length) return `${bus.plateNo} has ${seats} seats, but ${over.length} sold seat(s) are higher (e.g. seat ${over[0].seatNo}). Move them first.`;
+  // A bigger bus opens more seats; a smaller one must still fit everyone sold (entry 115).
+  const next = { ...trip, busId };
+  const sold = current.tickets.filter((t) => t.tripId === tripId && t.status !== "Voided");
+  const seats = seatCapacity(current, next);
+  if (sold.length > seats) {
+    return `${bus?.plateNo ?? "No bus"} has ${seats} seats, but ${sold.length} are already sold. Move ${sold.length - seats} passenger(s) first.`;
   }
-  if (!busId && current.tickets.some((t) => t.tripId === tripId && t.status !== "Voided")) {
-    return "Seats are already sold on this trip, so it needs a bus.";
-  }
+  const numbers = renumberToFit(current, next, sold);
   const before = current.buses.find((b) => b.id === trip.busId)?.plateNo ?? "none";
   commit({
     ...current,
     trips: current.trips.map((t) => (t.id === tripId ? { ...t, busId } : t)),
+    tickets: current.tickets.map((t) => (numbers.has(t.id) ? { ...t, seatNo: numbers.get(t.id)! } : t)),
     audit: [
       ...current.audit,
       entry(current, "Unit assigned", `${trip.tripNo}: ${before} to ${bus?.plateNo ?? "none"}`, { tripId }),
@@ -396,18 +397,57 @@ export function removeSeatMark(tripId: string, markId: string) {
   });
 }
 
-/** What a unit change does to sold seats: the same seat number carries over, or staff move the passenger. */
+/** What a unit change does to sold tickets: all carry over if they fit, the rest staff move. */
 export function unitChangeImpact(data: Db, trip: Trip, busId: string): { kept: number; manual: number } {
-  const { layout, blocked } = tripSeating(data, { ...trip, busId });
   const sold = data.tickets.filter((t) => t.tripId === trip.id && t.status === "Ticketed");
-  const manual = layout ? sold.filter((t) => t.seatNo > layout.seats || blocked.has(t.seatNo)).length : 0;
+  const manual = Math.max(0, sold.length - seatCapacity(data, { ...trip, busId }));
   return { kept: sold.length - manual, manual };
 }
 
-/** Sellable seats: the layout's seats minus blocked ones such as CR seats. */
-export function seatCapacity(data: Db, trip: Trip): number {
+/**
+ * Seats are sold by count, not picked (entry 115). Until the plate is set a trip sells as the
+ * smallest provincial bus; a bigger bus opens the extra seats once its plate is set.
+ */
+export const BASE_SEATS = 36;
+
+/** Passenger numbers a trip can use (1 to the bus size), and the ones blocked such as CR seats. */
+function seatNumbers(data: Db, trip: Trip): { max: number; blocked: Set<number> } {
   const { layout, blocked } = tripSeating(data, trip);
-  return (layout?.seats ?? 0) - blocked.size;
+  return { max: layout?.seats ?? BASE_SEATS, blocked: layout ? blocked : new Set<number>() };
+}
+
+/** Sellable seats: the bus's seats minus blocked ones, or 36 while the bus is not set. */
+export function seatCapacity(data: Db, trip: Trip): number {
+  const { max, blocked } = seatNumbers(data, trip);
+  return max - blocked.size;
+}
+
+/** The lowest open passenger numbers on a trip, skipping sold, blocked and held ones. */
+function freeSeatNos(data: Db, trip: Trip, count: number, skip: Set<number> = new Set()): number[] {
+  const { max, blocked } = seatNumbers(data, trip);
+  const taken = takenSeats(data, trip.id);
+  const held = new Set(activeHolds(trip).map((h) => h.seatNo));
+  const out: number[] = [];
+  for (let n = 1; n <= max && out.length < count; n++) {
+    if (!taken.has(n) && !blocked.has(n) && !held.has(n) && !skip.has(n)) out.push(n);
+  }
+  return out;
+}
+
+/** New passenger numbers for sold tickets that fall outside a smaller bus or on a blocked seat. */
+function renumberToFit(data: Db, trip: Trip, sold: Ticket[]): Map<string, number> {
+  const { max, blocked } = seatNumbers(data, trip);
+  const fits = (n: number) => n <= max && !blocked.has(n);
+  const used = new Set(sold.filter((t) => fits(t.seatNo)).map((t) => t.seatNo));
+  const out = new Map<string, number>();
+  let n = 1;
+  for (const t of sold) {
+    if (fits(t.seatNo)) continue;
+    while (used.has(n) || !fits(n)) n++;
+    out.set(t.id, n);
+    used.add(n);
+  }
+  return out;
 }
 
 export interface RouteDemand {
@@ -444,7 +484,7 @@ export function routeDemand(data: Db, from: string, to = from, keep: (trip: Trip
       vacant: 0,
     };
     const tickets = data.tickets.filter((t) => t.tripId === trip.id && t.status !== "Voided");
-    const seats = trip.busId ? seatCapacity(data, trip) : 0;
+    const seats = seatCapacity(data, trip);
     row.trips++;
     row.seats += seats;
     row.ticketed += tickets.length;
@@ -490,8 +530,8 @@ export function holdSeat(tripId: string, seatNo: number): string | null {
   const current = load();
   const trip = current.trips.find((t) => t.id === tripId);
   if (!trip || !current.session) return "Trip not found.";
-  const { layout, blocked } = tripSeating(current, trip);
-  if (!layout || seatNo < 1 || seatNo > layout.seats || blocked.has(seatNo)) return `Seat ${seatNo} can't be picked.`;
+  const { max, blocked } = seatNumbers(current, trip);
+  if (seatNo < 1 || seatNo > max || blocked.has(seatNo)) return `Seat ${seatNo} can't be picked.`;
   if (takenSeats(current, tripId).has(seatNo)) return `Seat ${seatNo} was just sold. Pick another seat.`;
   const me = holderKey(current.session);
   const other = activeHolds(trip).find((h) => h.seatNo === seatNo && h.holder !== me);
@@ -517,6 +557,31 @@ export function releaseSeats(tripId: string, seatNos?: number[]) {
   commit({ ...current, trips: current.trips.map((t) => (t.id === tripId ? { ...t, holds } : t)) });
 }
 
+/**
+ * Holds exactly `count` seats for me on a trip (entry 115: no seat picking). Keeps the ones I
+ * already hold, adds the lowest open numbers, and lets go of extras. Returns the held numbers.
+ */
+export function holdSeats(tripId: string, count: number): { seatNos?: number[]; error?: string } {
+  const current = load();
+  const trip = current.trips.find((t) => t.id === tripId);
+  if (!trip || !current.session) return { error: "Trip not found." };
+  const me = holderKey(current.session);
+  const mine = activeHolds(trip).filter((h) => h.holder === me).map((h) => h.seatNo).sort((a, b) => a - b);
+  const keep = mine.slice(0, Math.max(0, count));
+  const more = freeSeatNos(current, trip, count - keep.length, new Set(mine));
+  if (keep.length + more.length < count) {
+    const open = mine.length + freeSeatNos(current, trip, 999, new Set(mine)).length;
+    return { error: open ? `Only ${open} seat(s) left on this trip.` : "This trip is sold out." };
+  }
+  const until = new Date(Date.now() + current.settings.seatHoldMinutes * 60_000).toISOString();
+  const seatNos = [...keep, ...more].sort((a, b) => a - b);
+  const name = current.session.name;
+  const others = activeHolds(trip).filter((h) => h.holder !== me);
+  const holds = [...others, ...seatNos.map((seatNo) => ({ seatNo, holder: me, holderName: name, until }))];
+  commit({ ...current, trips: current.trips.map((t) => (t.id === tripId ? { ...t, holds } : t)) });
+  return { seatNos };
+}
+
 /** A sale only goes through for seats the seller still holds. */
 function holdProblem(data: Db, trip: Trip, seatNos: number[], reservationId?: string): string | null {
   // Seats of the cash reservation being paid count as the teller's own (entry 45).
@@ -524,10 +589,10 @@ function holdProblem(data: Db, trip: Trip, seatNos: number[], reservationId?: st
   const reserved = new Set(activeHolds(trip).filter((h) => resKey && h.holder === resKey).map((h) => h.seatNo));
   const others = heldByOthers(data, trip);
   const lost = seatNos.filter((n) => others.has(n) && !reserved.has(n));
-  if (lost.length) return `Seat ${lost.join(", ")} is being held by someone else. Pick another seat.`;
+  if (lost.length) return "Someone else took a seat you had. Set the passenger count again.";
   const mine = new Set([...myHolds(data, trip).map((h) => h.seatNo), ...reserved]);
   const expired = seatNos.filter((n) => !mine.has(n));
-  if (expired.length) return `The hold on seat ${expired.join(", ")} ran out. Pick the seat again.`;
+  if (expired.length) return "Your seat hold ran out. Set the passenger count again.";
   return null;
 }
 
@@ -783,7 +848,6 @@ export function closingCompanyId(data: Db, closing: SalesClosing): string | unde
 export function sellingBlock(data: Db, trip: Trip, today: string): string | null {
   if (trip.status === "Departed" || trip.status === "Cancelled") return `This trip is ${trip.status.toLowerCase()}.`;
   if (!canReachTrip(data, trip)) return "This trip belongs to another company.";
-  if (!trip.busId) return "The Operator Admin hasn't set the unit yet, so seats aren't available.";
   if (trip.stopSelling) return "Selling is stopped for this trip.";
   if (departurePassed(trip)) return "This trip's departure time has passed.";
   if (salesClosedToday(data, today)) return "Your sales for today are closed at this counter.";
@@ -842,11 +906,9 @@ export function issueTickets(input: IssueInput, today: string): { tickets?: Tick
   if (!trip) return { error: "Trip not found." };
   const blockedReason = sellingBlock(current, trip, today);
   if (blockedReason) return { error: blockedReason };
-  if (input.passengers.length === 0) return { error: "Select at least one seat." };
-  const { layout, blocked } = tripSeating(current, trip);
+  if (input.passengers.length === 0) return { error: "Add at least one passenger." };
+  const { max, blocked } = seatNumbers(current, trip);
   const taken = takenSeats(current, trip.id);
-  // Rows 1 and 2 are for senior citizens and PWDs, at the counter too (entry 44).
-  const priority = prioritySeats(layout ?? undefined);
   const route = current.routes.find((r) => r.id === trip.routeId);
   const company = current.companies.find((c) => c.id === route?.companyId);
   const counter = current.counters.find((c) => c.id === current.session?.counterId);
@@ -861,18 +923,14 @@ export function issueTickets(input: IssueInput, today: string): { tickets?: Tick
 
   let total = 0;
   for (const p of input.passengers) {
-    if (!p.passengerName.trim()) return { error: `Enter the passenger name for seat ${p.seatNo}.` };
-    if (!layout || p.seatNo < 1 || p.seatNo > layout.seats) return { error: `Seat ${p.seatNo} isn't on this bus.` };
-    if (blocked.has(p.seatNo)) return { error: `Seat ${p.seatNo} is blocked. Pick another seat.` };
-    if (taken.has(p.seatNo)) return { error: `Seat ${p.seatNo} was just taken. Pick another seat.` };
-    if (priority.has(p.seatNo) && p.fareType !== "Senior" && p.fareType !== "PWD") {
-      return { error: `Seat ${p.seatNo} is in rows 1 and 2, for senior citizens and PWDs only.` };
-    }
+    if (!p.passengerName.trim()) return { error: `Enter every passenger's name.` };
+    if (p.seatNo < 1 || p.seatNo > max || blocked.has(p.seatNo)) return { error: `Seat ${p.seatNo} isn't open on this trip.` };
+    if (taken.has(p.seatNo)) return { error: "A seat was just sold. Set the passenger count again." };
     if (p.fareType !== "Adult" && !p.idNo.trim()) {
-      return { error: `Enter the ${p.fareType} ID number for seat ${p.seatNo}.` };
+      return { error: `Enter the ID number of every ${p.fareType} passenger.` };
     }
     if (p.email.trim() && !/^\S+@\S+\.\S+$/.test(p.email.trim())) {
-      return { error: `Check the email address for seat ${p.seatNo}.` };
+      return { error: `Check the passenger email address.` };
     }
     total += computeFare(route, p.fareType, counter.id) + current.settings.insurancePrice;
   }
@@ -962,21 +1020,16 @@ export function bookOnline(input: OnlineInput, today: string): { tickets?: Ticke
   if (!trip) return { error: "Trip not found." };
   const blockedReason = sellingBlock(current, trip, today);
   if (blockedReason) return { error: blockedReason };
-  if (input.passengers.length === 0) return { error: "Pick at least one seat." };
+  if (input.passengers.length === 0) return { error: "Add at least one passenger." };
   if (input.paymentMethod === "Cash") return { error: "Cash is paid to the teller at the booth, not online." };
   const route = current.routes.find((r) => r.id === trip.routeId);
   const company = current.companies.find((c) => c.id === route?.companyId);
   if (!route || !company) return { error: "This trip's route is missing from Trip Scheduling." };
   const taken = takenSeats(current, trip.id);
-  // Rows 1 and 2 are for senior citizens and PWDs (entry 43).
-  const priority = prioritySeats(tripSeating(current, trip).layout ?? undefined);
   for (const p of input.passengers) {
-    if (!p.passengerName.trim()) return { error: `Enter the passenger name for seat ${p.seatNo}.` };
-    if (taken.has(p.seatNo)) return { error: `Seat ${p.seatNo} was just sold. Pick another seat.` };
-    if (priority.has(p.seatNo) && p.fareType !== "Senior" && p.fareType !== "PWD") {
-      return { error: `Seat ${p.seatNo} is in rows 1 and 2, for senior citizens and PWDs only.` };
-    }
-    if (p.fareType !== "Adult" && !p.idNo.trim()) return { error: `Enter the ${p.fareType} ID number for seat ${p.seatNo}.` };
+    if (!p.passengerName.trim()) return { error: `Enter every passenger's name.` };
+    if (taken.has(p.seatNo)) return { error: "A seat was just sold. Set the passenger count again." };
+    if (p.fareType !== "Adult" && !p.idNo.trim()) return { error: `Enter the ID number of every ${p.fareType} passenger.` };
   }
   if (!input.paymentRef.trim()) return { error: `Enter the ${input.paymentMethod} reference number.` };
   const holdError = holdProblem(current, trip, input.passengers.map((p) => p.seatNo));
@@ -1173,16 +1226,12 @@ export function reserveOnline(
   if (!trip) return { error: "Trip not found." };
   const blockedReason = sellingBlock(current, trip, today) ?? reserveBlock(current, trip);
   if (blockedReason) return { error: blockedReason };
-  if (input.passengers.length === 0) return { error: "Pick at least one seat." };
+  if (input.passengers.length === 0) return { error: "Add at least one passenger." };
   const taken = takenSeats(current, trip.id);
-  const priority = prioritySeats(tripSeating(current, trip).layout ?? undefined);
   for (const p of input.passengers) {
-    if (!p.passengerName.trim()) return { error: `Enter the passenger name for seat ${p.seatNo}.` };
-    if (taken.has(p.seatNo)) return { error: `Seat ${p.seatNo} was just sold. Pick another seat.` };
-    if (priority.has(p.seatNo) && p.fareType !== "Senior" && p.fareType !== "PWD") {
-      return { error: `Seat ${p.seatNo} is in rows 1 and 2, for senior citizens and PWDs only.` };
-    }
-    if (p.fareType !== "Adult" && !p.idNo.trim()) return { error: `Enter the ${p.fareType} ID number for seat ${p.seatNo}.` };
+    if (!p.passengerName.trim()) return { error: `Enter every passenger's name.` };
+    if (taken.has(p.seatNo)) return { error: "A seat was just sold. Set the passenger count again." };
+    if (p.fareType !== "Adult" && !p.idNo.trim()) return { error: `Enter the ID number of every ${p.fareType} passenger.` };
   }
   const holdError = holdProblem(current, trip, input.passengers.map((p) => p.seatNo));
   if (holdError) return { error: holdError };
@@ -1712,9 +1761,15 @@ export function moveTicket(id: string, tripId: string, seatNo: number, reason: s
   if (toTrip.status === "Departed" || toTrip.status === "Cancelled") return `That trip is ${toTrip.status.toLowerCase()}.`;
   if (departurePassed(toTrip)) return "That trip's departure time has passed.";
   if (!reason.trim()) return "Enter the reason for the change.";
-  const { layout, blocked } = tripSeating(current, toTrip);
-  if (!layout || seatNo < 1 || seatNo > layout.seats) return "Select a seat.";
-  if (blocked.has(seatNo)) return `Seat ${seatNo} is blocked.`;
+  // No seat picking (entry 115): 0 takes the next open number on the trip.
+  if (tripId === ticket.tripId && !seatNo) return "The passenger is already on this trip.";
+  if (!seatNo) {
+    const [next] = freeSeatNos(current, toTrip, 1);
+    if (!next) return "That trip is sold out.";
+    seatNo = next;
+  }
+  const { max, blocked } = seatNumbers(current, toTrip);
+  if (seatNo < 1 || seatNo > max || blocked.has(seatNo)) return `Seat ${seatNo} isn't open on that trip.`;
   const holder = current.tickets.find(
     (t) => t.id !== id && t.tripId === tripId && t.seatNo === seatNo && t.status !== "Voided",
   );
@@ -1744,12 +1799,8 @@ export function ticketProblems(data: Db, today: string): TicketProblem[] {
     const trip = data.trips.find((t) => t.id === ticket.tripId);
     if (!trip || trip.date < today || trip.status === "Departed") continue;
     if (!canReachTrip(data, trip)) continue;
-    const { layout, blocked } = tripSeating(data, trip);
-    // Online seats on a trip with no unit yet get checked once the Operator Admin sets it.
-    if (!trip.busId && trip.status !== "Cancelled") continue;
+    // Passenger numbers renumber to fit on a unit change (entry 115), so only cancellations remain.
     if (trip.status === "Cancelled") problems.push({ ticket, trip, reason: "Trip cancelled" });
-    else if (!layout || ticket.seatNo > layout.seats) problems.push({ ticket, trip, reason: "Seat not on the assigned bus" });
-    else if (blocked.has(ticket.seatNo)) problems.push({ ticket, trip, reason: "Seat is blocked on the assigned bus" });
   }
   return problems;
 }

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { dismissAlert, seenAlerts, tripAlerts } from "@/lib/trip-alerts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
 import { CompanyLogo, CompanyMark } from "@/components/company-logo";
 import { BusIcon, CalendarIcon, PassengerIcon, PASSENGER_TONE, PinIcon } from "@/components/icons";
 import { PageTitle } from "@/components/page-title";
@@ -14,7 +13,6 @@ import { peso, properCase, todayManila } from "@/lib/format";
 import { groupHref, ticketHref } from "@/lib/paths";
 import { provinceOf, regionOf, REGIONS, type Region } from "@/lib/places";
 import { boothServes, floorShort } from "@/lib/booths";
-import { prioritySeats } from "@/lib/seat-layouts";
 import {
   bookOnline,
   cancelBooking,
@@ -24,14 +22,13 @@ import {
   reserveOnline,
   reservePayBy,
   computeFare,
-  heldByOthers,
-  holdSeat,
+  holdSeats,
   myHolds,
   passengerCancelPlan,
   releaseSeats,
   sellingBlock,
   sellingClosed,
-  takenSeats,
+  seatCapacity,
   ticketAvailability,
   tripCompanyId,
   tripSeating,
@@ -52,6 +49,8 @@ import { FARE_TYPES, type Db, type FareType, type Reservation, type Trip } from 
 // seat hold minutes), so nobody else can take them meanwhile.
 
 const STEPS = ["Route", "Trip", "Seats", "Passengers", "Payment"] as const;
+/** Steps shown in the bar. Seats (2) is skipped: no seat picking since entry 115. */
+const SHOWN_STEPS = [0, 1, 3, 4];
 const DAYS_AHEAD = 31; // book up to a month ahead
 // How many seats one booking can take (demo cap, like the bus lines' online booking limits).
 const MAX_SEATS = 10;
@@ -81,9 +80,7 @@ const timeOfDay = (time: string): TimeOfDay => {
 
 const placeOf = (description = "") => properCase(description.replace(/^PITX to /, ""));
 
-/** Senior citizens and PWDs can sit in rows 1 and 2. */
-const PRIORITY_TYPES: FareType[] = ["Senior", "PWD"];
-/** Order seats are given out to passenger types: priority rows first to seniors, then PWDs. */
+/** Order passengers are listed by type. No seat picking (entry 115), so no priority rows. */
 const ORDER: FareType[] = ["Adult", "Student", "Senior", "PWD"];
 
 function addDays(date: string, days: number) {
@@ -103,10 +100,10 @@ function time12(time: string) {
 
 const JUST_RESERVED = "pitx-just-reserved";
 
-/** Trips a passenger can still book on a date: a unit is set and selling hasn't closed. */
+/** Trips a passenger can still book on a date: confirmed and selling hasn't closed (entry 115: bus may follow). */
 function openTrips(db: Db, date: string): Trip[] {
   return db.trips
-    .filter((t) => t.date === date && t.busId && !t.stopSelling && !sellingClosed(db, t) && (t.status === "Scheduled" || t.status === "Boarding"))
+    .filter((t) => t.date === date && !t.stopSelling && !sellingClosed(db, t) && (t.status === "Scheduled" || t.status === "Boarding"))
     .sort((a, b) => a.time.localeCompare(b.time));
 }
 
@@ -288,7 +285,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
 
   const trip = db.trips.find((t) => t.id === tripId);
   const route = trip ? routeOf(trip.routeId) : undefined;
-  const seating = trip ? tripSeating(db, trip) : null;
   const block = trip ? sellingBlock(db, trip, today) : null;
   const holdUntil = trip ? myHolds(db, trip).at(0)?.until : undefined;
   // Cash is a reservation paid to the teller at the booth (entries 44 and 45).
@@ -304,11 +300,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   const fares = passengers.reduce((sum, p) => sum + fareOf(p), 0);
   const savings = passengers.length * regular - fares;
   const total = fares + passengers.length * insurance;
-  const seatList = passengers.map((p) => p.seatNo).sort((a, b) => a - b);
-  // Rows 1 and 2 are for seniors and PWDs (entry 43). Types still without a seat:
-  const priority = prioritySeats(seating?.layout ?? undefined);
-  const leftOf = (f: FareType) => counts[f] - passengers.filter((p) => p.fareType === f).length;
-  const priorityLeft = PRIORITY_TYPES.reduce((n, f) => n + Math.max(0, leftOf(f)), 0);
   // What still stops the passengers step (entry 54): the next button stays grey until it's null.
   const passengerProblem = step === 3 ? checkPassengers() : null;
 
@@ -343,12 +334,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     pickPlace(pick.place);
   }
 
-  /** Closes the seat pop-up and lets go of the seats picked in it. */
-  function closeSeats() {
-    changeTrip("");
-    setStep(1);
-  }
-
   function setName(seatNo: number, part: keyof Name, value: string) {
     const next = { ...(names[seatNo] ?? { first: "", middle: "", last: "" }), [part]: value };
     setNames((current) => ({ ...current, [seatNo]: next }));
@@ -369,33 +354,33 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     setError(null);
   }
 
-  function toggleSeat(seatNo: number) {
+  /**
+   * Choosing a trip holds as many seats as passengers (entry 115: no seat map), so nobody
+   * else can take them until paid or the hold runs out, then goes straight to Passengers.
+   */
+  function chooseTrip(id: string) {
+    if (tripId && tripId !== id) releaseSeats(tripId);
+    setTripId(id);
     setError(null);
-    if (passengers.some((p) => p.seatNo === seatNo)) {
-      releaseSeats(tripId, [seatNo]);
-      setPassengers((current) => current.filter((p) => p.seatNo !== seatNo));
-      return;
+    const result = holdSeats(id, count);
+    if (result.error || !result.seatNos) {
+      setPassengers([]);
+      return setError(result.error ?? "Could not hold the seats. Try again.");
     }
-    if (passengers.length >= count) {
-      return setError(
-        `You're booking for ${count} passenger${count === 1 ? "" : "s"}. Tap a picked seat to let it go, or go back to Route to add a passenger.`,
-      );
-    }
-    // A front-row seat goes to a senior or PWD; others to the next type still without a seat.
-    const fareType = priority.has(seatNo) ? PRIORITY_TYPES.find((f) => leftOf(f) > 0) : ORDER.find((f) => leftOf(f) > 0);
-    if (!fareType) {
-      return setError("Rows 1 and 2 are for senior citizens and PWDs only. Pick a seat further back, or add a senior or PWD passenger in step 1.");
-    }
-    const problem = holdSeat(tripId, seatNo);
-    if (problem) return setError(problem);
-    const name = passengers.length === 0 ? splitName(db.session?.name ?? "") : { first: "", middle: "", last: "" };
-    setNames((current) => ({ ...current, [seatNo]: name }));
-    setPassengers((current) => [...current, { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType, idNo: "" }]);
+    const types = ORDER.flatMap((f) => Array.from({ length: counts[f] }, () => f));
+    const nextNames: Record<number, Name> = {};
+    const list = result.seatNos.map((seatNo, i) => {
+      const name = i === 0 ? splitName(db.session?.name ?? "") : { first: "", middle: "", last: "" };
+      nextNames[seatNo] = name;
+      return { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType: types[i] ?? "Adult", idNo: "" };
+    });
+    setNames(nextNames);
+    setPassengers(list);
+    go(3);
   }
 
   /** Changes a passenger's type, keeping the counts in step 1 in line. Front rows stay senior or PWD. */
   function changeType(p: PassengerInput, f: FareType) {
-    if (priority.has(p.seatNo) && !PRIORITY_TYPES.includes(f)) return;
     setCounts((c) => ({ ...c, [p.fareType]: Math.max(0, c[p.fareType] - 1), [f]: c[f] + 1 }));
     edit(p.seatNo, { fareType: f, idNo: f === "Adult" ? "" : p.idNo });
   }
@@ -407,8 +392,8 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   function checkPassengers(): string | null {
     for (const p of passengers) {
       const n = names[p.seatNo];
-      if (!n?.first.trim() || !n?.last.trim()) return `Enter the first and last name for seat ${p.seatNo}.`;
-      if (p.fareType !== "Adult" && !p.idNo.trim()) return `Enter the ${FARE_INFO[p.fareType].idLabel} for seat ${p.seatNo}.`;
+      if (!n?.first.trim() || !n?.last.trim()) return `Enter the first and last name of passenger ${passengers.indexOf(p) + 1}.`;
+      if (p.fareType !== "Adult" && !p.idNo.trim()) return `Enter the ${FARE_INFO[p.fareType].idLabel} of passenger ${passengers.indexOf(p) + 1}.`;
     }
     if (!/^9\d{9}$/.test(nationalMobile(contact.mobile))) return "Enter a mobile number like 917 123 4567, for trip updates.";
     if (contact.email && !/^\S+@\S+\.\S+$/.test(contact.email.trim())) return "That email address doesn't look right.";
@@ -892,21 +877,17 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   const a = ticketAvailability(db, t);
                   const r = routeOf(t.routeId);
                   const c = companyOf(t);
-                  const capacity = tripSeating(db, t).layout?.seats ?? 0;
+                  const capacity = seatCapacity(db, t);
                   const soldOut = a.status !== "Available" && a.status !== "Last Few Seats";
                   const short = !soldOut && a.left < count;
                   const fill = capacity ? Math.round(((capacity - a.left) / capacity) * 100) : 0;
-                  const arrangement = tripSeating(db, t).layout?.label.match(/\d+x\d+/)?.[0];
+                  const arrangement = t.busId ? tripSeating(db, t).layout?.label.match(/\d+x\d+/)?.[0] : undefined;
                   return (
                     <button
                       key={t.id}
                       type="button"
                       disabled={soldOut || short}
-                      onClick={() => {
-                        changeTrip(t.id);
-                        setError(null);
-                        setStep(2);
-                      }}
+                      onClick={() => chooseTrip(t.id)}
                       className={`relative flex w-full min-w-0 gap-3 overflow-hidden rounded-xl border p-3 text-left disabled:cursor-not-allowed ${
                         a.status === "Sold Out"
                           ? "border-slate-300 bg-slate-200 text-slate-500"
@@ -936,7 +917,8 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                         </span>
                         <span className="block text-xs text-slate-600">
                           {classOf(t)}
-                          {arrangement ? ` (${arrangement} seats)` : ""} · {t.bay || "Bay to follow"}
+                          {arrangement ? ` (${arrangement} seats)` : ""} · {t.busId ? "" : "Bus to follow · "}
+                          {t.bay || "Bay to follow"}
                         </span>
                         <span className="flex items-center gap-2 text-xs">
                           <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200">
@@ -945,9 +927,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           <span className={short ? "font-semibold text-red-700" : a.status === "Last Few Seats" ? "font-semibold text-amber-700" : "text-slate-600"}>
                             {a.status === "Sold Out"
                               ? "0 seats left"
-                              : t.busId && !tripSeating(db, t).layout
-                                ? "Not on sale yet: seat count to follow"
-                                : soldOut
+                              : soldOut
                               ? a.status
                               : short
                                 ? `Only ${a.left} left, you need ${count}`
@@ -969,104 +949,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
             </section>
           )}
 
-          {/* Step 3: seats, in a pop-up over the trip list (entry 54) */}
-          {step === 2 && trip && (
-            <div
-              className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Pick seats"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) closeSeats();
-              }}
-            >
-              <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-                <div className="flex items-start gap-3 bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
-                  <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-white p-1">
-                    <CompanyLogo company={companyOf(trip)} className="h-full w-full text-xs font-bold text-brand" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">
-                      PITX <span aria-hidden>→</span> {placeOf(route?.description)} · {time12(trip.time)}
-                    </p>
-                    <p className="truncate text-xs opacity-80">
-                      {dayLabel(trip.date, { weekday: "short", month: "short", day: "numeric" })} · {properCase(companyOf(trip)?.name)} ·{" "}
-                      {classOf(trip)} · {trip.bay || "Bay to follow"}
-                    </p>
-                  </div>
-                  {/* The hold timer sits in the header so the seat map never jumps (entry 105). */}
-                  {holdUntil && passengers.length > 0 && <HoldPill seconds={secondsLeft} />}
-                  <button type="button" aria-label="Close" onClick={closeSeats} className="px-1 text-2xl leading-none text-white/80 hover:text-white">
-                    ×
-                  </button>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                  <p className="mb-1 text-center text-sm font-semibold">
-                    <span className={passengers.length === count ? "text-green-700" : "text-slate-700"}>
-                      {passengers.length} / {count} seat{count === 1 ? "" : "s"} picked
-                    </span>
-                  </p>
-                  <p className="mb-3 text-center text-xs text-slate-500">
-                    Tap a seat to pick it, tap again to let it go. Rows 1 and 2 are for senior citizens and PWDs.
-                  </p>
-                  {block && <p className="mb-3 text-center text-sm text-red-700">{block}</p>}
-                  {error && (
-                    <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                      {error}
-                    </p>
-                  )}
-                  {seating?.layout ? (
-                    <BusSeatPlan
-                      layout={seating.layout}
-                      taken={takenSeats(db, trip.id)}
-                      blocked={seating.blocked}
-                      held={heldByOthers(db, trip)}
-                      selected={passengers.map((p) => p.seatNo)}
-                      priority={priority}
-                      priorityOpen={priorityLeft > 0}
-                      onSelect={toggleSeat}
-                    />
-                  ) : (
-                    <p className="text-sm text-slate-500">This bus&apos;s seat plan isn&apos;t set up yet.</p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                    {seatList.length ? (
-                      seatList.map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          aria-label={`Let go of seat ${n}`}
-                          onClick={() => toggleSeat(n)}
-                          className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-dark"
-                        >
-                          Seat {n} <span aria-hidden>×</span>
-                        </button>
-                      ))
-                    ) : (
-                      <span className="text-xs text-slate-500">No seats picked yet</span>
-                    )}
-                    {passengers.length > 0 && <span className="ml-auto text-sm font-semibold text-brand">{peso(total)}</span>}
-                  </div>
-                  <button type="button" onClick={closeSeats} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={passengers.length < count || Boolean(block)}
-                    onClick={() => go(3)}
-                    className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
-                  >
-                    {passengers.length < count
-                      ? `Pick ${count - passengers.length} more seat${count - passengers.length === 1 ? "" : "s"}`
-                      : "Confirm seats →"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Step 4: passengers and discounts */}
           {step >= 3 && holdUntil && passengers.length > 0 && <HoldBanner seconds={secondsLeft} rounded />}
 
@@ -1083,9 +965,8 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 .map((p, index) => (
                   <fieldset key={p.seatNo} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                     <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">
-                      Passenger {index + 1} · Seat {p.seatNo}
+                      Passenger {index + 1}
                       {index === 0 ? " · Primary booker" : ""}
-                      {seatSide(seating?.layout, p.seatNo) ? ` (${seatSide(seating?.layout, p.seatNo)})` : ""}
                     </legend>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <label>
@@ -1113,8 +994,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                               key={f}
                               type="button"
                               aria-pressed={p.fareType === f}
-                              disabled={priority.has(p.seatNo) && !PRIORITY_TYPES.includes(f)}
-                              title={priority.has(p.seatNo) && !PRIORITY_TYPES.includes(f) ? "Rows 1 and 2 are for senior citizens and PWDs only" : undefined}
                               onClick={() => changeType(p, f)}
                               className={`rounded-lg border p-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${p.fareType === f ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-200 hover:border-brand"}`}
                             >
@@ -1266,12 +1145,9 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
               <button
                 type="button"
                 className="font-semibold underline"
-                onClick={() => {
-                  setPassengers([]);
-                  go(2);
-                }}
+                onClick={() => chooseTrip(tripId)}
               >
-                Pick seats again
+                Hold seats again
               </button>
             </div>
           )}
@@ -1283,7 +1159,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 <div className="min-w-0 basis-full text-sm sm:basis-auto sm:flex-1">
                   <p className="flex justify-between gap-2 font-semibold">
                     <span className="truncate">
-                      {passengers.length === 0 ? "No seats picked yet" : `Seat${seatList.length === 1 ? "" : "s"} ${seatList.join(", ")}`}
+                      {passengers.length === 0 ? "No seats held" : `${passengers.length} seat${passengers.length === 1 ? "" : "s"}, free seating`}
                     </span>
                     {passengers.length > 0 && (
                       <span className="shrink-0">
@@ -1308,7 +1184,11 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 <button
                   type="button"
                   onClick={() => {
-                    if (step === 2) changeTrip("");
+                    // No seat step (entry 115): back from Passengers lets go of the seats.
+                    if (step === 3) {
+                      changeTrip("");
+                      return go(1);
+                    }
                     go(step - 1);
                   }}
                   className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">
@@ -1327,11 +1207,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     }}
                     className="flex-1 rounded-lg bg-brand px-5 py-2.5 sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
                   >
-                    {step === 2
-                      ? passengers.length < count
-                        ? `Pick ${count - passengers.length} more seat${count - passengers.length === 1 ? "" : "s"}`
-                        : "Continue"
-                      : "Go to payment"}
+                    Go to payment
                   </button>
                 ) : (
                   wallet === "Cash" ? (
@@ -1366,7 +1242,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
 function Stepper({ step, onGo }: { step: number; onGo: (i: number) => void }) {
   return (
     <ol className="flex items-center gap-1 overflow-x-auto text-xs sm:text-sm">
-      {STEPS.map((label, i) => (
+      {SHOWN_STEPS.map((i, shown) => ({ i, shown, label: STEPS[i] })).map(({ i, shown, label }) => (
         <li key={label} className="flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -1382,11 +1258,11 @@ function Stepper({ step, onGo }: { step: number; onGo: (i: number) => void }) {
                 i === step ? "bg-white text-brand" : i < step ? "bg-brand text-white" : "bg-slate-200 text-slate-500"
               }`}
             >
-              {i < step ? "✓" : i + 1}
+              {i < step ? "✓" : shown + 1}
             </span>
             {label}
           </button>
-          {i < STEPS.length - 1 && <span className="h-px w-3 bg-slate-300 sm:w-6" />}
+          {shown < SHOWN_STEPS.length - 1 && <span className="h-px w-3 bg-slate-300 sm:w-6" />}
         </li>
       ))}
     </ol>
@@ -1460,25 +1336,6 @@ function HoldBanner({ seconds, rounded = false }: { seconds: number; rounded?: b
         . Finish your booking before time runs out.
       </span>
     </div>
-  );
-}
-
-/** Compact seats-held timer for the seat picker header (entry 105). Red in the last 2 minutes. */
-function HoldPill({ seconds }: { seconds: number }) {
-  const low = seconds < 120;
-  return (
-    <span
-      role="timer"
-      aria-label={`Seats held for ${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`}
-      title="Your seats are held. Finish your booking before time runs out."
-      className={`flex shrink-0 items-center gap-1.5 self-center rounded-full px-2.5 py-1 text-sm font-bold tabular-nums text-white ${low ? "bg-red-600" : "bg-green-600"}`}
-    >
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-        <circle cx="12" cy="13" r="8" />
-        <path d="M12 9v4l2.5 2M9.5 2.5h5" />
-      </svg>
-      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
-    </span>
   );
 }
 
@@ -1611,7 +1468,7 @@ function OrderSummary({
             <li key={p.seatNo} className="py-2">
               <div className="flex justify-between">
                 <span className="font-semibold">
-                  Seat {p.seatNo} · {p.passengerName || "No name yet"}
+                  {p.passengerName || "No name yet"}
                 </span>
                 <span>{peso(regular)}</span>
               </div>

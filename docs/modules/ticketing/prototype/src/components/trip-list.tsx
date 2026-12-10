@@ -194,7 +194,7 @@ export function TripList({ min, max }: { min?: string; max?: string } = {}) {
                     </td>
                     <td className="px-3 py-2">{routeName(route?.description ?? "")}</td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      {bus ? `${bus.plateNo}${bus.aircon ? " · Aircon" : ""}` : "Not set"}
+                      {bus ? `${bus.plateNo}${bus.aircon ? " · Aircon" : ""}` : "Bus to follow"}
                     </td>
                     <td className="px-3 py-2">{trip.bay}</td>
                     <td className="px-3 py-2 text-right">{route ? peso(computeFare(route, "Adult")) : "-"}</td>
@@ -204,7 +204,7 @@ export function TripList({ min, max }: { min?: string; max?: string } = {}) {
                     <td className="px-3 py-2 whitespace-nowrap">
                       {availability ? (
                         <>
-                          <span className="mr-2 font-semibold tabular-nums">{trip.busId ? availability.left : "-"}</span>
+                          <span className="mr-2 font-semibold tabular-nums">{availability.left}</span>
                           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[availability.status]}`}>
                             {availability.status}
                           </span>

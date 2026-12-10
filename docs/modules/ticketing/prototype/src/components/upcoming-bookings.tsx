@@ -16,7 +16,7 @@ export function UpcomingBookings({ db, today, picked, onPick }: { db: Db; today:
     const onDay = trips.filter((t) => t.date === date);
     const ids = new Set(onDay.map((t) => t.id));
     const sold = db.tickets.filter((t) => ids.has(t.tripId) && t.status !== "Voided");
-    const seats = onDay.reduce((n, t) => n + (t.busId ? seatCapacity(db, t) : 0), 0);
+    const seats = onDay.reduce((n, t) => n + seatCapacity(db, t), 0);
     return { date, trips: onDay.length, seats, sold: sold.length, online: sold.filter((t) => t.source === "Online").length };
   });
   const total = days.reduce((n, d) => n + d.sold, 0);

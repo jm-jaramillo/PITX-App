@@ -48,7 +48,7 @@ export function companyReport(db: Db, trips: Trip[], tickets: Ticket[]): Company
   for (const trip of trips) {
     const hit = lineFor(trip);
     if (!hit) continue;
-    const seats = trip.busId ? seatCapacity(db, trip) : 0;
+    const seats = seatCapacity(db, trip);
     for (const x of [hit.c, hit.r]) {
       x.trips++;
       x.seats += seats;

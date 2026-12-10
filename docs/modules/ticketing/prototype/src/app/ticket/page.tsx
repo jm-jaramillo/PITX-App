@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { BoardingPass } from "@/components/boarding-pass";
 import { InvoiceEmail } from "@/components/invoice-email";
-import { SeatMap } from "@/components/seat-map";
 import { dateTimeManila, peso, properCase } from "@/lib/format";
 import { canAccess } from "@/lib/roles";
 import {
@@ -22,7 +21,7 @@ import {
   takenSeats,
   ticketCompany,
   transferOptions,
-  tripSeating,
+  seatCapacity,
   useDb,
   tellerBlock,
 } from "@/lib/store";
@@ -43,7 +42,6 @@ function TicketDetail() {
   const id = useSearchParams().get("id") ?? "";
   const [panel, setPanel] = useState<Panel>("none");
   const [moveTripId, setMoveTripId] = useState("");
-  const [moveSeat, setMoveSeat] = useState(0);
   const [reason, setReason] = useState("");
   const [category, setCategory] = useState("");
   const [password, setPassword] = useState("");
@@ -74,14 +72,12 @@ function TicketDetail() {
   const options = transferOptions(db, ticket);
   // A cancelled current trip isn't an option, so fall back to the next open trip.
   const target = options.find((t) => t.id === (moveTripId || ticket.tripId)) ?? options[0];
-  const seating = target ? tripSeating(db, target) : null;
-  const taken = target ? takenSeats(db, target.id) : new Set<number>();
+  const openSeats = target ? Math.max(0, seatCapacity(db, target) - takenSeats(db, target.id).size) : 0;
   const log = db.audit.filter((a) => a.ticketId === ticket.id).slice().reverse();
 
   function open(next: Panel) {
     setPanel(panel === next ? "none" : next);
     setMoveTripId("");
-    setMoveSeat(0);
     setReason("");
     setCategory("");
     setPassword("");
@@ -159,7 +155,7 @@ function TicketDetail() {
         )}
         {canMove && (
           <button className="rounded border border-slate-300 px-4 py-2 text-sm" onClick={() => open("move")}>
-            Change seat or trip
+            Transfer trip
           </button>
         )}
         {canManage && ticket.printed && !reprint.block && !reprintPending && (
@@ -195,17 +191,16 @@ function TicketDetail() {
           className="no-print space-y-3 rounded-lg border border-slate-200 bg-white p-4"
           onSubmit={(e) => {
             e.preventDefault();
-            finish(moveTicket(ticket.id, target?.id ?? "", moveSeat, reason));
+            finish(moveTicket(ticket.id, target?.id ?? "", 0, reason));
           }}
         >
-          <h2 className="text-sm font-semibold">Change seat or transfer to another trip</h2>
+          <h2 className="text-sm font-semibold">Transfer to another trip</h2>
           <label>
             Trip
             <select
               value={target?.id ?? ""}
               onChange={(e) => {
                 setMoveTripId(e.target.value);
-                setMoveSeat(0);
               }}
             >
               {options.map((t) => (
@@ -216,16 +211,10 @@ function TicketDetail() {
               ))}
             </select>
           </label>
-          {target && seating?.layout ? (
-            <SeatMap
-              layout={seating.layout}
-              taken={taken}
-              blocked={seating.blocked}
-              selected={[moveSeat]}
-              onSelect={setMoveSeat}
-            />
-          ) : (
-            <p className="text-sm text-slate-500">No unit set on this trip yet, so seats aren&apos;t available.</p>
+          {target && target.id !== ticket.tripId && (
+            <p className="text-sm text-slate-600">
+              {openSeats} seat{openSeats === 1 ? "" : "s"} open on this trip. Free seating, so no seat to pick.
+            </p>
           )}
           <label>
             Reason

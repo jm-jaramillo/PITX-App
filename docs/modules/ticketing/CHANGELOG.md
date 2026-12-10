@@ -27,6 +27,7 @@ newest first. Migrations are listed with the entry that added them.
 | Users | PITX Admin, PITX Cashier, Operator Admin, Teller, Passenger (9 Nov review, entry 18) |
 | Ticket status | Reserved (paid), Boarded, Voided. Picked but unpaid seats are held, not sold (entry 18) |
 | Seat layouts | The 8 diagrams in "PTX. OPS. Seat Configuration" (2026-10-27), the same ones Trip Scheduling uses |
+| Seat selection | None (entry 115). Free seating, sold by count: 36 seats until the plate is set, then the bus's own seat count |
 | Database | The shared PITX project, `ticketing` schema linked to JM's `core` layer (entry 9, replacing entry 6's separate project). See [database/](database/) |
 | Source of truth for operators, plates, destinations | `core`. Ticketing keeps only ticket code, PTU/TIN, bus type and fares |
 | Demo data | Dev only, and hidden everywhere unless `settings.demo_mode` is on |
@@ -36,6 +37,26 @@ Still to agree with the other owners: the trip feed functions, the new `teller` 
 sections 2 and 3).
 
 ---
+
+## 115 · No seat selection: sell by count, 36 until the bus is set (10 Dec)
+
+Asked: "remove the seat selection. problem is we cant sell seats unless we have the seat configuration. but we dont know the bus. so maybe sell the tickets not in seat selection for the smallest bus, ie 36 seater. then will be available instantly as soon as its a confirmed trip in ticketing module. then, if they updated the plate number (and became a 50 seater bus), then its ok we just open more seats."
+
+| Before | Now |
+|---|---|
+| Seat map at the counter and online; passenger picks a seat | No seat map. Teller sets **How many passengers?** (− / +); passenger picks a trip and goes straight to Passengers |
+| No bus or no seat count = On Hold, not on sale | On sale as soon as the trip is confirmed, as a **36-seater** (`BASE_SEATS`), with **Bus to follow** |
+| Seat count from the bus layout only | Plate set: the bus's own seat count (less CR / blocked seats). A 50 or 66-seater opens the extra seats right away |
+| Rows 1 and 2 for seniors and PWDs only | Dropped with the seat map. Fare type (Senior, PWD, Student) and ID check stay |
+| Change seat or trip | **Transfer trip** only; the passenger takes the next open number on the new trip |
+
+- **Holds still work:** the count holds that many seats for the seat-hold time, so two tellers or an online buyer can't oversell.
+- **Smaller bus:** if the plate set has fewer seats than already sold, it is refused with how many to move first. If they fit, ticket numbers above the new size are renumbered (no seat numbers anyway).
+- **Tickets keep an internal number** (1, 2, 3...) for the manifest and pass. The counter and online screens show passengers as 1, 2, 3, not seats.
+- Online step bar is now Route, Trip, Passengers, Payment.
+- Reports, availability board, trip list and dashboard now count 36 seats for trips with no bus yet.
+- **Open:** the 36 base is an assumption (smallest provincial bus). Confirm with Terminal Ops. Boarding pass and manifest still print the internal number under "Seat"; relabel if free seating is final.
+- Checked in the browser (demo data): no-bus trip sold at 34 of 36 open with Bus to follow; same trip after setting a 66-seater showed 64 of 66. Online booking held the seat and went straight to Passengers. Typecheck and lint pass. Database tests not rerun (no SQL change).
 
 ## 114 · Live trips for operator logins (genesis.ops) (8 Dec)
 

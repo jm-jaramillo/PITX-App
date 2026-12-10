@@ -142,7 +142,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
           bus: db.buses.find((b) => b.id === t.busId),
           look: BOARD[status],
           soldOut,
-          seats: soldOut ? "Sold Out" : !t.busId ? "Bus to follow" : status === "On-Hold" ? "-" : left,
+          seats: soldOut ? "Sold Out" : status === "On-Hold" ? "-" : left,
         };
       });
 
@@ -214,7 +214,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
                       </span>
                       <span className="min-w-0 leading-tight">
                         <span className="block truncate text-sm font-bold">{company?.code}</span>
-                        <span className="block text-[11px] font-semibold text-slate-600">{bus ? (bus.aircon ? "A/C" : "Ordinary") : "-"}</span>
+                        <span className="block text-[11px] font-semibold text-slate-600">{bus ? (bus.aircon ? "A/C" : "Ordinary") : "Bus to follow"}</span>
                       </span>
                     </span>
                     <span className="text-sm font-bold tabular-nums" style={{ color: soldOut ? look.color : "#14145a" }}>
@@ -254,7 +254,7 @@ export function AvailabilityBoard({ db }: { db: Db }) {
                               <span className="truncate">{company?.code}</span>
                             </div>
                           </td>
-                          <td className="px-1">{bus ? (bus.aircon ? "A/C" : "Ord") : "-"}</td>
+                          <td className="px-1">{bus ? (bus.aircon ? "A/C" : "Ord") : "TBA"}</td>
                           <td className="px-1 tabular-nums" style={{ color: soldOut ? look.color : "#14145a" }}>
                             {time12(t.time)}
                           </td>

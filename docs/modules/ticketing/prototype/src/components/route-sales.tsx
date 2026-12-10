@@ -35,7 +35,7 @@ export function routeSales(db: Db, from: string, to: string): RouteSale[] {
     };
     const sold = db.tickets.filter((t) => t.tripId === trip.id && t.status !== "Voided");
     row.trips++;
-    row.seats += trip.busId ? seatCapacity(db, trip) : 0;
+    row.seats += seatCapacity(db, trip);
     row.tickets += sold.length;
     row.revenue += sold.reduce((sum, t) => sum + t.fare, 0);
     rows.set(trip.routeId, row);

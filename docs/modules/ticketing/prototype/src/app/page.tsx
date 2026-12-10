@@ -36,7 +36,7 @@ export default function OverviewPage() {
 
   // Seat sales against actual revenue, first on the page (entry 69): seats sold over seats on
   // trips with a unit, and the fares taken over the full-fare value of those seats.
-  const running = trips.filter((t) => t.status !== "Cancelled" && t.busId);
+  const running = trips.filter((t) => t.status !== "Cancelled");
   const runningIds = new Set(running.map((t) => t.id));
   // Open seats only count on trips still to leave, like POS and the availability board (entry 72).
   // Empty seats on trips that already left went unsold.

@@ -4,8 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { InfoTip } from "@/components/info-tip";
 import { OpenCounter } from "@/components/open-counter";
-import { SeatMap } from "@/components/seat-map";
-import { prioritySeats } from "@/lib/seat-layouts";
+import { PassengerCount } from "@/components/passenger-count";
 import { peso, todayManila } from "@/lib/format";
 import { addDays } from "@/lib/seed";
 
@@ -23,7 +22,7 @@ import {
   computeFare,
   counterOpenedToday,
   heldByOthers,
-  holdSeat,
+  holdSeats,
   issueTickets,
   myHolds,
   releaseSeats,
@@ -34,7 +33,6 @@ import {
   tellerBlock,
   takenSeats,
   ticketAvailability,
-  tripSeating,
   useDb,
   type PassengerInput,
 } from "@/lib/store";
@@ -88,7 +86,6 @@ function Pos() {
     .filter((t) => TIME_RANGES[timeRange](Number(t.time.slice(0, 2))));
   const trip = trips.find((t) => t.id === tripId);
   const route = db.routes.find((r) => r.id === trip?.routeId);
-  const seating = trip ? tripSeating(db, trip) : null;
   const capacity = trip ? seatCapacity(db, trip) : 0;
   const taken = trip ? takenSeats(db, trip.id) : new Set<number>();
   const block = trip ? sellingBlock(db, trip, today) : null;
@@ -100,25 +97,30 @@ function Pos() {
   const received = Number(tendered);
   const change = tendered && received >= total ? received - total : null;
   const canCharge = Boolean(db.session?.counterId);
-  // Rows 1 and 2 are for senior citizens and PWDs (entry 44), same as online.
-  const priority = prioritySeats(seating?.layout ?? undefined);
+  // Seats open to this teller: not sold, not held by someone else (entry 115: no seat map).
+  const openSeats = trip ? Math.max(0, capacity - taken.size - held.size) : 0;
 
-  // Picking a seat holds it for everyone else (other tellers, online buyers) until paid.
-  function toggleSeat(seatNo: number) {
+  // Setting the count holds that many seats for everyone else (other tellers, online buyers) until paid.
+  function setCount(count: number) {
     setError(null);
-    if (passengers.some((p) => p.seatNo === seatNo)) {
-      releaseSeats(tripId, [seatNo]);
-      setPassengers((current) => current.filter((p) => p.seatNo !== seatNo));
+    if (count <= 0) {
+      releaseSeats(tripId);
+      setPassengers([]);
       return;
     }
-    const problem = holdSeat(tripId, seatNo);
-    if (problem) {
-      setError(problem);
+    const result = holdSeats(tripId, count);
+    if (result.error || !result.seatNos) {
+      setError(result.error ?? "Could not hold the seats.");
       return;
     }
     if (passengers.length === 0) setStartedAt(new Date().toISOString());
-    const fareType: FareType = priority.has(seatNo) ? "Senior" : "Adult";
-    setPassengers((current) => [...current, { seatNo, passengerName: "", contactNo: "", email: "", fareType, idNo: "" }]);
+    const nos = result.seatNos;
+    setPassengers((current) => [
+      ...current.filter((p) => nos.includes(p.seatNo)),
+      ...nos
+        .filter((n) => !current.some((p) => p.seatNo === n))
+        .map((seatNo) => ({ seatNo, passengerName: "", contactNo: "", email: "", fareType: "Adult" as FareType, idNo: "" })),
+    ]);
   }
 
   function changeTrip(next: string) {
@@ -220,7 +222,13 @@ function Pos() {
                       <span>Trip {trip.tripNo}</span>
                     </>
                   ) : (
-                    <span>Bus not set yet. The operator sets the unit in Trip Scheduling.</span>
+                    <>
+                      <span>
+                        <b>Bus to follow</b>, selling {capacity} seats until the plate is set
+                      </span>
+                      <span>{trip.bay || "Bay to follow"}</span>
+                      <span>Trip {trip.tripNo}</span>
+                    </>
                   );
                 })()}
               </p>
@@ -266,7 +274,7 @@ function Pos() {
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Trip">
                 {trips.map((t) => {
                   const on = trip?.id === t.id;
-                  const a = t.busId ? ticketAvailability(db, t) : null;
+                  const a = ticketAvailability(db, t);
                   return (
                     <button
                       key={t.id}
@@ -278,7 +286,7 @@ function Pos() {
                       <span className="block text-2xl font-bold tabular-nums leading-tight">{time12(t.time)}</span>
                       <span className="block truncate text-sm font-semibold">{destinationOf(t.routeId)}</span>
                       <span className={`block text-xs ${on ? "text-white/80" : a && a.status !== "Available" ? "font-semibold text-amber-700" : "text-slate-500"}`}>
-                        {a ? `${a.left} seats left${a.status === "Available" ? "" : ` · ${a.status}`}` : "Seat plan not set"}
+                        {`${a.left} seats left${a.status === "Available" ? "" : ` · ${a.status}`}${t.busId ? "" : " · bus to follow"}`}
                       </span>
                     </button>
                   );
@@ -294,36 +302,29 @@ function Pos() {
           )}
 
           <div className="rounded-lg border border-slate-200 bg-white p-4">
-            <h2 className="mb-3 text-sm font-semibold">
-              Seat map {trip && trip.busId ? `· ${capacity - taken.size} of ${capacity} open` : ""} · pick one or more
-              seats
-            </h2>
-            {seating?.layout ? (
-              <SeatMap
+            <h2 className="mb-3 text-sm font-semibold">How many passengers?</h2>
+            {trip ? (
+              <PassengerCount
                 touch
-                layout={seating.layout}
-                taken={taken}
-                blocked={seating.blocked}
-                held={held}
-                priority={priority}
-                selected={passengers.map((p) => p.seatNo)}
-                onSelect={toggleSeat}
+                count={passengers.length}
+                open={openSeats}
+                capacity={capacity}
+                busSet={Boolean(trip.busId)}
+                onChange={setCount}
               />
             ) : (
-              <p className="text-sm text-slate-500">
-                {trip ? "The seat map appears once the operator sets the unit in Trip Scheduling." : "Select a trip to see its seats."}
-              </p>
+              <p className="text-sm text-slate-500">Select a trip first.</p>
             )}
           </div>
 
         </div>
 
         <form noValidate onSubmit={submit} className="h-fit space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-          {passengers.length === 0 && <p className="text-sm text-slate-500">Select a seat to start.</p>}
+          {passengers.length === 0 && <p className="text-sm text-slate-500">Set the number of passengers to start.</p>}
           {passengers.length > 0 && holdUntil && (
             <p className="text-xs text-slate-600">
               Seats held for you until {new Date(holdUntil).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" })}.
-              Nobody else can pick them until then.
+              Nobody else can take them until then.
             </p>
           )}
           {passengers.length > 0 && (
@@ -340,31 +341,28 @@ function Pos() {
               </div>
               <div className="rounded border border-slate-200">
                 <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] gap-2 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <span>Seat</span>
+                  <span>#</span>
                   <span>Passenger name</span>
                   <span>Fare type</span>
                   <span className="text-right">Fare</span>
                 </div>
-                {passengers.map((p) => (
+                {passengers.map((p, i) => (
                   <div key={p.seatNo} className="border-b border-slate-100 px-2 py-1.5 last:border-b-0">
                     <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] items-center gap-2">
-                      <span className="text-sm font-bold" title={priority.has(p.seatNo) ? "Priority seating (senior / PWD)" : undefined}>
-                        {p.seatNo}
-                        {priority.has(p.seatNo) ? <span className="ml-0.5 text-violet-700">★</span> : null}
-                      </span>
+                      <span className="text-sm font-bold">{i + 1}</span>
                       <input
-                        aria-label={`Seat ${p.seatNo} passenger name`}
+                        aria-label={`Passenger ${i + 1} name`}
                         className="!py-1.5"
                         value={p.passengerName}
                         onChange={(e) => editPassenger(p.seatNo, { passengerName: e.target.value })}
                       />
                       <select
-                        aria-label={`Seat ${p.seatNo} fare type`}
+                        aria-label={`Passenger ${i + 1} fare type`}
                         className="!py-1.5"
                         value={p.fareType}
                         onChange={(e) => editPassenger(p.seatNo, { fareType: e.target.value as FareType })}
                       >
-                        {FARE_TYPES.filter((ft) => !priority.has(p.seatNo) || ft === "Senior" || ft === "PWD").map((ft) => (
+                        {FARE_TYPES.map((ft) => (
                           <option key={ft} value={ft}>
                             {fareLabel(ft)}
                           </option>
@@ -376,7 +374,7 @@ function Pos() {
                       <div className="mt-1 grid grid-cols-[3rem_1fr] gap-2">
                         <span />
                         <input
-                          aria-label={`Seat ${p.seatNo} ${p.fareType} ID no.`}
+                          aria-label={`Passenger ${i + 1} ${p.fareType} ID no.`}
                           placeholder={`${p.fareType} ID no.`}
                           className="!py-1.5"
                           value={p.idNo}
@@ -387,7 +385,6 @@ function Pos() {
                   </div>
                 ))}
               </div>
-              {passengers.some((p) => priority.has(p.seatNo)) && <p className="text-[11px] text-slate-500">★ Priority seating (senior / PWD)</p>}
             </>
           )}
           <label>
