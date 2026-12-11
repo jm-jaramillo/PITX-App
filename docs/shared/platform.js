@@ -49,7 +49,7 @@ export function landingFor(profile) {
  * page. Redirects to login (or to the user's landing page) when not, and
  * resolves with the profile when the page may proceed.
  */
-export async function guardPage(requiredRole) {
+export async function guardPage(requiredRole, { allowIncompleteProfile = false } = {}) {
   const profile = await getProfile();
 
   if (!profile) {
@@ -60,7 +60,42 @@ export async function guardPage(requiredRole) {
     location.replace(landingFor(profile));
     return null;
   }
+  // A bus operator must complete the company profile before using any module
+  // page. The profile page itself passes allowIncompleteProfile.
+  if (profile.role === "operator" && !allowIncompleteProfile) {
+    const { complete } = await getOperatorProfileStatus(profile);
+    if (!complete) {
+      location.replace(new URL("modules/trip-scheduling/operator-profile.html?setup=1", ROOT_URL).href);
+      return null;
+    }
+  }
   return profile;
+}
+
+/**
+ * Required fields for an operator's company profile: Operator name, company
+ * owner, and at least one contact person with a name and contact number.
+ * Works on an operator_profiles row (or null).
+ */
+export function isOperatorProfileComplete(row) {
+  if (!row) return false;
+  const has = (v) => typeof v === "string" && v.trim() !== "";
+  const contacts = Array.isArray(row.contacts) ? row.contacts : [];
+  return (
+    has(row.company_name) &&
+    has(row.company_owner) &&
+    contacts.some((c) => has(c?.name) && has(c?.number))
+  );
+}
+
+/** { complete, isNew } for an operator: isNew means no profile has been saved at all. */
+export async function getOperatorProfileStatus(profile) {
+  const { data } = await supabase
+    .from("operator_profiles")
+    .select("company_name, company_owner, contacts")
+    .eq("operator_id", profile.id)
+    .maybeSingle();
+  return { complete: isOperatorProfileComplete(data), isNew: !data };
 }
 
 export async function signOut() {

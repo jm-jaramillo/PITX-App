@@ -3,6 +3,12 @@
 Changes to `docs/shared/`, `supabase/functions/` and `core` migrations.
 Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 
+## 2026-12-11 - Operator profile completion gate (@jm-jaramillo)
+- `platform.js`: `guardPage(role, { allowIncompleteProfile })` redirects an operator with an
+  incomplete company profile to the profile page; new exports `isOperatorProfileComplete` and
+  `getOperatorProfileStatus`. `index.html` shows an Operator Profile card and locks module
+  cards until the profile is complete. See Trip Scheduling CHANGELOG 144.
+
 ## 2026-12-09 - `public.bays`: redevelopment layout, 2F and GF (@Jcbllanto16; @jm-jaramillo please review)
 - Migration `202612091000_terminal-operating-system_redevelopment_bays.sql` (applied). It follows
   drawings PTX.FM.OPS 109 and 110.

@@ -126,6 +126,7 @@
       </div>
 
       <div class="hidden" id="message"></div>
+      <p class="hint hidden" id="setup-banner"></p>
       <p class="hint hidden" id="change-banner"></p>
 
       <form class="card grid grid-2" id="profile-form">
@@ -204,9 +205,10 @@
         showMessage,
         escapeHtml,
         initials,
+        isOperatorProfileComplete,
       } from "./assets/app.js";
 
-      const profile = await guardPage("operator");
+      const profile = await guardPage("operator", { allowIncompleteProfile: true });
       if (!profile) throw new Error("unauthorised");
       renderNav(profile);
 
@@ -228,8 +230,22 @@
       let pendingLogoFile = null;
       let existingLogoPath = null;
 
+      const setupMode = new URLSearchParams(location.search).has("setup");
       renderContacts();
       await load();
+      {
+        const { data: row } = await supabase
+          .from("operator_profiles")
+          .select("company_name, company_owner, contacts")
+          .eq("operator_id", profile.id)
+          .maybeSingle();
+        if (!isOperatorProfileComplete(row)) {
+          const el = document.getElementById("setup-banner");
+          el.textContent =
+            "Welcome! Please complete your profile before using the other modules: add your Operator name, Company owner and at least one contact person (name and contact number).";
+          el.className = "hint";
+        }
+      }
       document
         .getElementById("profile-form")
         .addEventListener("submit", save);
@@ -443,6 +459,16 @@
           return;
         }
 
+        const vals = (id) => document.getElementById(id).value.trim();
+        if (!vals("company_name") || !vals("company_owner")) {
+          showMessage("message", "Operator and Company owner are required.");
+          return;
+        }
+        if (!namedContacts.some((c) => c.name && c.number)) {
+          showMessage("message", "Add at least one contact person with a name and contact number.");
+          return;
+        }
+
         const saveBtn = document.getElementById("save-btn");
         saveBtn.disabled = true;
         saveBtn.textContent = "Saving…";
@@ -500,6 +526,9 @@
             : "Profile saved.",
           "ok"
         );
+        if (setupMode && isOperatorProfileComplete(values)) {
+          setTimeout(() => location.replace("../../index.html"), 1200);
+        }
       }
     </script>
   </body>

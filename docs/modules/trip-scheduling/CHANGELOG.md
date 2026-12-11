@@ -5117,3 +5117,17 @@ carry a plate, the rest show "Needs plate". Per day: 18-33 trips, 17-28 operator
 14-30 destinations, 13-21 different times; no trip without a bay.
 
 ---
+
+### 144. Operator profile completion after login (11 Dec)
+
+- Portal (`index.html`): operators get an **Operator Profile** card. Until the profile is
+  complete the module cards show "Locked", a banner prompts completion, and a brand-new
+  operator (no profile saved) is sent straight to the profile page after login.
+- A profile counts as complete with Operator, Company owner and at least one contact person
+  with name and contact number (`isOperatorProfileComplete` in `shared/platform.js`).
+- `guardPage("operator")` now redirects an incomplete operator to
+  `operator-profile.html?setup=1`; the profile page opts out with `allowIncompleteProfile`.
+  The profile form enforces the same required fields and returns to the portal on completion.
+- No database change.
+
+---
