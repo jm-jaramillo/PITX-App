@@ -73,8 +73,8 @@ export async function guardPage(requiredRole, { allowIncompleteProfile = false }
 }
 
 /**
- * Required fields for an operator's company profile: Operator name, company
- * owner, and at least one contact person with a name and contact number.
+ * Required fields for an operator's company profile: Operator name and at
+ * least one contact person with a name and contact number.
  * Works on an operator_profiles row (or null).
  */
 export function isOperatorProfileComplete(row) {
@@ -83,7 +83,6 @@ export function isOperatorProfileComplete(row) {
   const contacts = Array.isArray(row.contacts) ? row.contacts : [];
   return (
     has(row.company_name) &&
-    has(row.company_owner) &&
     contacts.some((c) => has(c?.name) && has(c?.number))
   );
 }
@@ -92,7 +91,7 @@ export function isOperatorProfileComplete(row) {
 export async function getOperatorProfileStatus(profile) {
   const { data } = await supabase
     .from("operator_profiles")
-    .select("company_name, company_owner, contacts")
+    .select("company_name, contacts")
     .eq("operator_id", profile.id)
     .maybeSingle();
   return { complete: isOperatorProfileComplete(data), isNew: !data };

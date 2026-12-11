@@ -3,6 +3,10 @@
 Changes to `docs/shared/`, `supabase/functions/` and `core` migrations.
 Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 
+## 2026-12-11 - Profile completion: Company owner optional (@jm-jaramillo)
+- `platform.js`: `isOperatorProfileComplete` no longer requires `company_owner`; `index.html`
+  banner text updated. See Trip Scheduling CHANGELOG 145.
+
 ## 2026-12-11 - Hold-to-show password on the sign-in page (@jm-jaramillo)
 - `docs/login.html`: an eye button inside the Password field shows the password only while it is
   held down (mouse, touch or pen; Space/Enter held on the keyboard). It returns to dots on release,

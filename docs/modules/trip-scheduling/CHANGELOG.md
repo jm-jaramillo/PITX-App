@@ -5131,3 +5131,11 @@ carry a plate, the rest show "Needs plate". Per day: 18-33 trips, 17-28 operator
 - No database change.
 
 ---
+
+### 145. Company owner no longer required for a complete profile (11 Dec)
+
+- A complete operator profile now needs only Operator and at least one contact person with
+  name and contact number. Company owner stays on the form as an optional field. Updated in
+  `isOperatorProfileComplete`, the profile form's check, and the portal and setup banners.
+
+---

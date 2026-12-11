@@ -236,13 +236,13 @@
       {
         const { data: row } = await supabase
           .from("operator_profiles")
-          .select("company_name, company_owner, contacts")
+          .select("company_name, contacts")
           .eq("operator_id", profile.id)
           .maybeSingle();
         if (!isOperatorProfileComplete(row)) {
           const el = document.getElementById("setup-banner");
           el.textContent =
-            "Welcome! Please complete your profile before using the other modules: add your Operator name, Company owner and at least one contact person (name and contact number).";
+            "Welcome! Please complete your profile before using the other modules: add your Operator name and at least one contact person (name and contact number).";
           el.className = "hint";
         }
       }
@@ -460,8 +460,8 @@
         }
 
         const vals = (id) => document.getElementById(id).value.trim();
-        if (!vals("company_name") || !vals("company_owner")) {
-          showMessage("message", "Operator and Company owner are required.");
+        if (!vals("company_name")) {
+          showMessage("message", "Operator is required.");
           return;
         }
         if (!namedContacts.some((c) => c.name && c.number)) {
