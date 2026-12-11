@@ -9,6 +9,9 @@ Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
   pointer cancel, losing focus, switching window or tab, and on submit. The long-press menu and text
   selection are suppressed so touch devices behave. Applies to every role. Page-local styles and script
   only; nothing in `shared/` changed.
+- Follow-up (same day): the eye button was 4px too low and stuck out of the bottom edge of the box. It is now
+  26px, centred inside the field, with the shared button transform/shadow disabled so it no longer shifts
+  on hover or press.
 
 ## 2026-12-11 - Operator profile completion gate (@jm-jaramillo)
 - `platform.js`: `guardPage(role, { allowIncompleteProfile })` redirects an operator with an

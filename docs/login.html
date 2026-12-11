@@ -14,14 +14,20 @@
     <style>
       /* hold-to-reveal password: the eye button sits inside the field */
       .password-wrap { position: relative; width: 100%; }
-      .password-wrap input { width: 100%; box-sizing: border-box; padding-right: 46px; }
+      .password-wrap input { display: block; width: 100%; box-sizing: border-box; padding-right: 40px; }
       .password-peek {
         position: absolute;
-        top: 50%;
-        right: 6px;
-        transform: translateY(-50%);
-        width: 36px;
-        height: 36px;
+        top: 0;
+        bottom: 0;
+        right: 5px;
+        margin: auto 0;
+        transform: none !important;
+        transition: background-color 0.13s, color 0.13s;
+        box-shadow: none !important;
+        width: 26px;
+        height: 26px;
+        min-width: 0;
+        min-height: 0;
         padding: 0;
         display: flex;
         align-items: center;
@@ -38,7 +44,7 @@
       }
       .password-peek:hover { background: var(--ground-alt, #f3f4f6); }
       .password-peek.is-held { background: var(--blue-wash, #e8eefc); color: var(--blue-ink, #1f3b8f); }
-      .password-peek svg { width: 20px; height: 20px; pointer-events: none; }
+      .password-peek svg { width: 18px; height: 18px; pointer-events: none; }
     </style>
   </head>
   <body>
