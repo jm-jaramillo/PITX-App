@@ -11,6 +11,35 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="shared/styles.css" />
+    <style>
+      /* hold-to-reveal password: the eye button sits inside the field */
+      .password-wrap { position: relative; width: 100%; }
+      .password-wrap input { width: 100%; box-sizing: border-box; padding-right: 46px; }
+      .password-peek {
+        position: absolute;
+        top: 50%;
+        right: 6px;
+        transform: translateY(-50%);
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--label, #6b7280);
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+        -webkit-touch-callout: none;
+      }
+      .password-peek:hover { background: var(--ground-alt, #f3f4f6); }
+      .password-peek.is-held { background: var(--blue-wash, #e8eefc); color: var(--blue-ink, #1f3b8f); }
+      .password-peek svg { width: 20px; height: 20px; pointer-events: none; }
+    </style>
   </head>
   <body>
     <main class="login-page">
@@ -32,13 +61,24 @@
 
           <div class="field">
             <label for="password">Password</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-            />
+            <div class="password-wrap">
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                class="password-peek"
+                id="password-peek"
+                aria-label="Hold to show password"
+                title="Hold to show password"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
 
           <p class="inline-error hidden" id="login-error"></p>
@@ -77,6 +117,43 @@
     <script type="module">
       import { supabase, usernameToEmail, getProfile, landingFor } from "./shared/platform.js";
       import { SUPABASE_URL } from "./shared/config.js";
+
+      // Hold-to-show password: the password is visible only while the eye button
+      // is pressed (mouse, touch or pen; or Space/Enter held on the keyboard) and
+      // goes back to dots the moment it is released, the pointer leaves, the
+      // field loses focus or the window is switched away from.
+      (() => {
+        const input = document.getElementById("password");
+        const peek = document.getElementById("password-peek");
+        const show = () => {
+          input.type = "text";
+          peek.classList.add("is-held");
+        };
+        const hide = () => {
+          input.type = "password";
+          peek.classList.remove("is-held");
+        };
+        peek.addEventListener("pointerdown", (e) => {
+          e.preventDefault(); // keep focus in the field; no text selection or long-press menu
+          peek.setPointerCapture?.(e.pointerId);
+          show();
+        });
+        ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"].forEach((t) =>
+          peek.addEventListener(t, hide)
+        );
+        peek.addEventListener("keydown", (e) => {
+          if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+            e.preventDefault();
+            show();
+          }
+        });
+        peek.addEventListener("keyup", hide);
+        peek.addEventListener("blur", hide);
+        peek.addEventListener("contextmenu", (e) => e.preventDefault());
+        window.addEventListener("blur", hide);
+        document.addEventListener("visibilitychange", hide);
+        document.getElementById("login-form").addEventListener("submit", hide, true);
+      })();
 
       const form = document.getElementById("login-form");
       const errorEl = document.getElementById("login-error");
