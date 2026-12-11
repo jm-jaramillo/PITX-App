@@ -38,6 +38,25 @@ sections 2 and 3).
 
 ---
 
+## 116 · "Seat" relabeled to "Pax No." (11 Dec)
+
+Asked: "Yes, relabel" (follow-up to entry 115's open item).
+
+| Where | Before | Now |
+|---|---|---|
+| Boarding pass | Seat | **Pax No.** |
+| Manifest (screen and print) | Seat | **Pax No.** |
+| Reports, ticket list | Seat | **Pax No.** |
+| Excel export (Ticket Sales) | Seat | **Pax No** |
+| Gate scan result | "Valid. Seat N" | "Valid. Pax No. N" |
+| Online receipts and My Trips | Seat N | Pax No. N |
+| Online basket | Seat selection: Free | Seating: **Free seating** |
+| Boarding pass badge (senior / PWD) | Priority seat · rows 1 and 2 | **Priority boarding** |
+
+- The number is the same internal passenger number (1, 2, 3...). Free seating, so it's not a seat.
+- Operator seat marks (blocked seats) are unchanged; they still lower the seat count.
+- Typecheck and lint pass. Database tests not rerun (no SQL change).
+
 ## 115 · No seat selection: sell by count, 36 until the bus is set (10 Dec)
 
 Asked: "remove the seat selection. problem is we cant sell seats unless we have the seat configuration. but we dont know the bus. so maybe sell the tickets not in seat selection for the smallest bus, ie 36 seater. then will be available instantly as soon as its a confirmed trip in ticketing module. then, if they updated the plate number (and became a 50 seater bus), then its ok we just open more seats."
@@ -55,7 +74,7 @@ Asked: "remove the seat selection. problem is we cant sell seats unless we have 
 - **Tickets keep an internal number** (1, 2, 3...) for the manifest and pass. The counter and online screens show passengers as 1, 2, 3, not seats.
 - Online step bar is now Route, Trip, Passengers, Payment.
 - Reports, availability board, trip list and dashboard now count 36 seats for trips with no bus yet.
-- **Open:** the 36 base is an assumption (smallest provincial bus). Confirm with Terminal Ops. Boarding pass and manifest still print the internal number under "Seat"; relabel if free seating is final.
+- **Open:** the 36 base is an assumption (smallest provincial bus). Confirm with Terminal Ops. Boarding pass and manifest relabel done in entry 116.
 - Checked in the browser (demo data): no-bus trip sold at 34 of 36 open with Bus to follow; same trip after setting a 66-seater showed 64 of 66. Online booking held the seat and went straight to Passengers. Typecheck and lint pass. Database tests not rerun (no SQL change).
 
 ## 114 · Live trips for operator logins (genesis.ops) (8 Dec)

@@ -1846,7 +1846,7 @@ export function validateTicket(code: string, today: string): ValidationResult {
         : { ...entry(current, "Boarded", `${boarded.ticketNo}, ${trip.tripNo}`, { ticketId: boarded.id }), by: "Automated gate" },
     ],
   });
-  return { ok: true, message: `Valid. Seat ${boarded.seatNo}, boarding at bay ${trip.bay || "-"}.`, ticket: boarded };
+  return { ok: true, message: `Valid. Pax No. ${boarded.seatNo}, boarding at bay ${trip.bay || "-"}.`, ticket: boarded };
 }
 
 export function setBoarded(id: string, boarded: boolean) {

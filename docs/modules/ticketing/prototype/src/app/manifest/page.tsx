@@ -112,7 +112,7 @@ export default function ManifestPage() {
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Seat</th>
+                  <th className="px-3 py-2">Pax No.</th>
                   <th className="px-3 py-2">Passenger</th>
                   <th className="px-3 py-2">Ticket No.</th>
                   <th className="px-3 py-2">Passenger type</th>

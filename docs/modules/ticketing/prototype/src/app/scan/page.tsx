@@ -171,7 +171,7 @@ export default function ScanPage() {
           )}
           {latest.result.ticket && (
             <p className="mt-2 text-sm text-white/90">
-              {latest.result.ticket.passengerName} · Seat {latest.result.ticket.seatNo}
+              {latest.result.ticket.passengerName} · Pax No. {latest.result.ticket.seatNo}
               {latest.trip ? ` · ${latest.trip}` : ""}
               <br />
               <span className="font-mono">{latest.result.ticket.ticketNo}</span>

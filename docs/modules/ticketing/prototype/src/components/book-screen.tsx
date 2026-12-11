@@ -1488,8 +1488,8 @@ function OrderSummary({
           ))}
       </ul>
       <div className="flex justify-between text-xs text-slate-500">
-        <span>Seat selection</span>
-        <span className="font-semibold text-green-700">Free</span>
+        <span>Seating</span>
+        <span className="font-semibold text-green-700">Free seating</span>
       </div>
       {savings > 0 && (
         <div className="flex justify-between text-sm font-semibold text-green-700">
@@ -1559,7 +1559,7 @@ function ReservationCard({ db, r, now }: { db: Db; r: Reservation; now: number }
             </span>
           </span>
           <span className="block truncate text-xs text-slate-600">
-            {properCase(company?.name)} · Seat {r.passengers.map((p) => p.seatNo).join(", ")} ·{" "}
+            {properCase(company?.name)} · Pax No. {r.passengers.map((p) => p.seatNo).join(", ")} ·{" "}
             {r.passengers.map((p) => p.passengerName).join(", ")}
           </span>
           <span className="block text-xs text-slate-500">
@@ -1670,7 +1670,7 @@ function MyTrips({
                         <span className={`shrink-0 rounded px-1.5 text-[11px] font-semibold ${tone}`}>{ticket.status === "Voided" ? "Refunded" : ticket.status}</span>
                       </span>
                       <span className="block truncate text-xs text-slate-600">
-                        {properCase(company?.name)} · Seat {ticket.seatNo} · {ticket.passengerName}
+                        {properCase(company?.name)} · Pax No. {ticket.seatNo} · {ticket.passengerName}
                       </span>
                       <span className="block text-xs text-slate-500">
                         {ticket.bookingRef ?? ticket.ticketNo} · {trip?.bay || "Bay to follow"} · {peso(ticket.fare)}{" "}

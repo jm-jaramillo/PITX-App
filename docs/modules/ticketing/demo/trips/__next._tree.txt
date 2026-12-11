@@ -2,4 +2,4 @@
 :HL["https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"trips","h":96,"c":"$Q2"}]]
-0:{"b":"q3IugzE-LXjg8eeTf9Fq7","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"HYSfg-2X0zSkn48GYK3Et","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

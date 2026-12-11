@@ -123,7 +123,7 @@ export async function downloadTicketingReport(db: Db, options: ExportOptions, pi
   sheet.getCell("A1").font = { bold: true, size: 14 };
   const header = sheet.addRow([
     "No", "Trip Date", "Trip Time", "Trip No", "Company", "Route Group", "Route", "Boarding Gate", "Plate No", "Ticket No",
-    "Booking Ref", "Source", "Seat", "Passenger", "Passenger Type", "Fare", "Payment Mode", "Status", "Username", "Counter",
+    "Booking Ref", "Source", "Pax No", "Passenger", "Passenger Type", "Fare", "Payment Mode", "Status", "Username", "Counter",
     "Transaction Date", "Transaction Time", "Void Reason", "Refund", "Reprints",
   ]);
   header.font = { bold: true, color: { argb: "FFFFFFFF" } };

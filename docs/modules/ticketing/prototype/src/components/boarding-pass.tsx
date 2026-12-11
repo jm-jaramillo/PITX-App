@@ -173,7 +173,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
           <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
             {ticket.fareType === "Adult" ? "Regular fare" : ticket.fareType === "Senior" ? "Senior citizen" : ticket.fareType}
           </span>
-          {priority && <span className="rounded-md bg-violet-600 px-2.5 py-1 text-xs font-bold text-white">Priority seat · rows 1 and 2</span>}
+          {priority && <span className="rounded-md bg-violet-600 px-2.5 py-1 text-xs font-bold text-white">Priority boarding</span>}
         </div>
 
         <Tear />
@@ -191,7 +191,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
             {bus?.bodyNo || "-"}
             <span className="block text-[11px] font-normal text-slate-500">Plate {bus?.plateNo ?? "-"}</span>
           </Field>
-          <Field label="Seat">
+          <Field label="Pax No.">
             <span className="text-2xl font-black leading-none">{ticket.seatNo}</span>
           </Field>
           <Field label="Fare">{peso(ticket.fare)}</Field>

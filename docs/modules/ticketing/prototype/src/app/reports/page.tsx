@@ -454,7 +454,7 @@ export default function ReportsPage() {
                   {isAdmin && <th className={th}>Operator</th>}
                   <th className={th}>Route</th>
                   <th className={th}>Trip</th>
-                  <th className={th}>Seat</th>
+                  <th className={th}>Pax No.</th>
                   <th className={th}>Passenger type</th>
                   <th className={th}>Fare</th>
                   <th className={th}>Payment mode</th>
