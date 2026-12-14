@@ -3,6 +3,13 @@
 Changes to `docs/shared/`, `supabase/functions/` and `core` migrations.
 Newest first. Owners: @jm-jaramillo @Jcbllanto16 @victoriaronald
 
+## 2026-12-14 - `tos-device`: `/bay` takes the bay camera plate (@Jcbllanto16)
+- `supabase/functions/tos-device/index.ts`: `POST /bay` now takes `plate` (text, or `null` when the bay is
+  empty) and optional `confidence` instead of `occupied`, because every bay now has a plate camera instead
+  of a presence sensor. Deployed as version 3 (`verify_jwt = false` as before). Needs the TOS migration
+  `202612141700_terminal-operating-system_bay_plate_cameras.sql` (applied). See the TOS CHANGELOG,
+  "Bay plate cameras replace bay sensors".
+
 ## 2026-12-11 - Profile completion: Company owner optional (@jm-jaramillo)
 - `platform.js`: `isOperatorProfileComplete` no longer requires `company_owner`; `index.html`
   banner text updated. See Trip Scheduling CHANGELOG 145.
