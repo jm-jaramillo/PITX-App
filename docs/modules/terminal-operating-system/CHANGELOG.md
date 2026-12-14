@@ -939,3 +939,54 @@ floor with each bay coloured by whether a bus can use it.
   - If the bus is not on the map yet, the page says where it is booked instead.
 - Gate and bay monitoring stays on Gate monitor and Bay display. Asset version `20261209-15`.
 - **Map view, long plate numbers (same day):** a bus with a long number in place of a plate (such as a 12–15 digit MV file number) gets its type stepped down just enough for the whole number to show in its bus, instead of being cut off. Asset version `20261209-16`.
+
+## Bay display: Provincial and Commuter bays (10 Dec 2026)
+
+Only provincial buses are ticketed and scheduled, so only they pass the TOS
+entrance barrier, their bay (for boarding) and the exit barrier. The floor plan
+still has every bay, so the display can now show one service at a time.
+
+- **New chips on Bay display:** *All bays*, *Provincial* and *Commuter*, each with
+  its number of bays. The polish pass below puts them in the display's top bar.
+  - The choice uses each bay's service from Devices & rules › Bays. Arrival bays
+    count as provincial; modern jeepney bays and city bus bays count as commuter.
+  - Gates and floors with no bays of that service are hidden (for example, Commuter
+    on the 2nd floor shows only Gate 3, bays 8–11). *Free now*, the gate counts and
+    the footer count only the bays shown.
+  - The choice is kept in the link (`bay-display.html?service=provincial`), so a
+    screen can be set to one service. With no `service`, all bays show as before.
+- Gate headings now say *Commuter* for commuter boarding bays (they said *Long haul*).
+- Page script only; `tos.js` is unchanged.
+- **Tested** locally with the real bay list and sample buses: all three choices on
+  both floors, single-gate view, and the link.
+
+## Polish pass: Bay display and TOS look (10 Dec 2026)
+
+Asked for a slicker look, starting with the new Provincial / Commuter choice.
+
+- **Bay display, service switch in the top bar:** *All bays / Provincial / Commuter*
+  is now a switch in the blue bar beside the floor name, so the service shown is
+  clear at a glance. The title no longer repeats it.
+- **Bay display, controls:** *Floor* and *Gate* are switches in a slim bar under the
+  top bar, with a shorter legend beside them (*Free*, *Due in 15 min*, *Bus in bay*,
+  *Not booked*, *Tap a bay for details*). *Show sample data* and *Full screen* moved
+  up next to the live indicator. The crowded row of buttons under the display is gone.
+- **Bay display, full screen:** the floor and gate switches are hidden, and the
+  service switch shows only the chosen service, as a label.
+- **Bay display, gates:** each gate has a light header (gate name, its use, and
+  *N of M free* in green, grey when none is free) instead of a second blue bar.
+  The gate tag on the platform shows only the gate name, and *Arrival · Arrival*
+  is no longer repeated. The *Sample data* tag is shorter.
+- **Bay display, phones:** switches stay on one line, and each gate drawing keeps a
+  readable size and scrolls sideways inside its card instead of shrinking.
+- **All TOS pages, live indicator:** the *Live · updated* badge shared a class
+  name with Gate monitor's two-column layout, which bent it out of shape. The
+  layout now uses its own class (`tos-split`), so the badge is a neat single line
+  everywhere.
+- **Passenger board chips:** hover and keyboard focus styles.
+- Element ids and data attributes the page script uses are unchanged
+  (`#services`, `#floors`, `#parts`, `#sample`, `#full`, `data-svc/floor/part`).
+- **Tested** locally with sample buses at 1600 x 900 and phone width (375 px): all
+  three services, both floors, single-gate view and the bay panel, with no
+  sideways page scroll; Gate monitor layout at both sizes.
+- Released together with the Provincial / Commuter switch above. Asset version `20261209-17`.

@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-16" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-17" />
   </head>
   <body>
     <div class="app-shell">
@@ -22,45 +22,45 @@
             <div>
               <p class="eyebrow">Terminal Operations &middot; Bays</p>
               <h1>Bay display</h1>
-              <p class="subtle">
-                Each floor drawn as on the redevelopment drawings, then gate by gate with every bay's bus
-                from Trip Scheduling. Made for a screen at the gates and ramps; updates by itself.
-              </p>
+              <p class="subtle">Every bay and its bus, gate by gate. Made for screens at the gates and ramps; updates by itself.</p>
             </div>
-            <div class="tos-head-right"><span id="live"></span></div>
+            <div class="tos-head-right">
+              <span id="live"></span>
+              <button type="button" class="btn-outline tos-btn-sm" id="sample" aria-pressed="false">Show sample data</button>
+              <button type="button" class="btn-outline tos-btn-sm" id="full">Full screen</button>
+            </div>
           </div>
 
           <div class="hidden" id="message"></div>
           <div class="tos-sign" id="sign">
             <div class="tos-sign-top">
               <div class="tos-sign-ttl" id="ttl">Bays</div>
-              <div class="tos-sign-sample hidden" id="sampleTag">Sample data · not real buses</div>
+              <div class="tos-seg is-dark" role="group" aria-label="Service" id="services"></div>
+              <div class="tos-sign-sample hidden" id="sampleTag" title="Made-up buses for showing the display, not real trips">Sample data</div>
               <div class="tos-sign-free" id="free"></div>
               <div class="tos-sign-clock"><small>Time now</small><span id="clock">--:--</span></div>
             </div>
-            <div class="tos-sign-legend">
-              <span><i class="b-free"></i>Free</span>
-              <span><i class="b-soon"></i>Bus due within 15 min</span>
-              <span><i class="b-occ"></i>Bus in bay</span>
-              <span><i class="b-idle"></i>Not used for bookings · no sensor yet</span>
-              <span class="note">Each gate drawn as on the plan · time in a bay: when its bus leaves (in use) or arrives · tap a bay for more</span>
+            <div class="tos-sign-bar">
+              <div class="tos-seg" role="group" aria-label="Floor" id="floors"></div>
+              <div class="tos-seg" role="group" aria-label="Part of the floor" id="parts"></div>
+              <div class="tos-sign-legend">
+                <span><i class="b-free"></i>Free</span>
+                <span><i class="b-soon"></i>Due in 15 min</span>
+                <span><i class="b-occ"></i>Bus in bay</span>
+                <span><i class="b-idle"></i>Not booked</span>
+                <span class="note">Tap a bay for details</span>
+              </div>
             </div>
             <div class="tos-sign-bay hidden" id="bayinfo"></div>
             <div class="tos-lay" id="lay"></div>
             <div class="tos-sign-foot" id="foot"></div>
-          </div>
-          <div class="tos-sign-tools">
-            <div class="tos-board-tabs" role="group" aria-label="Floor" id="floors"></div>
-            <div class="tos-board-tabs" role="group" aria-label="Part of the floor" id="parts"></div>
-            <button type="button" class="btn-outline" id="sample" aria-pressed="false">Show sample data</button>
-            <button type="button" class="btn-outline" id="full">Full screen</button>
           </div>
         </main>
       </div>
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-16";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-17";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -90,6 +90,12 @@
       let floor = q.get("floor");
       let part = q.get("gate"); // e.g. "Gate 1": only that gate's bays, larger
       const here = q.get("here"); // e.g. "Gate 1": shows "You are here"
+      // ?service=provincial|commuter: only that service's bays (Devices & rules › Bays).
+      // Only provincial buses are ticketed and scheduled, so only they pass the TOS barriers.
+      const SERVICES = { provincial: "Provincial", commuter: "Commuter" };
+      let service = SERVICES[q.get("service")] ? q.get("service") : null;
+      const svcOf = (b) => (b.service === "commuter" ? "commuter" : "provincial");
+      const inService = (b) => !service || svcOf(b) === service;
       // ?sample=1: made-up buses on the new bays, only on this screen (nothing is saved).
       let sample = q.get("sample") === "1";
       let sampleBase = null;
@@ -106,6 +112,18 @@
         else url.searchParams.delete(k);
         history.replaceState(null, "", url);
       };
+      // Service switch (All bays / Provincial / Commuter) in the display's top bar.
+      const svcEl = document.getElementById("services");
+      svcEl.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-svc]");
+        if (!b) return;
+        service = b.dataset.svc || null;
+        part = null;
+        pickedBay = null;
+        setParam("service", service);
+        setParam("gate", null);
+        render();
+      });
       document.getElementById("floors").addEventListener("click", (e) => {
         const b = e.target.closest("button[data-floor]");
         if (!b) return;
@@ -248,14 +266,27 @@
         sb.setAttribute("aria-pressed", String(sample));
         sb.textContent = sample ? "Show live data" : "Show sample data";
 
-        const floors = Object.keys(PLANS).filter((f) => M.bays.some((b) => b.floor === f));
+        const planBays = M.bays.filter((b) => b.floor && b.pos != null);
+        svcEl.innerHTML = [`<button type="button" data-svc="" aria-pressed="${!service}">All bays</button>`]
+          .concat(Object.entries(SERVICES).map(([k, label]) =>
+            `<button type="button" data-svc="${k}" aria-pressed="${k === service}">${label}<small>${planBays.filter((b) => svcOf(b) === k).length}</small></button>`))
+          .join("");
+
+        const floors = Object.keys(PLANS).filter((f) => M.bays.some((b) => b.floor === f && inService(b)));
         if (!floors.length) {
-          document.getElementById("lay").innerHTML = `<p class="tos-board-empty">No bays have a floor yet. Set floors on Devices &amp; rules › Bays.</p>`;
+          document.getElementById("floors").innerHTML = "";
+          document.getElementById("parts").innerHTML = "";
+          document.getElementById("free").innerHTML = "";
+          document.getElementById("bayinfo").classList.add("hidden");
+          document.getElementById("foot").textContent = "";
+          document.getElementById("lay").innerHTML = service
+            ? `<p class="tos-board-empty">No ${SERVICES[service].toLowerCase()} bays on the floor plan. Set each bay's service on Devices &amp; rules › Bays.</p>`
+            : `<p class="tos-board-empty">No bays have a floor yet. Set floors on Devices &amp; rules › Bays.</p>`;
           return;
         }
         if (!floors.includes(floor)) floor = floors.includes("GF") ? "GF" : floors[0];
         const P = PLANS[floor];
-        const all = M.bays.filter((b) => b.floor === floor && b.pos != null).sort((a, c) => a.pos - c.pos);
+        const all = M.bays.filter((b) => b.floor === floor && b.pos != null && inService(b)).sort((a, c) => a.pos - c.pos);
         const gateOf = (b) => (b.gate || "").replace(new RegExp(`^${floor}\\s+`), "");
         const parts = [...new Set(all.map(gateOf).filter(Boolean))];
         if (part && !parts.includes(part)) part = null;
@@ -286,6 +317,7 @@
         states.forEach((s) => s.k in counts && counts[s.k]++);
         document.getElementById("foot").textContent =
           `${counts.occ} in use · ${counts.soon} bus${counts.soon === 1 ? "" : "es"} due · ${counts.free} free` +
+          (service ? ` · ${SERVICES[service].toLowerCase()} bays only` : "") +
           (sample ? " · SAMPLE DATA: made-up buses for showing the display, not real trips" : ` · bays not yet reporting a sensor are shown from the gate readings`) +
           (onOldBays(now) ? ` · ${onOldBays(now)} trip${onOldBays(now) === 1 ? " is" : "s are"} still booked on the old bays today (see Bay timeline)` : "");
       }
@@ -328,11 +360,12 @@
         return `<div class="vg-wrap${groups.length === 1 ? " is-one" : ""}">${groups
           .map(({ g, bays: list }) => {
             const info = P.gates.find((x) => x.name === g);
-            const kinds = [...new Set(list.map((b) => KIND[b.kind] || "Bays"))].join(" & ");
+            const kinds = [...new Set(list.map((b) => (b.kind === "boarding" && svcOf(b) === "commuter" ? "Commuter" : KIND[b.kind] || "Bays")))].join(" & ");
             const open = list.filter((b) => states.get(b.id).k === "free").length;
-            return `<section class="vg-gate"><header class="vg-head"><b>${escapeHtml(g)}</b><span>${escapeHtml([info?.sub, kinds].filter(Boolean).join(" · "))}</span>${
+            const sub = kinds.toLowerCase() === (info?.sub || "").toLowerCase() ? kinds : [info?.sub, kinds].filter(Boolean).join(" · ");
+            return `<section class="vg-gate"><header class="vg-head"><b>${escapeHtml(g)}</b><span>${escapeHtml(sub)}</span>${
               here && here === g ? `<em class="lay-here">You are here</em>` : ""
-            }<span class="vg-count">${open} of ${list.length} free</span></header>${gateSvg(P, g, list, states, now)}</section>`;
+            }<span class="vg-count${open ? "" : " is-none"}"><strong>${open}</strong> of ${list.length} free</span></header>${gateSvg(P, g, list, states, now)}</section>`;
           })
           .join("")}</div>`;
       }
@@ -355,8 +388,8 @@
         let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" class="tos-gplan" role="img" aria-label="${escapeHtml(g)} bays">`;
         // Platform with the gate on it.
         s += `<rect class="gp-plat" x="0" y="0" width="${W}" height="${PLAT}" rx="4"/><line class="gp-edge" x1="0" y1="${PLAT}" x2="${W}" y2="${PLAT}"/>`;
-        const gl = `${g}${info ? ` · ${info.sub}` : ""}`;
-        const gw = 24 + gl.length * 7.4;
+        const gl = g;
+        const gw = 28 + gl.length * 7.6;
         s += `<g class="gp-gate"><rect x="${W / 2 - gw / 2}" y="4" width="${gw}" height="${PLAT - 8}" rx="4"/><text x="${W / 2}" y="${PLAT / 2 + 4}">${escapeHtml(gl)}</text></g>`;
         s += `<text class="gp-note" x="10" y="${PLAT / 2 + 4}">PASSENGER PLATFORM</text>`;
         if (here && here === g) s += `<text class="gp-here" x="${W - 10}" y="${PLAT / 2 + 4}">▼ You are here</text>`;
