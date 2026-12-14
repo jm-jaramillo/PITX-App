@@ -1129,3 +1129,21 @@ The menu had ten items. It now has five, and no page or feature was removed:
   Gates & bays at that floor and gate, and the whole-floor strip highlights the picked gate.
   No new console errors.
 - Asset version `20261209-22`.
+
+## Gates set from Devices & rules (14 Dec 2026)
+
+- **Devices & rules › Bays** now decides which bays each gate serves, and both Layout tabs
+  follow it. A new **Gates on the floor plan** panel lists each floor's gates in bay order
+  with their bays and bay count. Change a gate's **last bay** (for example GF Gate 1 ends at
+  bay 8 instead of 13) and, after a confirmation, the bays at the boundary move to the next
+  gate (GF 9–13 go to GF Gate 2), or back the other way. Each gate keeps at least one bay.
+- Each bay in the list also has a **Gate** box, to move a single bay. If that splits a gate
+  into two runs, the panel says so and the layout draws each run as its own band.
+- Terminal & roads and Gates & bays redraw from the same gate, and Trip Scheduling's gate
+  balancing (`pick_balanced_bay`, `utilization_by_gate`) uses it too.
+- New function `tos_set_bay_gates(bays[], gate)` (staff only) in
+  `202612141500_terminal-operating-system_bay_gate.sql`.
+- **Tested** locally: GF Gate 1 set to 8 bays showed 8 bays under Gate 1 and 22 under Gate 2
+  on both Layout tabs; setting it back to 13 restored them; a number past the next gate is
+  refused with a message; moving one 2nd-floor bay showed the split note.
+- No asset change; pages stay on asset version `20261209-22`.

@@ -340,14 +340,17 @@
             : `<button type="button" class="btn-primary" data-bay-on="${b.id}"${bayBusy ? " disabled" : ""}>Put in service</button>`;
         };
         const floors = [...new Set(bays.map((b) => b.floor).filter(Boolean))].sort();
+        const gates = [...new Set(bays.map((b) => b.gate).filter(Boolean))].sort((a, c) => a.localeCompare(c, undefined, { numeric: true }));
         document.getElementById("bays").innerHTML =
           `<datalist id="floor-list">${floors.map((f) => `<option value="${escapeHtml(f)}"></option>`).join("")}</datalist>` +
+          `<datalist id="gate-list">${gates.map((g) => `<option value="${escapeHtml(g)}"></option>`).join("")}</datalist>` +
+          gateRunsHtml() +
           Object.entries(groups)
           .map(([gate, list]) => {
             const n = list.filter((b) => b.active).length;
             const com = list.filter((b) => b.service === "commuter").length;
             return `<p class="section-head" style="margin: 14px 16px 6px">${escapeHtml(gate)} <span class="subtle">&middot; ${n} of ${list.length} in service &middot; ${list.length - com} provincial, ${com} commuter</span></p>
-              <div style="overflow-x:auto"><table><thead><tr><th>Bay</th><th style="min-width:230px">Service &amp; routes</th><th style="width:120px">Floor</th><th>Next 14 days</th><th>Last change</th><th>Status</th><th></th></tr></thead><tbody>${list
+              <div style="overflow-x:auto"><table><thead><tr><th>Bay</th><th style="min-width:230px">Service &amp; routes</th><th style="width:120px">Floor</th><th style="width:150px">Gate</th><th>Next 14 days</th><th>Last change</th><th>Status</th><th></th></tr></thead><tbody>${list
                 .sort(byName)
                 .map(
                   (b) => `<tr><td class="cell-strong">${escapeHtml(b.name)} <button type="button" class="btn-link" data-bay-rename="${b.id}">Rename</button></td>
@@ -361,6 +364,8 @@
                     </div></td>
                     <td><input type="text" list="floor-list" data-floor="${b.id}" value="${escapeHtml(b.floor ?? "")}" placeholder="—" maxlength="30"
                       aria-label="Floor of ${escapeHtml(b.name)}" style="width:100px; min-width:0" /></td>
+                    <td><input type="text" list="gate-list" data-gate="${b.id}" value="${escapeHtml(b.gate ?? "")}" placeholder="—" maxlength="40"
+                      aria-label="Gate of ${escapeHtml(b.name)}" style="width:130px; min-width:0" /></td>
                     <td>${b.upcoming ? `${b.upcoming} trip${b.upcoming === 1 ? "" : "s"}<span class="cell-sub">next ${escapeHtml(b.next_trip ?? "")} ${formatDateTime(b.next_etd)}</span>` : `<span class="subtle">None</span>`}</td>
                     <td>${b.changed_at ? `${formatDateTime(b.changed_at)}<span class="cell-sub">${escapeHtml(b.changed_by ?? "")}${b.note ? ` · ${escapeHtml(b.note)}` : ""}</span>` : `<span class="subtle">—</span>`}</td>
                     <td>${b.active ? pill("In service", "s-ok") : pill("Out of service", "s-done")}</td>
@@ -370,6 +375,88 @@
           })
           .join("");
       }
+
+      /*
+       * Gates on the floor plan: each floor's bays in plan order, cut into runs by gate.
+       * Changing where a gate's run ends moves the bays at the boundary to or from the
+       * next gate (e.g. GF Gate 1 ends at bay 8 instead of 13: GF 9-13 go to GF Gate 2).
+       * The Layout tabs draw each gate over its run, so the layout follows at once;
+       * Trip Scheduling's gate balancing reads the same gate.
+       */
+      const FLOOR_ORDER = (a, c) => (a !== "GF") - (c !== "GF") || a.localeCompare(c, undefined, { numeric: true });
+      function gateRuns(floor) {
+        const list = bays.filter((b) => b.floor === floor && b.pos != null).sort((a, c) => a.pos - c.pos);
+        const runs = [];
+        list.forEach((b) => {
+          const g = b.gate || "";
+          if (!runs.length || runs[runs.length - 1].gate !== g) runs.push({ gate: g, bays: [] });
+          runs[runs.length - 1].bays.push(b);
+        });
+        return runs;
+      }
+      function gateRunsHtml() {
+        const floors = [...new Set(bays.filter((b) => b.floor && b.pos != null).map((b) => b.floor))].sort(FLOOR_ORDER);
+        if (!floors.length) return "";
+        return `<div class="card" style="margin: 14px 16px 4px">
+          <p class="card-label">Gates on the floor plan</p>
+          <p class="subtle" style="margin: 4px 0 10px">Which bays each gate serves, in floor-plan order. Change where a gate ends and the bays at the boundary move to or from the next gate. The Layout tabs redraw to match, and Trip Scheduling's gate balancing uses the same gates. To move a single bay, change its Gate in the list below.</p>
+          ${floors.map((f) => {
+            const runs = gateRuns(f);
+            const repeated = runs.map((r) => r.gate).filter((g, i, a) => g && a.indexOf(g) !== i);
+            return `<p class="section-head" style="margin: 10px 0 6px">${escapeHtml(f)}</p>
+              <div style="overflow-x:auto"><table><thead><tr><th>Gate</th><th>Bays</th><th>Number of bays</th><th style="width:190px">Last bay of this gate</th></tr></thead><tbody>${runs.map((r, i) => {
+                const first = r.bays[0], last = r.bays[r.bays.length - 1], next = runs[i + 1];
+                const edit = next
+                  ? `<input type="number" data-run-floor="${escapeHtml(f)}" data-run="${i}" value="${last.pos}" min="${first.pos}" max="${next.bays[next.bays.length - 1].pos - 1}" step="1" style="width:90px; min-width:0" aria-label="Last bay of ${escapeHtml(r.gate || "no gate")}" /> <span class="subtle">next: ${escapeHtml(next.gate || "no gate")}</span>`
+                  : `<span class="subtle">End of the floor</span>`;
+                return `<tr><td class="cell-strong">${escapeHtml(r.gate || "No gate")}</td><td>${escapeHtml(first.name)}${r.bays.length > 1 ? ` – ${escapeHtml(last.name)}` : ""}</td><td>${r.bays.length}</td><td>${edit}</td></tr>`;
+              }).join("")}</tbody></table></div>${
+                repeated.length ? `<p class="tos-note" style="margin-top:8px">${escapeHtml([...new Set(repeated)].join(", "))} ${repeated.length === 1 ? "is" : "are"} split into more than one run on this floor. The layout draws each run as its own band.</p>` : ""
+              }`;
+          }).join("")}
+        </div>`;
+      }
+
+      async function setGates(list, gate, ok) {
+        if (!list.length) return;
+        const saved = await act("tos_set_bay_gates", { p_bays: list.map((b) => b.id), p_gate: gate }, ok);
+        await loadBays();
+        return saved;
+      }
+
+      document.getElementById("bays").addEventListener("change", async (e) => {
+        // Where a gate's run ends on its floor.
+        const box = e.target.closest("[data-run]");
+        if (box) {
+          const runs = gateRuns(box.dataset.runFloor);
+          const r = runs[Number(box.dataset.run)], next = runs[Number(box.dataset.run) + 1];
+          const last = r.bays[r.bays.length - 1].pos;
+          const L = Math.round(Number(box.value));
+          const min = Number(box.min), max = Number(box.max);
+          if (!Number.isFinite(L) || L === last) return;
+          if (L < min || L > max) {
+            box.value = last;
+            return showMessage("message", `Pick a bay number from ${min} to ${max}: each gate keeps at least one bay.`);
+          }
+          const range = (from, to) => bays.filter((b) => b.floor === box.dataset.runFloor && b.pos > from && b.pos <= to).sort((a, c) => a.pos - c.pos);
+          const [moving, to, from] = L < last ? [range(L, last), next.gate, r.gate] : [range(last, L), r.gate, next.gate];
+          const names = `${moving[0].name}${moving.length > 1 ? ` – ${moving[moving.length - 1].name}` : ""}`;
+          if (!confirm(`Move ${names} (${moving.length} bay${moving.length === 1 ? "" : "s"}) from ${from || "no gate"} to ${to || "no gate"}?\n\nThe Layout tabs and Trip Scheduling's gate balancing will use the new gates.`)) {
+            box.value = last;
+            return;
+          }
+          box.disabled = true;
+          return setGates(moving, to, (res) => `${names}: now ${res.gate ?? "no gate"}.`);
+        }
+        // One bay's gate.
+        const g = e.target.closest("[data-gate]");
+        if (!g) return;
+        const bay = bays.find((b) => b.id === Number(g.dataset.gate));
+        const gate = g.value.trim();
+        if ((bay.gate ?? "") === gate) return;
+        g.disabled = true;
+        await setGates([bay], gate, (res) => (res.gate ? `${bay.name} is now on ${res.gate}.` : `${bay.name} has no gate set.`));
+      });
 
       // Add and rename (moved here from Trip Scheduling's Bays page).
       document.getElementById("bay-add-form").addEventListener("submit", async (e) => {

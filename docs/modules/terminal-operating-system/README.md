@@ -40,7 +40,7 @@ it in Trip Scheduling first.
 | `analytics.html` | Four sheets for a date range of up to 62 days, each exportable to CSV: bay utilization from booked trips, late arrivals, early arrivals (staging), and unregistered plates |
 | `commuter.html` | Commuter dispatch, ANPR-only (no rules, no barrier). **Live**: units waiting, dispatched vs needed and shortage per route this hour, with on-page / sound / desktop alerts. **Dispatch history**: dispatches per route by day or month, plates with no route (tag once), test reads, CSV. **Demand plan**: paste the demand sheet; PITX queue formulas |
 | `commuter-board.html` | Concourse display for commuter routes: units waiting, next unit, expected wait, remark |
-| `rules.html` | Gate rules (saved to the database), bays in service, devices, device keys, clearing test reads, and which destinations are commuter or provincial |
+| `rules.html` | Gate rules (saved to the database), bays in service, which bays each gate serves (drives both Layout tabs), devices, device keys, clearing test reads, and which destinations are commuter or provincial |
 
 **Commuter or provincial:** Trip Scheduling stores no service type, so TOS
 keeps its own destination list (`tos.route_service`), which staff edit on
@@ -149,6 +149,7 @@ Migrations:
 | `tos_gate_read(gate, plate, confidence, booking, test)` | test reads from Gate monitor (decision logic in `tos.gate_read_core`) |
 | `tos_create_device_key` / `tos_revoke_device_key` / `tos_device_keys` | Devices & rules → Device keys |
 | `tos_late_bay_options(event)` / `tos_move_late_trip(event, bay, slot)` | Late bus on Gate monitor / Bay timeline: vacant bays in order (same bay later, same gate, same floor), then move the trip and open the barrier (`202611111300_…_late_bay_finder.sql`) |
+| `tos_set_bay_gates(bays[], gate)` | Devices & rules › Bays: which gate one or more bays belong to (`public.bays.gate`). Both Layout tabs draw each gate over its bays, and Trip Scheduling's gate balancing reads it (`202612141500_…_bay_gate.sql`) |
 | `tos_set_bay_floor(bay, floor)` | Devices & rules › Bays: floor per bay, used by the late-bus search |
 | `tos_commuter_dispatch(from, to, include_tests)` / `tos_tag_commuter_plate(plate, route, operator)` / `tos_commuter_test_read(gate, plate)` / `tos_clear_commuter_tests()` | Commuter dispatch page. Commuter gates (`tos.gates.mode = 'commuter'`) only log reads in `tos.commuter_reads`; device reads for them are answered "open" (`202611191000_…_commuter_tracking.sql`) |
 | `tos_commuter_live(include_tests)` / `tos_commuter_demand()` / `tos_commuter_set_demand(rows, replace)` / `tos_commuter_set_options(sqm_per_pax, round_lambda)` | Commuter Live tab, display board and Demand plan tab (`202612031000_…_commuter_demand.sql`) |
