@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-22" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-23" />
   </head>
   <body>
     <div class="app-shell">
@@ -61,7 +61,9 @@
               <p class="subtle" style="margin: 10px 16px 0">
                 Trip Scheduling only assigns trips to bays in service, and the number of bays in service is the most
                 trips it approves per 15-minute slot. Trips already on a bay keep it when the bay is taken out of
-                service. Mark each bay <b>Provincial</b> (booked through Trip Scheduling) or <b>Commuter</b>, and note the
+                service. Mark each bay <b>Provincial</b> (only these take trips from Trip Scheduling, and their buses are cleared
+                by the ANPR gate) or <b>Commuter</b> (not booked; the Layout shows bus in or free from the bay sensor, with
+                the routes noted here), and note the
                 routes it serves. <b>Floor</b> and service are used to find a vacant bay for a late bus (own bay, then
                 same gate, then same floor, and never a bay of the other service); bays with no floor count as one
                 floor. Bays are added, renamed and switched on or off here.
@@ -130,7 +132,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-22";
+      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-23";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -657,6 +659,12 @@
         const service = document.querySelector(`[data-service="${id}"]`).value;
         const routes = document.querySelector(`[data-routes="${id}"]`).value.trim();
         if (bay.service === service && (bay.route_label ?? "") === routes) return;
+        // A commuter bay takes no new trips; trips already booked on it stay until they run.
+        if (service === "commuter" && bay.service !== "commuter" && bay.upcoming &&
+            !confirm(`${bay.name} has ${bay.upcoming} trip${bay.upcoming === 1 ? "" : "s"} booked in the next 14 days. They stay on this bay, but it will take no new trips. Make it a commuter bay?`)) {
+          el.value = bay.service === "commuter" ? "commuter" : "provincial";
+          return;
+        }
         el.disabled = true;
         const saved = await act("tos_set_bay_service", { p_bay: id, p_service: service, p_route_label: routes }, (r) =>
           `${r.name}: ${r.service === "commuter" ? "Commuter" : "Provincial"}${r.route_label ? ` · ${r.route_label}` : ""}.`

@@ -1191,3 +1191,23 @@ The menu had ten items. It now has five, and no page or feature was removed:
   then 10–15 to a new GF Gate 4 and 20–25 to a new GF Gate 5, with the other bays left on
   Gate 1; removing Gate 4 gave its bays to Gate 1. Terminal & roads drew Gate 1, Gate 5,
   Gate 1 in floor order.
+
+## Provincial and commuter bays (14 Dec 2026)
+
+- **The service on Devices & rules › Bays now decides what a bay is for.**
+  - **Provincial** boarding bays are the only bays Trip Scheduling books, so only they
+    carry trips that the ANPR entry gate clears (on time, early, late, no booking). This
+    covers the automatic bay pick, staff moving a trip by hand, and the vacant bays offered
+    to a late bus. Gate capacity on Analytics counts only these bays. Trips already booked
+    are not moved. (Migration `202612141600_terminal-operating-system_provincial_bays_only.sql`.)
+  - **Commuter** bays are not booked and not checked at the ANPR gate. Both Layout tabs
+    now show them from the **bay sensor**: bus in (with the time since) or free, or
+    "Sensor not reporting" until the sensor sends readings. Each commuter bay shows the
+    routes set for it; tapping it on Gates & bays lists all its routes, the sensor state,
+    and the Commuter board figures for its route when there are any.
+  - Commuter bays have a dashed purple outline on both Layout tabs, and Terminal & roads
+    has it in its legend. Sample data gives commuter bays made-up sensor readings and no
+    longer puts provincial sample buses on them.
+  - Switching a bay with booked trips to Commuter asks first: those trips stay, but the
+    bay takes no new ones.
+- Small CSS block added at the end of `tos.css` (marked "Commuter bays"). Assets `?v=20261209-23`.

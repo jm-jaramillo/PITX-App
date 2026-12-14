@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-22" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-23" />
   </head>
   <body>
     <div class="app-shell">
@@ -52,6 +52,7 @@
                 <span><i class="b-occ"></i>Bus in bay</span>
                 <span><i class="b-soon"></i>Bus due</span>
                 <span><i class="b-free"></i>Free</span>
+                <span><i class="is-com"></i>Commuter bay (bay sensor)</span>
                 <span class="muted">Click a bus for its trip, a bay for Gates &amp; bays</span>
               </div>
             </div>
@@ -88,7 +89,7 @@
         bayTestHtml,
         sensorSummary,
         barrierState,
-      } from "./assets/tos.js?v=20261209-22";
+      } from "./assets/tos.js?v=20261209-23";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -182,7 +183,7 @@
        */
       function withSample(R) {
         const now = R.now();
-        const bays = R.bays.filter((b) => b.floor && b.pos != null && b.kind !== "jeepney").sort((a, c) => (a.floor > c.floor) - (a.floor < c.floor) || a.pos - c.pos);
+        const bays = R.bays.filter((b) => b.floor && b.pos != null && b.kind !== "jeepney" && b.service !== "commuter").sort((a, c) => (a.floor > c.floor) - (a.floor < c.floor) || a.pos - c.pos);
         const pick = (i) => bays[(i * 7) % (bays.length || 1)];
         const P = ["NKC1637", "ABC2210", "DLT4412", "VLC8801", "PHT3012", "CER5120", "JAC7731", "ALP3390", "BSC1184", "DMP6620", "RAY4021", "SAG9915", "GEN2276", "LNZ5508", "SUP3141", "FIL7007", "MER2468", "BLD1357"];
         const R_ = ["NAGA", "LEGAZPI", "BATANGAS", "BAGUIO", "DAVAO", "ILOILO", "LUCENA", "NASUGBU", "TAGAYTAY", "SAN JOSE", "SORSOGON", "MATNOG", "TACLOBAN", "DAET", "LIPA", "CALAPAN", "IRIGA", "TIAONG"];
@@ -202,7 +203,13 @@
         // Every sample bus is in the masterfile except one (VLC8801), which shows as "will be stopped".
         const vehicles = { ...R.vehicles };
         P.forEach((p) => p !== "VLC8801" && (vehicles[p] = { plate: p, operator_name: "SAMPLE" }));
-        return { ...R, trips, vehicles, events: [], pending: () => [], sensorLive: () => false };
+        // Commuter bays: a made-up bay sensor reading each (every other one has a bus in).
+        const sensors = { ...R.sensors }, live = new Set();
+        R.bays.filter((b) => b.floor && b.service === "commuter" && b.kind === "boarding").forEach((b) => {
+          live.add(b.id);
+          sensors[b.id] = { device: { status: "online" }, real: { occupied: b.pos % 2 === 1, since: now - 5 }, test: null };
+        });
+        return { ...R, trips, vehicles, sensors, events: [], pending: () => [], sensorLive: (id) => live.has(id) };
       }
 
       // Where a bus is now: on the road in, at the barrier, in a bay, or on the road out.
@@ -227,6 +234,11 @@
 
       // What a bay shows: a bus in it, a bus due or on its way, free, or not booked.
       function rmBayState(D, b, now, placed) {
+        // Commuter bay: no bookings and no ANPR clearance; bus in or free from its bay sensor.
+        if (b.service === "commuter" && b.kind === "boarding") {
+          if (!D.sensorLive(b.id)) return { k: "idle", t: null, com: true };
+          return { k: D.sensors[b.id]?.real?.occupied ? "occ" : "free", t: null, com: true };
+        }
         const inBay = placed.filter((p) => p.zone === "bay" && p.bay === b.id);
         const atBay = inBay.find((p) => ["At bay", "Boarding", "Not at bay"].includes(p.s));
         if (atBay) return { k: "occ", t: atBay.t };
@@ -285,8 +297,10 @@
           const x = X0 + i * p, w = p - 2;
           const st = rmBayState(D, b, now, placed);
           const t = st.t;
-          const title = `${b.name}${b.route_label ? " · " + b.route_label : ""} · ${{ occ: "Bus in bay", soon: "Bus due", free: "Free", idle: "Not booked" }[st.k]}${t ? ` · ${t.plate || "no plate"} ${t.route} ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`;
-          s += `<g class="rm-bay b-${st.k}" data-rmbay="${b.id}" data-plate="${escapeHtml(t?.plate ?? "")}" role="button" tabindex="0"><title>${escapeHtml(title)}</title><polygon points="${x + LEAN},292 ${x + w + LEAN},292 ${x + w},352 ${x},352"/>${
+          const title = st.com
+            ? `${b.name} · Commuter · ${b.route_label || "no routes set"} · ${{ occ: "Bus in bay (sensor)", free: "Free (sensor)", idle: "Bay sensor not reporting yet" }[st.k]}`
+            : `${b.name}${b.route_label ? " · " + b.route_label : ""} · ${{ occ: "Bus in bay", soon: "Bus due", free: "Free", idle: "Not booked" }[st.k]}${t ? ` · ${t.plate || "no plate"} ${t.route} ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`;
+          s += `<g class="rm-bay b-${st.k}${st.com ? " is-com" : ""}" data-rmbay="${b.id}" data-plate="${escapeHtml(t?.plate ?? "")}" role="button" tabindex="0"><title>${escapeHtml(title)}</title><polygon points="${x + LEAN},292 ${x + w + LEAN},292 ${x + w},352 ${x},352"/>${
             p >= 16 ? `<text x="${x + w / 2 + 2}" y="346" text-anchor="middle">${escapeHtml(String(b.pos))}</text>` : ""
           }</g>`;
         });

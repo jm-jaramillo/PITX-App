@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-22" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-23" />
   </head>
   <body>
     <div class="app-shell">
@@ -22,7 +22,7 @@
             <div>
               <p class="eyebrow">Terminal Operations &middot; Layout</p>
               <h1>Gates &amp; bays</h1>
-              <p class="subtle">The terminal as on the drawings, gate by gate, for running the terminal: approve or turn away buses held at the gate, handle bay problems, and tap any bay to see its bus and act on it. Commuter bays show their route's units and wait. Updates by itself.</p>
+              <p class="subtle">The terminal as on the drawings, gate by gate, for running the terminal: approve or turn away buses held at the gate, handle bay problems, and tap any bay to see its bus and act on it. Provincial bays carry the trips booked by Trip Scheduling and cleared at the ANPR gate; commuter bays show their routes and, from the bay sensor, whether a bus is in. Updates by itself.</p>
             </div>
             <div class="tos-head-right">
               <span id="live"></span>
@@ -67,7 +67,7 @@
         guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt, supabase,
         act, pill, plateChip, gateReadiness, expectedTrips, reviewActionsHtml, swapFormActive,
         handleSwapForms, handleLateMoves, bayAlerts, bayAlertsHtml,
-      } from "./assets/tos.js?v=20261209-22";
+      } from "./assets/tos.js?v=20261209-23";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -328,6 +328,8 @@
 
       const normR = (s) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       const isCommuterBay = (b) => svcOf(b) === "commuter" && b.kind === "boarding";
+      // The routes set for a bay on Devices & rules › Bays, e.g. "Alabang / NNSOC" → ["Alabang", "NNSOC"].
+      const comRoutes = (b) => String(b.route_label ?? "").split(/\s*[\/,;]\s*/).map((x) => x.trim()).filter(Boolean);
       function commuterRoute(b) {
         if (!isCommuterBay(b)) return null;
         const routes = sample ? sampleCommuter() : commuterLive?.routes || [];
@@ -378,14 +380,12 @@
         const sensors = { ...R.sensors };
         R.bays.filter((b) => b.floor && b.pos != null).forEach((b, i) => {
           const k = (b.pos * 7 + (b.floor === "2F" ? 3 : 0)) % 6;
-          // Arrival and jeepney bays have no bookings: show them through a sample bay sensor.
-          if (b.kind === "arrival" || b.kind === "jeepney") {
+          // Arrival, jeepney and commuter bays have no bookings: show them through a sample bay sensor.
+          if (b.kind === "arrival" || b.kind === "jeepney" || isCommuterBay(b)) {
             live.add(b.id);
-            sensors[b.id] = { device: { status: "online" }, real: { occupied: k % 2 === 0, since: base - 5 }, test: null };
+            sensors[b.id] = { device: { status: "online" }, real: { occupied: k % 2 === 0, since: base - 3 - k * 4 }, test: null };
             return;
           }
-          // Commuter bays show sample commuter-board data instead (sampleCommuter).
-          if (isCommuterBay(b)) return;
           const add = (arrivedAgo, depIn) =>
             trips.push({
               id: `sample-${b.id}`, route: SAMPLE_ROUTES[i % SAMPLE_ROUTES.length], trip: `S${100 + i}`,
@@ -413,9 +413,16 @@
        *   idle: a bay Trip Scheduling does not book, with no sensor reporting yet
        */
       function bayState(b, now) {
-        // Commuter bay with commuter-board data for its route: units in = in use.
-        const cr = commuterRoute(b);
-        if (cr) return cr.units_inside > 0 ? { k: "occ", word: "Loading", cr, next: null } : { k: "free", word: "No unit", cr, next: null };
+        // Commuter bay: no bookings and no ANPR clearance. Bus in or free from its bay
+        // sensor; the commuter board's figures for its route are shown alongside.
+        if (isCommuterBay(b)) {
+          const cr = commuterRoute(b);
+          if (!M.sensorLive(b.id)) return { k: "idle", word: "No sensor", cr, com: true, next: null };
+          const sn = M.sensors[b.id]?.real;
+          return sn?.occupied
+            ? { k: "occ", word: "Bus in", cr, com: true, since: sn.since, next: null }
+            : { k: "free", word: "Free", cr, com: true, since: sn?.since, next: null };
+        }
         const trips = M.trips.filter((t) => t.bayId === b.id && !t.denied && t.departedAt == null);
         const live = M.sensorLive(b.id);
         const inBay = trips.find((t) => {
@@ -588,7 +595,7 @@
             const bx = X0 + i * p, bw = p - 2;
             const st = states.get(b.id);
             const t = st.t || st.next;
-            s += `<g class="fs-bay b-${st.k}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" role="button" tabindex="0"><title>${escapeHtml(`${b.name}${t ? ` · ${t.route} · ${t.plate ?? "no plate"} · ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`)}</title><polygon points="${bx + LEAN},44 ${bx + bw + LEAN},44 ${bx + bw},100 ${bx},100"/>${
+            s += `<g class="fs-bay b-${st.k}${st.com ? " is-com" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" role="button" tabindex="0"><title>${escapeHtml(`${b.name}${st.com ? ` · Commuter · ${b.route_label || "no routes set"} · ${{ occ: "bus in", free: "free", idle: "no sensor yet" }[st.k]}` : ""}${t ?` · ${t.route} · ${t.plate ?? "no plate"} · ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`)}</title><polygon points="${bx + LEAN},44 ${bx + bw + LEAN},44 ${bx + bw},100 ${bx},100"/>${
               p >= 15 ? `<text x="${bx + bw / 2 + LEAN / 2}" y="78">${escapeHtml(String(b.pos))}</text>` : ""
             }</g>`;
             i++;
@@ -636,7 +643,7 @@
           const cx = x + w / 2 + LEAN / 2;
           const t = st.t || st.next || null;
           const word = st.k === "idle" ? "No sensor" : st.k === "soon" && st.word === "Coming" ? "Arriving" : st.word;
-          s += `<g class="gp-bay b-${st.k}${small ? " is-jeep" : ""}${b.kind === "arrival" ? " is-arr" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" tabindex="0" role="button"><title>${escapeHtml(b.name + (b.route_label ? " · " + b.route_label : ""))} · tap for details</title>`;
+          s += `<g class="gp-bay b-${st.k}${small ? " is-jeep" : ""}${b.kind === "arrival" ? " is-arr" : ""}${st.com ? " is-com" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" tabindex="0" role="button"><title>${escapeHtml(b.name + (b.route_label ? " · " + b.route_label : ""))} · tap for details</title>`;
           s += `<polygon points="${pts}"/>`;
           const L = (cls, dy, text) => `<text class="${cls}" x="${cx - (dy / h) * LEAN}" y="${y + dy}">${escapeHtml(text)}</text>`;
           if (small) {
@@ -644,11 +651,13 @@
           } else {
             s += L("num", 30, String(b.pos)) + L("wd", 45, word.toUpperCase());
             if (b.kind === "arrival") s += L("dest", 76, "Arrival") + L("sub", 94, st.k === "occ" ? "Dropping off" : "Drop-off only");
-            else if (st.cr) {
-              // Commuter bay: what the commuter board shows for its route.
-              const r = st.cr, wait = pidWait(r), shortNow = r.status === "short";
-              s += L("dest", 72, cut(b.route_label || r.route, 10)) + L("sub", 89, `${r.units_inside} unit${r.units_inside === 1 ? "" : "s"} waiting`) + L("sub", 103, cut(r.next_plate ? `Next ${r.next_plate}` : "No unit yet", 13));
-              s += L("tm", 130, wait == null ? "—" : `${wait} min`) + L(`tml${shortNow ? " late" : ""}`, 145, shortNow ? "SHORT" : "WAIT");
+            else if (st.com) {
+              // Commuter bay: its routes, and bus in / free from the bay sensor.
+              const routes = comRoutes(b);
+              s += L("dest", 72, cut(routes[0] || "No route set", 10)) + L("sub", 89, cut(routes[1] || "", 13));
+              s += L("sub", 103, routes.length > 2 ? `+${routes.length - 2} more` : "Commuter");
+              if (st.k === "idle") s += L("sub", 130, "Sensor not") + L("sub", 144, "reporting");
+              else s += L("tm", 130, st.since != null ? fmt(st.since) : "—") + L("tml", 145, st.k === "occ" ? "IN SINCE" : "FREE SINCE");
             }
             else if (t) {
               const late = st.k !== "occ" && t.arrivedAt == null && now - t.slot > 0;
@@ -665,11 +674,19 @@
       }
       // The clicked bay: what is in it and its next bookings today.
       function bayInfoHtml(b, st, now) {
-        if (st.cr) {
-          const r = st.cr, wait = pidWait(r), [text, cls] = pidRemark(r);
-          return `<div class="tos-sign-bayhead"><b>${escapeHtml(b.name)}</b><span>${escapeHtml([b.route_label, b.gate, "Commuter bay"].filter(Boolean).join(" · "))}</span><span class="st b-${st.k}">${st.k === "occ" ? "Unit loading" : "No unit"}</span><button type="button" class="btn-link" data-close>Close</button></div>
-            <ul><li><strong>${escapeHtml(r.route)}</strong> · ${r.units_inside} unit${r.units_inside === 1 ? "" : "s"} waiting · next unit ${escapeHtml(r.next_plate ?? "—")} · expected wait ${wait == null ? "—" : `${wait} min`}${r.dispatched_60 != null ? ` · ${r.dispatched_60} dispatched in the last hour` : ""} <span class="tos-remark ${cls}">${escapeHtml(text)}</span></li></ul>
-            <p class="subtle" style="margin:6px 0 0">From the commuter cameras and demand plan, as on the Commuter board.</p>`;
+        if (st.com) {
+          const routes = comRoutes(b);
+          const r = st.cr;
+          const stateText = { occ: "Bus in bay", free: "Free", idle: "No sensor yet" }[st.k];
+          const sensorLine = st.k === "idle" ? "The bay sensor is not reporting yet." : `Bay sensor: ${st.k === "occ" ? "bus in" : "free"}${st.since != null ? ` since ${fmt(st.since)}` : ""}.`;
+          let board = "";
+          if (r) {
+            const wait = pidWait(r), [text, cls] = pidRemark(r);
+            board = `<li><strong>${escapeHtml(r.route)}</strong> on the Commuter board · ${r.units_inside} unit${r.units_inside === 1 ? "" : "s"} waiting · next unit ${escapeHtml(r.next_plate ?? "—")} · expected wait ${wait == null ? "—" : `${wait} min`} <span class="tos-remark ${cls}">${escapeHtml(text)}</span></li>`;
+          }
+          return `<div class="tos-sign-bayhead"><b>${escapeHtml(b.name)}</b><span>${escapeHtml([b.gate, "Commuter bay"].filter(Boolean).join(" · "))}</span><span class="st b-${st.k}">${stateText}</span><button type="button" class="btn-link" data-close>Close</button></div>
+            <ul><li><b>Routes</b> ${routes.length ? routes.map((x) => `<strong>${escapeHtml(x)}</strong>`).join(" · ") : `<span class="subtle">none set (Devices &amp; rules › Bays)</span>`}</li><li>${escapeHtml(sensorLine)}</li>${board}</ul>
+            <p class="subtle" style="margin:6px 0 0">Commuter bays are not booked by Trip Scheduling and buses are not checked by the ANPR gate. Bus in or free comes from the bay sensor.</p>`;
         }
         const list = M.trips
           .filter((t) => t.bayId === b.id && !t.denied && t.departedAt == null && t.dep >= now - 20)

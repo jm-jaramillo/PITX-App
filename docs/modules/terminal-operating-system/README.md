@@ -15,7 +15,7 @@ Staff accounts can open it from the module picker after signing in.
 The menu has six items. Items that cover several pages show them as tabs at
 the top (built by `renderNav` in `assets/tos.js`):
 
-- **Layout** (the admin's control screen, two options, both with the "Needs you" approvals): Terminal & roads (`gates.html`, start page), Gates & bays (`bay-display.html`)
+- **Layout** (the admin's control screen, two options, both with the "Needs you" approvals): Terminal & roads (`gates.html`, start page), Gates & bays (`bay-display.html`). Provincial bays show the booked trips (cleared at the ANPR gate); commuter bays show their routes and bus in / free from the bay sensor
 - **Passenger displays** (screens passengers see): Passenger board (`board.html`), Commuter board (`commuter-board.html`)
 - **Bay timeline** (`bays.html`)
 - **Dashboard**: On-time performance (`overview.html`), Utilization & reports (`analytics.html`)
@@ -150,6 +150,7 @@ Migrations:
 | `tos_create_device_key` / `tos_revoke_device_key` / `tos_device_keys` | Devices & rules → Device keys |
 | `tos_late_bay_options(event)` / `tos_move_late_trip(event, bay, slot)` | Late bus on Gate monitor / Bay timeline: vacant bays in order (same bay later, same gate, same floor), then move the trip and open the barrier (`202611111300_…_late_bay_finder.sql`) |
 | `tos_set_bay_gates(bays[], gate)` | Devices & rules › Bays: which gate one or more bays belong to (`public.bays.gate`). Both Layout tabs draw each gate over its bays, and Trip Scheduling's gate balancing reads it (`202612141500_…_bay_gate.sql`) |
+| `tos.is_bookable_bay(bay)` | True for a bay in service that is Provincial and a boarding bay. Trip Scheduling's bay pick (`pick_balanced_bay`), `staff_move_booking`, the late-bus bay finder and gate capacity use only these bays (`202612141600_terminal-operating-system_provincial_bays_only.sql`) |
 | `tos_set_bay_floor(bay, floor)` | Devices & rules › Bays: floor per bay, used by the late-bus search |
 | `tos_commuter_dispatch(from, to, include_tests)` / `tos_tag_commuter_plate(plate, route, operator)` / `tos_commuter_test_read(gate, plate)` / `tos_clear_commuter_tests()` | Commuter dispatch page. Commuter gates (`tos.gates.mode = 'commuter'`) only log reads in `tos.commuter_reads`; device reads for them are answered "open" (`202611191000_…_commuter_tracking.sql`) |
 | `tos_commuter_live(include_tests)` / `tos_commuter_demand()` / `tos_commuter_set_demand(rows, replace)` / `tos_commuter_set_options(sqm_per_pax, round_lambda)` | Commuter Live tab, display board and Demand plan tab (`202612031000_…_commuter_demand.sql`) |
