@@ -20,7 +20,8 @@
     .\device-simulator.ps1 -KeyFile key.txt -Action heartbeat -Devices G1-LPR,G1-BAR
     .\device-simulator.ps1 -KeyFile key.txt -Action bundle
     .\device-simulator.ps1 -KeyFile key.txt -Action demo -Gate G1
-    .\device-simulator.ps1 -KeyFile key.txt -Action bay -Bay "Bay 12" -Occupied $true   (bay sensor; needs an any-gate key)
+    .\device-simulator.ps1 -KeyFile key.txt -Action bay -Bay "Bay 12" -Plate NKC1637   (bay camera; needs an any-gate key)
+    .\device-simulator.ps1 -KeyFile key.txt -Action bay -Bay "Bay 12"                  (bay camera: the bay is empty)
 #>
 param(
   [ValidateSet('ping', 'read', 'wait', 'offline', 'heartbeat', 'bundle', 'demo', 'bay')]
@@ -33,7 +34,6 @@ param(
   [string]   $KeyFile,
   [string]   $BaseUrl = 'https://nuezknlzwfkfxlicrgol.supabase.co/functions/v1/tos-device',
   [string]   $Bay,
-  [bool]     $Occupied = $true,
   [switch]   $Live
 )
 
@@ -83,11 +83,12 @@ switch ($Action) {
   'ping' { Call GET '/ping' }
 
   'bay' {
-    # Bay presence sensor: one event when the bay turns occupied or free.
+    # Bay plate camera: the plate of the bus in the bay, or no -Plate when the bay is empty.
     if (-not $Bay) { throw 'Pass -Bay, e.g. -Bay "Bay 12"' }
     $r = Call POST '/bay' @{
-      bay      = $Bay
-      occupied = $Occupied
+      bay        = $Bay
+      plate      = $(if ($Plate) { $Plate[0] } else { $null })
+      confidence = $(if ($Plate) { $Confidence } else { $null })
       read_at  = (Get-Date).ToUniversalTime().ToString('o')
       read_id  = 'BAY-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
       test     = -not $Live
