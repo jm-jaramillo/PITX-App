@@ -399,12 +399,21 @@
         if (!floors.length) return "";
         return `<div class="card" style="margin: 14px 16px 4px">
           <p class="card-label">Gates on the floor plan</p>
-          <p class="subtle" style="margin: 4px 0 10px">Which bays each gate serves, in floor-plan order. Change where a gate ends, check the bays that will move to or from the next gate, then press Save. The Layout tabs redraw to match, and Trip Scheduling's gate balancing uses the same gates. To move a single bay, change its Gate in the list below.</p>
+          <p class="subtle" style="margin: 4px 0 10px">Which bays each gate serves, in floor-plan order. Change where a gate ends, check the bays that will move to or from the next gate, then press Save. <b>Add a gate</b> splits an existing gate from the bay you pick; <b>Remove</b> gives a gate's bays to the gate next to it. The Layout tabs redraw to match, and Trip Scheduling's gate balancing uses the same gates. To move a single bay, change its Gate in the list below.</p>
           ${floors.map((f) => {
             const runs = gateRuns(f);
             const repeated = runs.map((r) => r.gate).filter((g, i, a) => g && a.indexOf(g) !== i);
+            const actions = (r, i) => {
+              if (removingRun !== `${f}|${i}`)
+                return `<button type="button" class="btn-link" data-gate-rename="${escapeHtml(f)}|${i}">Rename</button> · <button type="button" class="btn-link" data-gate-remove="${escapeHtml(f)}|${i}">Remove</button>`;
+              const prev = runs[i - 1], next = runs[i + 1];
+              const give = (n, dir) => n ? `<button type="button" class="btn-danger-outline tos-btn-sm" data-gate-give="${escapeHtml(f)}|${i}|${dir}">Give bays to ${escapeHtml(n.gate || "no gate")}</button>` : "";
+              return `<div class="tos-actions" style="flex-wrap:wrap; gap:6px">${
+                prev || next ? give(prev, "prev") + give(next, "next") : `<span class="subtle">The only gate on this floor can't be removed. Rename it instead.</span>`
+              }<button type="button" class="btn-outline tos-btn-sm" data-gate-remove-cancel>Cancel</button></div>`;
+            };
             return `<p class="section-head" style="margin: 10px 0 6px">${escapeHtml(f)}</p>
-              <div style="overflow-x:auto"><table><thead><tr><th>Gate</th><th>Bays</th><th>Number of bays</th><th style="min-width:300px">Last bay of this gate</th></tr></thead><tbody>${runs.map((r, i) => {
+              <div style="overflow-x:auto"><table><thead><tr><th>Gate</th><th>Bays</th><th>Number of bays</th><th style="min-width:300px">Last bay of this gate</th><th style="min-width:170px"></th></tr></thead><tbody>${runs.map((r, i) => {
                 const first = r.bays[0], last = r.bays[r.bays.length - 1], next = runs[i + 1];
                 const edit = next
                   ? `<div class="tos-actions" style="flex-wrap:wrap; align-items:center; gap:8px">
@@ -414,8 +423,16 @@
                       <button type="button" class="btn-outline tos-btn-sm hidden" data-run-cancel>Cancel</button>
                     </div>`
                   : `<span class="subtle">End of the floor</span>`;
-                return `<tr><td class="cell-strong">${escapeHtml(r.gate || "No gate")}</td><td>${escapeHtml(first.name)}${r.bays.length > 1 ? ` – ${escapeHtml(last.name)}` : ""}</td><td>${r.bays.length}</td><td>${edit}</td></tr>`;
-              }).join("")}</tbody></table></div>${
+                return `<tr><td class="cell-strong">${escapeHtml(r.gate || "No gate")}</td><td>${escapeHtml(first.name)}${r.bays.length > 1 ? ` – ${escapeHtml(last.name)}` : ""}</td><td>${r.bays.length}</td><td>${edit}</td><td style="text-align:right">${actions(r, i)}</td></tr>`;
+              }).join("")}</tbody></table></div>
+              <div class="tos-actions" data-add-floor="${escapeHtml(f)}" style="flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px">
+                <span class="cell-strong">Add a gate</span>
+                <input type="text" data-add-name maxlength="40" value="${escapeHtml(suggestGate(f))}" aria-label="Name of the new gate on ${escapeHtml(f)}" style="width:130px; min-width:0" />
+                <span class="subtle">starting at bay</span>
+                <input type="number" data-add-from min="${runs[0]?.bays[0]?.pos ?? 1}" step="1" placeholder="e.g. ${runs[0]?.bays[Math.floor(runs[0].bays.length / 2)]?.pos ?? 1}" aria-label="First bay of the new gate on ${escapeHtml(f)}" style="width:90px; min-width:0" />
+                <span class="subtle" data-add-note>It takes that bay and the rest of its gate.</span>
+                <button type="button" class="btn-primary tos-btn-sm hidden" data-add-save>Add gate</button>
+              </div>${
                 repeated.length ? `<p class="tos-note" style="margin-top:8px">${escapeHtml([...new Set(repeated)].join(", "))} ${repeated.length === 1 ? "is" : "are"} split into more than one run on this floor. The layout draws each run as its own band.</p>` : ""
               }`;
           }).join("")}
@@ -476,6 +493,100 @@
           saveRun(box);
         }
       });
+      /*
+       * Add, rename and remove gates. A gate is the name on its bays, so:
+       *   add    = give a new name to a bay and the rest of its gate after it,
+       *   rename = new name on all of a gate's bays on that floor,
+       *   remove = the gate's bays take the name of the gate before or after it.
+       * Names start with the floor ("GF Gate 4"); the floor is added if left out.
+       */
+      let removingRun = null; // "GF|2" while its Remove choices are open
+      const gateTaken = (name, except) =>
+        bays.some((b) => b.gate && b.gate.toLowerCase() === name.toLowerCase() && b.gate !== except);
+      function gateName(f, raw) {
+        let t = (raw || "").trim().replace(/\s+/g, " ");
+        if (!t) return "";
+        if (/^\d+$/.test(t)) t = `Gate ${t}`;
+        return t.toLowerCase().startsWith(`${f.toLowerCase()} `) ? t : `${f} ${t}`;
+      }
+      function suggestGate(f) {
+        const nums = bays.map((b) => Number((b.gate || "").match(/Gate\s+(\d+)/i)?.[1])).filter(Number.isFinite);
+        return `${f} Gate ${(nums.length ? Math.max(...nums) : 0) + 1}`;
+      }
+      const runLabel = (list) => `${list[0].name}${list.length > 1 ? ` – ${list[list.length - 1].name}` : ""} (${list.length} bay${list.length === 1 ? "" : "s"})`;
+
+      function addPlan(wrap) {
+        const f = wrap.dataset.addFloor;
+        const name = gateName(f, wrap.querySelector("[data-add-name]").value);
+        const fromBox = wrap.querySelector("[data-add-from]");
+        if (fromBox.value === "") return {};
+        const N = Math.round(Number(fromBox.value));
+        if (!name) return { error: "Type a name for the new gate." };
+        if (gateTaken(name)) return { error: `${name} already exists. Pick another name.` };
+        const run = gateRuns(f).find((r) => r.bays.some((b) => b.pos === N));
+        if (!run) return { error: `There is no bay ${N} on ${f}.` };
+        if (run.bays[0].pos === N) return { error: `Bay ${N} is the first bay of ${run.gate || "its gate"}: pick a later bay, or use Rename.` };
+        const moving = run.bays.filter((b) => b.pos >= N);
+        return { name, moving, from: run.gate };
+      }
+      function showAddPlan(wrap) {
+        const p = addPlan(wrap);
+        wrap.querySelector("[data-add-note]").textContent = p.error
+          ? p.error
+          : p.moving ? `${runLabel(p.moving)} move from ${p.from || "no gate"} to the new ${p.name}` : "It takes that bay and the rest of its gate.";
+        wrap.querySelector("[data-add-save]").classList.toggle("hidden", !p.moving);
+      }
+      async function saveAdd(wrap) {
+        const p = addPlan(wrap);
+        if (!p.moving) return;
+        wrap.querySelectorAll("input, button").forEach((el) => (el.disabled = true));
+        await setGates(p.moving, p.name, () => `${p.name} added with ${runLabel(p.moving)}.`);
+      }
+      document.getElementById("bays").addEventListener("input", (e) => {
+        const wrap = e.target.closest("[data-add-floor]");
+        if (wrap) showAddPlan(wrap);
+      });
+      document.getElementById("bays").addEventListener("keydown", (e) => {
+        const wrap = e.target.closest("[data-add-floor]");
+        if (wrap && e.key === "Enter") {
+          e.preventDefault();
+          saveAdd(wrap);
+        }
+      });
+
+      document.getElementById("bays").addEventListener("click", async (e) => {
+        const addSave = e.target.closest("[data-add-save]");
+        if (addSave) return saveAdd(addSave.closest("[data-add-floor]"));
+        const ren = e.target.closest("[data-gate-rename]");
+        if (ren) {
+          const [f, i] = ren.dataset.gateRename.split("|");
+          const run = gateRuns(f)[Number(i)];
+          const raw = prompt(`New name for ${run.gate || "this gate"}:`, run.gate || "");
+          if (raw == null) return;
+          const name = gateName(f, raw);
+          if (!name || name === run.gate) return;
+          if (gateTaken(name, run.gate)) return showMessage("message", `${name} already exists. To join two gates, use Remove on one of them.`);
+          const list = run.gate ? bays.filter((b) => b.floor === f && b.gate === run.gate) : run.bays;
+          return setGates(list, name, () => `${run.gate || "The gate"} is now ${name}.`);
+        }
+        const rm = e.target.closest("[data-gate-remove]");
+        if (rm) {
+          removingRun = rm.dataset.gateRemove;
+          return renderBays();
+        }
+        if (e.target.closest("[data-gate-remove-cancel]")) {
+          removingRun = null;
+          return renderBays();
+        }
+        const give = e.target.closest("[data-gate-give]");
+        if (give) {
+          const [f, i, dir] = give.dataset.gateGive.split("|");
+          const runs = gateRuns(f), run = runs[Number(i)], to = runs[Number(i) + (dir === "prev" ? -1 : 1)];
+          removingRun = null;
+          return setGates(run.bays, to.gate, () => `${run.gate || "The gate"} removed: ${runLabel(run.bays)} now on ${to.gate || "no gate"}.`);
+        }
+      });
+
       document.getElementById("bays").addEventListener("click", (e) => {
         const save = e.target.closest("[data-run-save]"), cancel = e.target.closest("[data-run-cancel]");
         if (!save && !cancel) return;

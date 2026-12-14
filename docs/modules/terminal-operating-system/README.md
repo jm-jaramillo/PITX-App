@@ -40,7 +40,7 @@ it in Trip Scheduling first.
 | `analytics.html` | Four sheets for a date range of up to 62 days, each exportable to CSV: bay utilization from booked trips, late arrivals, early arrivals (staging), and unregistered plates |
 | `commuter.html` | Commuter dispatch, ANPR-only (no rules, no barrier). **Live**: units waiting, dispatched vs needed and shortage per route this hour, with on-page / sound / desktop alerts. **Dispatch history**: dispatches per route by day or month, plates with no route (tag once), test reads, CSV. **Demand plan**: paste the demand sheet; PITX queue formulas |
 | `commuter-board.html` | Concourse display for commuter routes: units waiting, next unit, expected wait, remark |
-| `rules.html` | Gate rules (saved to the database), bays in service, which bays each gate serves (drives both Layout tabs), devices, device keys, clearing test reads, and which destinations are commuter or provincial |
+| `rules.html` | Gate rules (saved to the database), bays in service, gates (add, rename, remove) and which bays each serves (drives both Layout tabs), devices, device keys, clearing test reads, and which destinations are commuter or provincial |
 
 **Commuter or provincial:** Trip Scheduling stores no service type, so TOS
 keeps its own destination list (`tos.route_service`), which staff edit on

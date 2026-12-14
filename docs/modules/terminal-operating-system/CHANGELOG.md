@@ -1156,3 +1156,21 @@ The menu had ten items. It now has five, and no page or feature was removed:
   **Cancel** puts the number back. A number past the next gate shows the allowed range.
 - **Tested** locally: five arrow steps from 13 to 8 showed the preview each time with no
   pop-up, one Save moved GF 9–13, and Cancel restored the number.
+
+## Gates: add, rename and remove (14 Dec 2026)
+
+- **Gates on the floor plan** (Devices & rules › Bays) can now add, rename and remove gates,
+  not only move bays between them. A gate is the name on its bays, so no database change.
+  - **Add a gate** (one per floor): a name (a new number is suggested; the floor is added in
+    front, so "Gate 4" becomes "GF Gate 4") and the bay it starts at. It takes that bay and
+    the rest of the gate it is in, with a preview before **Add gate**. It can't start at a
+    gate's first bay (use Rename) or reuse a gate name.
+  - **Rename**: a new name for all of that gate's bays on the floor. A name already in use
+    is refused (to join two gates, use Remove).
+  - **Remove**: gives the gate's bays to the gate before or after it, chosen with a button.
+    The only gate on a floor can't be removed.
+- Both Layout tabs draw the new gates in floor-plan order (gates without a set description
+  show their bays' kinds instead).
+- **Tested** locally: added GF Gate 5 from bay 25 (GF 25–30 left Gate 2), renamed it to
+  "Gate 4" (saved as GF Gate 4), renaming to GF Gate 1 was refused, removing it gave the
+  bays back to Gate 2; an added gate showed on Terminal & roads and Gates & bays.
