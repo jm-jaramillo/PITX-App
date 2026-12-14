@@ -130,8 +130,8 @@
 .tos-stat.is-alert b { color: var(--amber-ink); }
 .tos-stat.is-ok { background: var(--green-wash); border-color: var(--green-br); color: var(--green-ink); }
 .tos-stat.is-ok b { color: var(--green-ink); }
-.tos-live { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-.tos-live > aside { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; border-radius: var(--r-card); }
+.tos-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.tos-split > aside { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; border-radius: var(--r-card); }
 .tos-act { background: var(--surface); border: 1px solid var(--amber-br); border-radius: var(--r-card); overflow: hidden; }
 .tos-act.is-clear { border-color: var(--border); }
 .tos-act, .tos-act * { white-space: normal; }
@@ -146,8 +146,8 @@
 .tos-more .card { margin: 0; }
 .tos-more summary { cursor: pointer; margin: 0; }
 @media (max-width: 1200px) {
-  .tos-live { grid-template-columns: 1fr; }
-  .tos-live > aside { position: static; max-height: none; order: -1; }
+  .tos-split { grid-template-columns: 1fr; }
+  .tos-split > aside { position: static; max-height: none; order: -1; }
   .tos-more { grid-template-columns: 1fr; }
 }
 
@@ -462,6 +462,9 @@
 .tos-board-clock { font-size: clamp(28px, 4.6vw, 48px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .tos-board-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px clamp(14px, 3vw, 28px); border-bottom: 1px solid var(--divider); background: var(--inset); }
 .tos-board-tabs button { background: var(--surface); border: 1px solid var(--border); color: var(--text-2); padding: 7px 14px; font-size: 13px; font-weight: 700; border-radius: var(--r-chip); }
+.tos-board-tabs button { cursor: pointer; transition: background 0.15s var(--ease-out), border-color 0.15s var(--ease-out); }
+.tos-board-tabs button:hover { border-color: var(--blue-dot); color: var(--blue-ink); }
+.tos-board-tabs button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .tos-board-tabs button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
 .tos-board-tabs button span { font-weight: 600; opacity: 0.75; margin-left: 4px; }
 .tos-board-scroll { overflow-x: auto; }
@@ -539,7 +542,7 @@
 /* bay display: the floor drawn as on the redevelopment drawings, one colour per bay state */
 .tos-sign { background: var(--surface); border: 1px solid var(--border-card); border-radius: var(--r-card); overflow: hidden; min-width: 0; }
 .tos-sign:fullscreen { border-radius: 0; display: flex; flex-direction: column; }
-.tos-sign-top { display: flex; align-items: center; gap: 18px 28px; flex-wrap: wrap; background: var(--blue); color: #fff; border-bottom: 4px solid var(--red-ink); padding: 16px clamp(14px, 3vw, 28px); }
+.tos-sign-top { display: flex; align-items: center; gap: 14px 22px; flex-wrap: wrap; background: var(--blue); color: #fff; border-bottom: 4px solid var(--red-ink); padding: 16px clamp(14px, 3vw, 28px); }
 .tos-sign-ttl { font-weight: 800; font-size: clamp(22px, 3.2vw, 34px); letter-spacing: 0.03em; text-transform: uppercase; line-height: 1; }
 .tos-sign-ttl small { font-size: 0.55em; opacity: 0.8; margin-left: 8px; }
 .tos-sign-sample { background: #ffd34d; color: #3d2a00; font-weight: 800; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; padding: 6px 10px; border-radius: 6px; }
@@ -550,18 +553,39 @@
 .tos-sign-clock { margin-left: auto; display: flex; align-items: baseline; gap: 10px; }
 .tos-sign-clock small { font-size: 13px; font-weight: 700; opacity: 0.85; }
 .tos-sign-clock span { font-size: clamp(28px, 4vw, 44px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.tos-sign-legend { display: flex; gap: 8px 22px; flex-wrap: wrap; padding: 10px clamp(14px, 3vw, 28px); border-bottom: 1px solid var(--divider); font-size: 13px; font-weight: 700; color: var(--text-2); }
+/* Segmented switch: one group of choices, the chosen one raised. .is-dark sits on the blue bar. */
+.tos-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 11px; background: var(--ground-alt); }
+.tos-seg:empty { display: none; }
+.tos-seg button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out); }
+.tos-seg button:hover { color: var(--title); background: rgba(20, 22, 28, 0.05); }
+.tos-seg button[aria-pressed="true"] { background: var(--surface); color: var(--blue-ink); box-shadow: 0 1px 3px rgba(20, 22, 28, 0.14); }
+.tos-seg button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.tos-seg button small { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: rgba(20, 22, 28, 0.07); color: var(--label); font-variant-numeric: tabular-nums; }
+.tos-seg button[aria-pressed="true"] small { background: var(--blue-wash); color: var(--blue-ink); }
+.tos-seg.is-dark { background: rgba(255, 255, 255, 0.14); }
+.tos-seg.is-dark button { color: rgba(255, 255, 255, 0.86); font-size: 14px; min-height: 38px; padding: 7px 14px; }
+.tos-sign-top .tos-sign-clock small { display: none; }
+.tos-seg.is-dark button:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.tos-seg.is-dark button[aria-pressed="true"] { background: #fff; color: var(--blue-ink); }
+.tos-seg.is-dark button small { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.tos-seg.is-dark button[aria-pressed="true"] small { background: var(--blue-wash); color: var(--blue-ink); }
+.tos-seg.is-dark button:focus-visible { outline-color: #fff; }
+.tos-btn-sm { min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.tos-btn-sm[aria-pressed="true"] { background: #ffd34d; border-color: #e0b100; color: #3d2a00; }
+.tos-sign-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px clamp(14px, 3vw, 28px); border-bottom: 1px solid var(--divider); background: var(--inset); }
+.tos-sign-legend { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--text-2); }
 .tos-sign-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .tos-sign-legend .note { font-weight: 500; color: var(--label); }
-.tos-sign-legend i { width: 18px; height: 14px; border-radius: 3px; border: 2px solid; }
+.tos-sign-legend i { width: 16px; height: 12px; border-radius: 3px; border: 2px solid; transform: skewX(-12deg); }
+.tos-sign:fullscreen .tos-sign-bar .tos-seg { display: none; }
+.tos-sign:fullscreen .tos-seg.is-dark button[aria-pressed="false"] { display: none; }
+.tos-sign:fullscreen .tos-seg.is-dark button { cursor: default; }
 .tos-sign-legend i.b-free { background: var(--green-ink); border-color: var(--green-ink); }
 .tos-sign-legend i.b-soon { background: var(--amber-wash); border-color: #d99a00; }
 .tos-sign-legend i.b-occ { background: var(--red-ink); border-color: var(--red-ink); }
 .tos-sign-legend i.b-idle { background: var(--neutral-br); border-color: var(--border); }
 .tos-sign-foot { padding: 8px clamp(14px, 3vw, 28px) 12px; font-size: 12px; color: var(--label); border-top: 1px solid var(--divider); }
-.tos-sign-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
-.tos-sign-tools .tos-board-tabs { padding: 0; border: 0; background: none; }
-.tos-sign-bay { margin: 0 clamp(14px, 3vw, 28px) 10px; padding: 10px 14px; border: 1.5px solid var(--blue); border-radius: 10px; background: var(--blue-wash); }
+.tos-sign-bay { margin: 12px clamp(14px, 3vw, 28px) 0; padding: 12px 16px; border: 1px solid var(--info-br); border-left: 4px solid var(--blue); border-radius: 10px; background: var(--blue-wash); }
 .tos-sign-bayhead { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
 .tos-sign-bayhead b { font-size: 18px; color: var(--blue-ink); }
 .tos-sign-bayhead span { font-size: 13px; color: var(--text-2); font-weight: 600; }
@@ -573,15 +597,17 @@
 .tos-sign-bay ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .tos-sign-bay li { font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* Bay display: one drawing per gate (platform, bays left to right, road), gates stacked. */
-.tos-lay { padding: 12px clamp(8px, 2vw, 20px) 16px; }
-.vg-wrap { display: grid; gap: 12px; }
-.vg-gate { border: 1px solid var(--border-card); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.vg-head { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; background: var(--blue); color: #fff; padding: 6px 12px; }
-.vg-head b { font-size: 16px; font-weight: 800; }
-.vg-head span { font-size: 12px; font-weight: 700; opacity: 0.9; }
-.vg-head .vg-count { margin-left: auto; background: #fff; color: var(--green-ink); padding: 1px 8px; border-radius: 5px; opacity: 1; }
-.lay-here { font-style: normal; font-weight: 800; font-size: 12px; color: #fff; background: var(--red-ink); padding: 2px 8px; border-radius: 5px; }
-.tos-gplan { display: block; max-width: 100%; height: auto; margin: 8px auto; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.tos-lay { padding: 14px clamp(8px, 2vw, 20px) 18px; }
+.vg-wrap { display: grid; gap: 14px; }
+.vg-gate { border: 1px solid var(--border-card); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow-card); }
+.vg-head { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; background: var(--surface); color: var(--text-2); padding: 9px 14px; border-bottom: 1px solid var(--divider); border-left: 4px solid var(--blue); }
+.vg-head b { font-size: 17px; font-weight: 800; color: var(--blue-ink); }
+.vg-head span { font-size: 12.5px; font-weight: 600; color: var(--label); }
+.vg-head .vg-count { margin-left: auto; background: var(--green-wash); border: 1px solid var(--green-br); color: var(--green-ink); padding: 2px 10px; border-radius: 999px; font-weight: 700; }
+.vg-head .vg-count strong { font-weight: 800; font-size: 14px; }
+.vg-head .vg-count.is-none { background: var(--neutral-wash); border-color: var(--border); color: var(--label); }
+.lay-here { font-style: normal; font-weight: 800; font-size: 12px; color: #fff; background: var(--red-ink); padding: 2px 9px; border-radius: 999px; }
+.tos-gplan { display: block; max-width: 100%; height: auto; margin: 10px auto; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .tos-gplan .gp-plat { fill: var(--blue-wash); }
 .tos-gplan .gp-edge { stroke: var(--blue); stroke-width: 3; }
 .tos-gplan .gp-gate rect { fill: var(--blue); }
@@ -617,6 +643,19 @@
 .tos-gplan .tml.late { fill: #ffd34d; }
 .tos-gplan .b-soon .tml.late { fill: var(--red-ink); }
 .tos-sign:fullscreen .tos-lay { flex: 1; overflow-y: auto; }
+/* Phones: switches stay on one line and scroll sideways; each gate drawing keeps a
+   readable size and scrolls inside its card instead of shrinking to a thumbnail. */
+@media (max-width: 700px) {
+  .tos-seg { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tos-seg button { white-space: nowrap; flex: none; }
+  .tos-seg.is-dark button { padding: 7px 12px; }
+  .tos-seg.is-dark button small { display: none; }
+  .tos-sign-top { gap: 12px 16px; }
+  .tos-sign-legend { margin-left: 0; }
+  .vg-gate { overflow-x: auto; }
+  .vg-head { position: sticky; left: 0; }
+  .tos-gplan { max-width: none; width: 760px; margin: 10px 8px; }
+}
 /* Passenger board: status filter row under the service tabs. */
 .tos-board-tabs.is-status { padding-top: 0; }
 .tos-board-tabs.is-status button { padding: 5px 11px; font-size: 12px; }
