@@ -1075,3 +1075,27 @@ The menu had ten items. It now has five, and no page or feature was removed:
   classes are kept.
 - **Tested** locally at 1600×900 and on mobile (the table scrolls inside the board; the page
   does not scroll sideways).
+
+## Passenger board: sample data, 30-minute note (14 Dec 2026)
+
+- **Show sample data** button (or `board.html?sample=1`): fills the board with 15 made-up
+  departures, one for every remark (departed, final call, boarding, bus at bay, bus
+  arriving, bus arrived, bus not yet arrived, delayed, cancelled, on time), each on its own
+  bay, two of them commuter. Times follow the clock, so every remark always shows. A note
+  above the board says it is sample data; nothing is saved. *Show live data* switches back.
+- The note under the board now says **be at your bay 30 minutes before departure** (was 15),
+  matching the 30-minute bay window.
+- **Tested** locally with mock data: all ten remarks show, the 15 buses are on 15 different
+  bays, the filters work on sample data, and switching back shows the live trips.
+- Asset version `20261209-21` (released with the look change below).
+
+## Passenger board back on the PITX blue look (14 Dec 2026)
+
+- **Passenger board** returns to the look it had before the airport-style change: blue
+  header with the red rule, white table, coloured remark chips, and the columns *ETD · Trip ·
+  Destination · Operator · Bay · Remarks*. The sample-data button and the 30-minute note stay.
+- The 30-minute note sits in a light blue strip along the bottom of the board, in English
+  and Filipino (new `.tos-board-foot`).
+- **Commuter board** stays on the airport style.
+- **Tested** locally with sample data at 1600×900 and on mobile (the page does not scroll
+  sideways; the table scrolls inside the board).

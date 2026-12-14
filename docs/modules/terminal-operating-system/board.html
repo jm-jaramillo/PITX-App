@@ -7,11 +7,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-20" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-21" />
   </head>
   <body>
     <div class="app-shell">
@@ -28,29 +28,30 @@
                 bus in, and the row clears when the exit gate reads it leaving.
               </p>
             </div>
-            <div class="tos-head-right"><span id="live"></span></div>
+            <div class="tos-head-right">
+              <span id="live"></span>
+              <button type="button" class="btn-outline tos-btn-sm" id="sample" aria-pressed="false">Show sample data</button>
+            </div>
           </div>
 
           <div class="hidden" id="message"></div>
-          <div class="tos-board tos-fids">
+          <p class="tos-note hidden" id="sampleNote">Sample data: made-up buses for checking the board, not real trips. Nothing is saved.</p>
+          <div class="tos-board">
             <div class="tos-board-top">
-              <div class="tos-board-ttl">
-                <span class="fids-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3M16 18v3"/><circle cx="8" cy="14.5" r="0.6" fill="currentColor"/><circle cx="16" cy="14.5" r="0.6" fill="currentColor"/></svg></span>
-                <div>Departures<small>Pag-alis · Parañaque Integrated Terminal Exchange</small></div>
-              </div>
+              <div class="tos-board-ttl">Departures<small>Pag-alis · Parañaque Integrated Terminal Exchange</small></div>
               <div class="tos-board-clock" id="clock">--:--</div>
             </div>
             <div class="tos-board-tabs" role="group" aria-label="Departures shown" id="tabs"></div>
             <div class="tos-board-tabs is-status" role="group" aria-label="Status" id="status"></div>
             <div class="tos-board-scroll" id="rows"></div>
-            <div class="tos-fids-foot"><span>Be at your bay 15 minutes before departure</span><span>Pumunta sa bay 15 minuto bago umalis</span></div>
+            <div class="tos-board-foot"><span>Be at your bay 30 minutes before departure</span><span>Pumunta sa bay 30 minuto bago umalis</span></div>
           </div>
         </main>
       </div>
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-20";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-21";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -73,9 +74,60 @@
       const statusFromUrl = new URLSearchParams(location.search).get("status");
       let status = STATUS.some(([k]) => k === statusFromUrl) ? statusFromUrl : "any";
 
-      let M = null;
+      let M = null; // what the board shows: the live data, or sample data built from it
+      let real = null; // the live data
       let updatedAt = null;
       let loadError = null;
+
+      /*
+       * Sample data (?sample=1): made-up departures so the board can be checked before
+       * real trips use it, one for every remark (departed, final call, boarding, bus at
+       * bay, bus arriving, bus arrived, not yet arrived, delayed, cancelled, on time).
+       * Times follow the clock, so every remark always shows. Nothing is saved.
+       */
+      let sample = new URLSearchParams(location.search).get("sample") === "1";
+      document.getElementById("sample").addEventListener("click", () => {
+        sample = !sample;
+        keepInUrl("sample", sample ? "1" : "", "");
+      });
+      const SAMPLE = [
+        // route, operator, dep (min from now), arrived (min ago), extra
+        ["BATANGAS", "ALPS THE BUS", -3, 30, { departedAgo: 2 }],
+        ["NAGA", "DLTB CO", 3, 25],
+        ["LEGAZPI", "PHILTRANCO", 10, 20],
+        ["DAVAO", "PHILTRANCO", 35, 10],
+        ["ILOILO", "CERES LINER", 40, 1],
+        ["BAGUIO", "VICTORY LINER", 45, null, { held: true }],
+        ["LUCENA", "JAC LINER", 5, null],
+        ["SORSOGON", "RAYMOND TRANSPORTATION", -8, null],
+        ["TACLOBAN", "DLTB CO", 60, null, { denied: true }],
+        ["TAGAYTAY", "SAN AGUSTIN", 75, null],
+        ["NASUGBU", "BSC", 90, null],
+        ["ALABANG", "PITX CITY LINK", 20, null, { service: "commuter" }],
+        ["STA. ROSA, LAGUNA", "PITX CITY LINK", 50, null, { service: "commuter" }],
+        ["SAN JOSE, MINDORO", "DIMPLE STAR", 110, null],
+        ["MATNOG", "PHILTRANCO", 135, null],
+      ];
+      function withSample(R) {
+        const now = R.now();
+        const bays = R.bays.filter((b) => b.floor && b.kind === "boarding").sort((a, c) => a.pos - c.pos);
+        const used = { provincial: 0, commuter: 0 };
+        const trips = SAMPLE.map(([route, operator, depIn, arrivedAgo, x = {}], i) => {
+          // Each sample bus on its own bay of its service, in floor order.
+          const svc = x.service === "commuter" ? "commuter" : "provincial";
+          const pool = bays.filter((y) => (y.service === "commuter" ? "commuter" : "provincial") === svc);
+          const b = pool[used[svc]++ % (pool.length || 1)] || bays[i % (bays.length || 1)];
+          const dep = now + depIn;
+          return {
+            id: `sample-${i}`, route, operator, trade: null, trip: `S${101 + i}`, plate: `SMP ${String(1000 + i * 37).slice(-4)}`,
+            bay: b?.name ?? `GF ${i + 1}`, bayId: b?.id ?? null, dep, slot: dep - 30,
+            arrivedAt: arrivedAgo == null ? null : now - arrivedAgo, departedAt: x.departedAgo ? now - x.departedAgo : null,
+            atBayAt: null, atBayId: null, leftBayAt: null, held: !!x.held, denied: !!x.denied, isTest: true,
+            service: x.service === "commuter" ? "commuter" : "provincial",
+          };
+        });
+        return { ...R, trips, events: [], sensorLive: () => false };
+      }
 
       document.getElementById("tabs").addEventListener("click", (e) => {
         const b = e.target.closest("button[data-tab]");
@@ -100,7 +152,7 @@
 
       startLive({
         onData: (model, at) => {
-          M = model;
+          real = model;
           updatedAt = at;
           loadError = null;
           showMessage("message", "");
@@ -131,7 +183,13 @@
 
       function render() {
         document.getElementById("live").innerHTML = liveText(updatedAt, loadError);
-        if (!M) return;
+        const sb = document.getElementById("sample");
+        sb.setAttribute("aria-pressed", String(sample));
+        sb.textContent = sample ? "Show live data" : "Show sample data";
+        document.getElementById("sampleNote").classList.toggle("hidden", !sample);
+        if (!real) return;
+        // Remarks are worked out on M; with sample data on, M holds the made-up trips.
+        M = sample ? withSample(real) : real;
         const now = M.now();
         document.getElementById("clock").textContent = fmt(now);
         const upcoming = M.trips
@@ -151,12 +209,11 @@
         const rows = inTab.filter((t) => status === "any" || groupOf.get(t) === status).slice(0, 15);
         const label = (tab === "all" ? "" : `${tab} `) + (status === "any" ? "" : `"${STATUS.find(([k]) => k === status)[1].toLowerCase()}" `);
         document.getElementById("rows").innerHTML = rows.length
-          ? `<table><thead><tr><th>Time<small>Oras</small></th><th>Destination<small>Destinasyon</small></th><th>Trip<small>Biyahe</small></th><th class="num">Bay<small>Puwesto</small></th><th>Remarks<small>Katayuan</small></th></tr></thead><tbody>${rows
+          ? `<table><thead><tr><th>ETD</th><th>Trip</th><th>Destination</th><th>Operator</th><th>Bay</th><th>Remarks</th></tr></thead><tbody>${rows
               .map((t) => {
                 const [text, cls, gone] = remark(t, now);
-                // Operator, and the service when both are shown, sit small under the destination.
-                const sub = [t.trade || t.operator || "", tab === "all" ? (t.service === "commuter" ? "Commuter" : "Provincial") : ""].filter(Boolean).map(escapeHtml).join(" · ");
-                return `<tr class="${gone ? "gone" : ""}"><td class="etd">${fmt(t.dep)}</td><td class="dest">${escapeHtml(t.route)}${sub ? `<small>${sub}</small>` : ""}</td><td class="trip">${escapeHtml(t.trip ?? "—")}</td><td class="num"><span class="bay-chip">${escapeHtml(t.bay)}</span></td><td><span class="tos-remark ${cls}">${text}</span></td></tr>`;
+                const service = tab === "all" ? `<small>${t.service === "commuter" ? "Commuter" : "Provincial"}</small>` : "";
+                return `<tr class="${gone ? "gone" : ""}"><td class="etd">${fmt(t.dep)}</td><td class="trip">${escapeHtml(t.trip ?? "—")}</td><td class="dest">${escapeHtml(t.route)}${service}</td><td>${escapeHtml(t.trade || t.operator || "")}</td><td><span class="bay-chip">${escapeHtml(t.bay)}</span></td><td><span class="tos-remark ${cls}">${text}</span></td></tr>`;
               })
               .join("")}</tbody></table>`
           : `<p class="tos-board-empty">No ${label}departures in the next two and a half hours.</p>`;
