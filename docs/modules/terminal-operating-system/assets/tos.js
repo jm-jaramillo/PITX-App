@@ -18,8 +18,8 @@ export * from "../../../shared/platform.js";
 // The first page of an item is where its menu link goes.
 const GROUPS = [
   { label: "Layout", icon: ICONS.bus, pages: [
+    ["bay-display.html", "Terminal layout"],
     ["gates.html", "Live map"],
-    ["bay-display.html", "Bay display"],
     ["board.html", "Passenger board"],
     ["commuter-board.html", "Commuter board"],
   ] },
@@ -41,7 +41,7 @@ export function renderNav(profile) {
     brand: "Terminal<br />Operations",
     links: GROUPS.map((g) => ({ href: g.pages[0][0], label: g.label, icon: g.icon })),
   });
-  const here = location.pathname.split("/").pop() || "gates.html";
+  const here = location.pathname.split("/").pop() || "bay-display.html";
   const group = GROUPS.find((g) => g.pages.some(([href]) => href === here));
   if (!group) return;
   // The shell highlights only an exact link; highlight the item for every page in it.
