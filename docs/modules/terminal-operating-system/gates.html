@@ -147,9 +147,11 @@
        * Macapagal, go east along the top road and down the east side, enter the bay
        * lane at the TOS entrance barrier, park in their bay, and leave west past the
        * TOS departure exit. The three fee cameras only bill the terminal fee and do
-       * not send reads to TOS, so they are drawn but carry no buses. Bays are drawn
-       * left (west, Gate 1) to right (east) by their place on the floor plan; the
-       * floor switch shows the 2nd floor's bays in the same row.
+       * not send reads to TOS, so they are drawn but carry no buses. Commuter buses
+       * use their own lane below the bay lane (plate cameras CE / CX, no barrier).
+       * Ground floor bays run right (Bay 1, Gate 1) to left; the floor switch shows
+       * the 2nd floor's bays in the same row, left to right. Lane lines, road names,
+       * ramps and the service strip over the bays are drawing only.
        */
       const RM_IN = [[1000, 17], [538, 17], [538, 114], [962, 114], [962, 375], [930, 375]]; // road in, far end first
       const RM_OUT = [[104, 375], [38, 375], [38, 17], [0, 17]]; // road out, from the departure exit
@@ -267,21 +269,57 @@
           const d = { l: `M${x + 5} ${y - 6} l-7 6 l7 6`, r: `M${x - 5} ${y - 6} l7 6 l-7 6`, u: `M${x - 6} ${y + 5} l6 -7 l6 7`, d: `M${x - 6} ${y - 5} l6 7 l6 -7` }[dir];
           return `<path class="rm-dir" d="${d}"/>`;
         };
-        let s = `<svg viewBox="0 0 1000 470" class="tos-rmap" role="img" aria-label="Terminal and roads, ${FLOOR_NAMES[rmFloor]}">`;
-        // Roads: Macapagal, access road, top road, east and west roads, bay lane, CAVITEX-side road.
+        const vlabel = (x, y, text) => `<text class="rm-rdn" transform="translate(${x} ${y}) rotate(-90)" text-anchor="middle">${escapeHtml(text)}</text>`;
+        let s = `<svg viewBox="0 0 1000 490" class="tos-rmap" role="img" aria-label="Terminal and roads, ${FLOOR_NAMES[rmFloor]}">`;
+        // Styles for the lane lines and details (drawing only; can move to tos.css).
+        s += `<style>.tos-rmap .rm-mark{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:10 8}.tos-rmap .rm-edge{fill:none;stroke:#fff;stroke-width:1.5}.tos-rmap .rm-com{fill:#ddd3f3}.tos-rmap .rm-rdn{font-size:9.5px;font-weight:700;letter-spacing:.05em;fill:#59606b}.tos-rmap .rm-comt{font-size:9.5px;font-weight:800;letter-spacing:.06em;fill:#5b21b6}.tos-rmap .rm-ramp{fill:#e8eaee;stroke:#9ca3af;stroke-dasharray:3 2}.tos-rmap .c-com circle{fill:#7c3aed}.tos-rmap .rm-zone text{font-size:10px;font-weight:800}.tos-rmap .rm-bay .rm-bdet{font-size:8.5px;font-weight:800;letter-spacing:.02em}</style>`;
+        // Roads: Macapagal, access road, top road, east and west roads, bay lane, commuter lane, CAVITEX-side road.
         s += `<rect class="rm-blvd" x="0" y="0" width="1000" height="34"/>${label(300, 22, "MACAPAGAL BOULEVARD", "rm-rd")}`;
         s += `<rect class="rm-road" x="520" y="34" width="36" height="62"/><rect class="rm-road" x="20" y="96" width="960" height="36"/>`;
-        s += `<rect class="rm-road" x="20" y="34" width="36" height="398"/><rect class="rm-road" x="944" y="96" width="36" height="336"/>`;
-        s += `<rect class="rm-road" x="20" y="398" width="960" height="34"/><rect class="rm-lane" x="56" y="360" width="888" height="30"/>`;
-        s += label(500, 456, "CAVITEX", "rm-rd");
-        [[538, 60, "d"], [430, 114, "l"], [250, 114, "l"], [650, 114, "r"], [820, 114, "r"], [962, 180, "d"], [962, 300, "d"], [38, 300, "u"], [38, 150, "u"], [300, 415, "l"], [700, 415, "l"], [700, 375, "l"], [300, 375, "l"]].forEach(([x, y, d]) => (s += chev(x, y, d)));
-        // Building, platform with gates, bays.
+        s += `<rect class="rm-road" x="20" y="34" width="36" height="418"/><rect class="rm-road" x="944" y="96" width="36" height="356"/>`;
+        s += `<rect class="rm-road" x="20" y="418" width="960" height="34"/><rect class="rm-lane" x="56" y="360" width="888" height="32"/>`;
+        s += `<rect class="rm-com" x="56" y="394" width="888" height="22"/>`;
+        // Lane lines: a dashed line between the two lanes of each road; the bay lane has a solid kerb line on the bay side.
+        s += `<path class="rm-mark" d="M0 17 H1000 M538 34 V96 M56 114 H944 M38 34 V452 M962 132 V452 M56 435 H944 M56 393 H944"/>`;
+        s += `<path class="rm-edge" d="M56 361 H944"/>`;
+        s += label(500, 476, "CAVITEX", "rm-rd");
+        [[538, 60, "d"], [430, 114, "l"], [250, 114, "l"], [650, 114, "r"], [820, 114, "r"], [962, 180, "d"], [962, 300, "d"], [38, 300, "u"], [38, 150, "u"], [300, 435, "l"], [700, 435, "l"], [760, 375, "l"], [250, 375, "l"], [700, 405, "l"], [300, 405, "l"]].forEach(([x, y, d]) => (s += chev(x, y, d)));
+        // Road names.
+        s += label(564, 70, "Access road (in from Macapagal)", "rm-rdn", "start");
+        s += label(300, 90, "Top road", "rm-rdn") + label(800, 90, "Top road → east road", "rm-rdn");
+        s += vlabel(932, 300, "East road (in)") + vlabel(68, 300, "West road (out)");
+        s += label(420, 379, "BAY LANE · TOS buses", "rm-rdn") + label(500, 409, "COMMUTER LANE · no barrier", "rm-comt");
+        s += label(500, 439, "Road to CAVITEX", "rm-rdn");
+        // Building, ramps, platform with gates, bays.
         s += `<rect class="rm-bld" x="80" y="148" width="840" height="114" rx="8"/>`;
-        s += label(500, 196, `Terminal building · ${FLOOR_NAMES[rmFloor]}`, "rm-ttl");
-        if (rmFloor === "GF") s += label(200, 244, "Entrance 1") + label(520, 168, "Entrance 2") + label(800, 244, "Entrance 3");
-        else s += label(500, 220, "Buses reach this floor by the ramps at both ends");
+        const ramp = rmFloor === "GF" ? "Ramp up to 2F" : "Ramp down to GF";
+        s += `<g><title>${ramp}</title><rect class="rm-ramp" x="86" y="154" width="22" height="102" rx="3"/>${vlabel(101, 205, ramp)}</g>`;
+        s += `<g><title>${ramp}</title><rect class="rm-ramp" x="892" y="154" width="22" height="102" rx="3"/>${vlabel(907, 205, ramp)}</g>`;
+        s += label(500, 190, `Terminal building · ${FLOOR_NAMES[rmFloor]}`, "rm-ttl");
+        if (rmFloor === "GF") s += label(220, 212, "Entrance 1") + label(520, 166, "Entrance 2") + label(780, 212, "Entrance 3");
+        else s += label(500, 210, "Buses reach this floor by the ramps at both ends");
         const n = bays.length || 1;
         const X0 = 150, SPAN = 720, p = SPAN / n, LEAN = 8;
+        // Service strip over the bays: which bays are for arrivals, provincial boarding, commuter or jeepney.
+        const ZONES = { arr: ["Arrival", "#e0e7ff", "#3730a3"], prov: ["Provincial", "#dbeafe", "#1e3a8a"], com: ["Commuter", "#ede9fe", "#5b21b6"], jeep: ["Jeepney", "#fef3c7", "#92400e"] };
+        const zoneOf = (b) => (b.kind === "arrival" ? "arr" : b.kind === "jeepney" ? "jeep" : b.service === "commuter" ? "com" : "prov");
+        const zones = [];
+        bays.forEach((b, i) => {
+          const z = zoneOf(b);
+          if (!zones.length || zones[zones.length - 1].z !== z) zones.push({ z, from: i, to: i, bays: [] });
+          zones[zones.length - 1].to = i;
+          zones[zones.length - 1].bays.push(b);
+        });
+        zones.forEach(({ z, from, to, bays: zb }) => {
+          const [name, bg, ink] = ZONES[z];
+          const x = X0 + from * p, w = (to - from + 1) * p - 2 + LEAN;
+          const nums = zb.map((b) => b.pos);
+          const routes = [...new Set(zb.map((b) => b.route_label).filter(Boolean))];
+          const tipz = `${name} bays ${nums[0]}${nums.length > 1 ? "–" + nums[nums.length - 1] : ""}${routes.length ? " · " + routes.join(", ") : ""}`;
+          s += `<g class="rm-zone"><title>${escapeHtml(tipz)}</title><rect x="${x}" y="232" width="${w}" height="20" rx="3" fill="${bg}" stroke="${ink}" stroke-opacity=".35"/>${
+            name.length * 6.5 + 8 < w ? `<text x="${x + w / 2}" y="246" text-anchor="middle" fill="${ink}">${name}</text>` : ""
+          }</g>`;
+        });
         const groups = [];
         bays.forEach((b, i) => {
           const g = (b.gate || "No gate").replace(new RegExp(`^${rmFloor}\\s+`), "");
@@ -301,15 +339,17 @@
           const title = st.com
             ? `${b.name} · Commuter · ${b.route_label || "no routes set"} · ${{ occ: `Bus in bay: ${t?.plate ?? "plate not read"}`, free: "Free", idle: "Bay camera not reporting yet" }[st.k]}`
             : `${b.name}${b.route_label ? " · " + b.route_label : ""} · ${{ occ: "Bus in bay", soon: "Bus due", free: "Free", idle: "Not booked" }[st.k]}${t ? ` · ${t.plate || "no plate"} ${t.route} ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`;
+          // Inside the bay, written upwards: the plate of the bus in it, or the time the next bus is due.
+          const det = st.k === "occ" ? (t?.plate || "") : st.k === "soon" && t?.slot != null ? fmt(t.slot) : "";
           s += `<g class="rm-bay b-${st.k}${st.com ? " is-com" : ""}" data-rmbay="${b.id}" data-plate="${escapeHtml(t?.plate ?? "")}" role="button" tabindex="0"><title>${escapeHtml(title)}</title><polygon points="${x + LEAN},292 ${x + w + LEAN},292 ${x + w},352 ${x},352"/>${
             p >= 16 ? `<text x="${x + w / 2 + 2}" y="346" text-anchor="middle">${escapeHtml(String(b.pos))}</text>` : ""
-          }</g>`;
+          }${det && p >= 13 ? `<text class="rm-bdet" transform="translate(${x + w / 2 + 6} 336) rotate(-90)" text-anchor="start">${escapeHtml(det.slice(0, 8))}</text>` : ""}</g>`;
         });
         if (otherFloor || offPlan) {
           const parts = [];
           if (otherFloor) parts.push(`${otherFloor} bus${otherFloor === 1 ? "" : "es"} at bays on the ${rmFloor === "GF" ? "2nd floor" : "ground floor"}`);
           if (offPlan) parts.push(`${offPlan} on old bays`);
-          s += label(500, 232, parts.join(" · "), "rm-other");
+          s += label(500, 226, parts.join(" · "), "rm-other");
         }
         // Cameras: fee cameras (billing only), then the two TOS cameras with their gates.
         const cam = (x, y, cls, text, title) => `<g class="rm-cam ${cls}"><title>${escapeHtml(title)}</title><circle cx="${x}" cy="${y}" r="13"/><text x="${x}" y="${y + 4}" text-anchor="middle">${text}</text></g>`;
@@ -324,6 +364,13 @@
         s += cam(962, 240, "c-fee", "F3", "Fee camera 3 (terminal fee billing, does not send reads to TOS)");
         s += cam(906, 375, "c-in", "IN", gateTip("entry", "TOS entrance barrier"));
         s += cam(120, 375, "c-out", "OUT", gateTip("exit", "TOS departure exit"));
+        // Commuter lane cameras: plates are logged only, no barrier.
+        const comTip = (dir, name) => {
+          const ids = Object.keys(D.gates).filter((id) => D.gates[id].mode === "commuter" && (D.gates[id].direction === "exit") === (dir === "exit"));
+          return `${ids.length ? ids.map((id) => `${D.gates[id].name} (${id})`).join(", ") : name}: plate camera, logs commuter buses only, no barrier`;
+        };
+        s += cam(926, 405, "c-com", "CE", comTip("entry", "Commuter entry"));
+        s += cam(84, 405, "c-com", "CX", comTip("exit", "Commuter exit"));
         // Buses on the roads: nearest the barrier first, each a bus-length behind the one ahead.
         const token = (pl, [x, y]) => {
           const t = pl.t;

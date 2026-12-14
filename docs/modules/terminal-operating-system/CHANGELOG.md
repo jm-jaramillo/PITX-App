@@ -1246,3 +1246,19 @@ The menu had ten items. It now has five, and no page or feature was removed:
 - DEVICE-API.md §2.7 rewritten for bay cameras (version 1.4); `tools/device-simulator.ps1 -Action bay`
   takes `-Plate` (leave it out for an empty bay).
 - Assets `?v=20261209-24`.
+
+## Terminal & roads: lanes and details on the drawing (14 Dec 2026)
+
+- **Lane lines:** a dashed line between the two lanes of every road (Macapagal, access road, top,
+  east and west roads, road to CAVITEX) and a solid kerb line on the bay side of the bay lane.
+- **Commuter lane:** a purple lane under the bay lane, marked "no barrier", with the commuter entry
+  (CE) and exit (CX) plate cameras at its ends. Hovering a camera names its gate (CE1 / CX1) and says
+  it only logs plates. Its position is drawn, not surveyed: move it if the real lane is elsewhere.
+- **Service strip over the bays:** Arrival, Provincial, Commuter and Jeepney, from each bay's service
+  on Devices & rules. Hovering shows the bay numbers and the routes.
+- **Bay details:** inside each bay, written upwards, the plate of the bus in it, or the time the next
+  bus is due.
+- **Names:** every road is named, and the ramps to the other floor are drawn at both ends of the
+  building.
+- gates.html only (styles for the new parts are inside the drawing); no asset change, still
+  `?v=20261209-24`.
