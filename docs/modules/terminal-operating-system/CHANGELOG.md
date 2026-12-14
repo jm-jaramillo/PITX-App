@@ -1099,3 +1099,33 @@ The menu had ten items. It now has five, and no page or feature was removed:
 - **Commuter board** stays on the airport style.
 - **Tested** locally with sample data at 1600×900 and on mobile (the page does not scroll
   sideways; the table scrolls inside the board).
+## Layout: two options, Terminal & roads and Gates & bays (14 Dec 2026)
+
+- **Layout** now has two tabs, one for each layout option. **Terminal & roads** (`gates.html`,
+  was Live map) is first and is the TOS start page. **Gates & bays** (`bay-display.html`, was
+  Terminal layout) is second. Both keep the "Needs you" panel.
+- **Terminal & roads** (option 1) draws the terminal as on the ground-floor hardware layout:
+  Macapagal Boulevard, the access road, the top, east and west roads, the bay lane and the
+  CAVITEX-side road, with their driving directions. It shows the three fee cameras (billing
+  only, not linked to TOS), the TOS entrance barrier at the east end of the bay lane and the
+  departure exit at the west end. Each gate is a band over its bays. Each bus shows where the
+  cameras last saw it: on the way in (bay window within the hour), late, held or will be
+  stopped, in its bay, leaving, or gone (last 15 minutes), with its plate. A **floor switch**
+  shows the 2nd floor's bays in the same row and says how many buses are on the other
+  floor. Click a bus for its trip, or a gate or bay for Gates & bays at that gate.
+  **Show sample data** (`?sample=1`) puts made-up buses on the drawing only. **Find a plate**
+  now highlights the bus on the road or its bay. It replaces the previous abstract map; the
+  gate log, hardware status and testing tools stay below.
+- **Gates & bays** (option 2) has a new **whole-floor strip** on top. Each gate is a band
+  over exactly the bays it serves (from Devices & rules › Bays), with the bays and the bus
+  road behind. Click a gate for its close-up, or click it again for the whole floor. In each
+  close-up, the gate is now a band along the platform in front of all its bays, and the bus
+  road is darker. The floor switch (ground / 2nd floor) works as before.
+- Renamed in the help texts: Live map → Terminal & roads (Bay timeline, Devices & rules, old
+  `map.html` link). `index.html` now opens Terminal & roads.
+- New CSS block at the end of `tos.css` ("Layout options"), marked for the UI session.
+- **Tested** locally with sample data: on the ground floor and the 2nd floor, buses appear on
+  the road in, at the barrier, held and late, in bays, leaving and gone. Clicking a gate opens
+  Gates & bays at that floor and gate, and the whole-floor strip highlights the picked gate.
+  No new console errors.
+- Asset version `20261209-22`.

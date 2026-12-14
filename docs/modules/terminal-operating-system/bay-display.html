@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Terminal layout · PITX Terminal Operations</title>
+    <title>Gates &amp; bays · PITX Terminal Operations</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-21" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-22" />
   </head>
   <body>
     <div class="app-shell">
@@ -21,7 +21,7 @@
           <div class="page-head">
             <div>
               <p class="eyebrow">Terminal Operations &middot; Layout</p>
-              <h1>Terminal layout</h1>
+              <h1>Gates &amp; bays</h1>
               <p class="subtle">The terminal as on the drawings, gate by gate, for running the terminal: approve or turn away buses held at the gate, handle bay problems, and tap any bay to see its bus and act on it. Commuter bays show their route's units and wait. Updates by itself.</p>
             </div>
             <div class="tos-head-right">
@@ -67,7 +67,7 @@
         guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt, supabase,
         act, pill, plateChip, gateReadiness, expectedTrips, reviewActionsHtml, swapFormActive,
         handleSwapForms, handleLateMoves, bayAlerts, bayAlertsHtml,
-      } from "./assets/tos.js?v=20261209-21";
+      } from "./assets/tos.js?v=20261209-22";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -155,6 +155,13 @@
         render();
       });
       const pickBay = (e) => {
+        // A gate on the whole-floor strip opens that gate, as the gate buttons do.
+        const gp = e.target.closest("[data-gpart]");
+        if (gp) {
+          part = part === gp.dataset.gpart ? null : gp.dataset.gpart; // the picked gate again: whole floor
+          setParam("gate", part);
+          return render();
+        }
         const g = e.target.closest("[data-bay]");
         if (!g) return;
         const id = Number(g.dataset.bay);
@@ -195,7 +202,7 @@
       /*
        * Control: the admin acts from the layout. The "Needs you" panel lists buses held
        * at a gate (let in, keep out, substitute bus, late-bus bay move), bay problems and
-       * buses that will be stopped, as on Live map. Tapping a bay shows the same actions
+       * buses that will be stopped, as on Terminal & roads. Tapping a bay shows the same actions
        * for that bay. Actions always use the real data, never sample data. A screen set
        * up at a gate (?here=) shows the drawing only.
        */
@@ -477,7 +484,8 @@
           .concat(parts.map((g) => `<button type="button" data-part="${escapeHtml(g)}" aria-pressed="${g === part}">${escapeHtml(g)}</button>`))
           .join("");
 
-        const states = new Map(bays.map((b) => [b.id, bayState(b, now)]));
+        // States for the whole floor: the whole-floor strip shows every gate even when one is picked.
+        const states = new Map(all.map((b) => [b.id, bayState(b, now)]));
         document.getElementById("ttl").innerHTML = `${escapeHtml(P.name)}${part ? ` <small>${escapeHtml(part)}</small>` : ""}`;
 
         // Bays a dispatcher can send a bus to now: in service, free, nothing due for 30 minutes.
@@ -486,16 +494,16 @@
           ? `<small>Free now</small>${open.slice(0, 6).map((b) => `<b>${escapeHtml(String(b.pos))}</b>`).join("")}${open.length > 6 ? `<em>+${open.length - 6}</em>` : ""}`
           : `<small>Free now</small><em>None</em>`;
 
-        if (pickedBay != null && !bays.some((b) => b.id === pickedBay)) pickedBay = null;
+        if (pickedBay != null && !all.some((b) => b.id === pickedBay)) pickedBay = null;
         const info = document.getElementById("bayinfo");
         info.classList.toggle("hidden", pickedBay == null);
         if (pickedBay != null) {
-          const pb = bays.find((b) => b.id === pickedBay);
+          const pb = all.find((b) => b.id === pickedBay);
           info.innerHTML = bayInfoHtml(pb, states.get(pickedBay), now) + bayActionsHtml(pb);
         }
-        document.getElementById("lay").innerHTML = layoutHtml(P, bays, states, now, gateOf);
+        document.getElementById("lay").innerHTML = layoutHtml(P, bays, states, now, gateOf, all);
         const counts = { occ: 0, soon: 0, free: 0 };
-        states.forEach((s) => s.k in counts && counts[s.k]++);
+        bays.forEach((b) => states.get(b.id).k in counts && counts[states.get(b.id).k]++);
         document.getElementById("foot").textContent =
           `${counts.occ} in use · ${counts.soon} bus${counts.soon === 1 ? "" : "es"} due · ${counts.free} free` +
           (service ? ` · ${SERVICES[service].toLowerCase()} bays only` : "") +
@@ -529,16 +537,21 @@
        * a screen. Each drawing is laid out as on the plan (platform, bays left to right,
        * road) and each bay carries its bus from Trip Scheduling.
        */
-      function layoutHtml(P, bays, states, now, gateOf) {
+      function layoutHtml(P, bays, states, now, gateOf, floorBays = bays) {
         if (!bays.length) return `<p class="tos-board-empty">No bays on this part of the floor.</p>`;
-        const groups = [];
-        for (const b of bays) {
-          const g = gateOf(b) || "No gate";
-          if (!groups.length || groups[groups.length - 1].g !== g) groups.push({ g, bays: [] });
-          groups[groups.length - 1].bays.push(b);
-        }
+        const byGate = (list) => {
+          const out = [];
+          for (const b of list) {
+            const g = gateOf(b) || "No gate";
+            if (!out.length || out[out.length - 1].g !== g) out.push({ g, bays: [] });
+            out[out.length - 1].bays.push(b);
+          }
+          return out;
+        };
+        const groups = byGate(bays);
+        const floorGroups = byGate(floorBays);
         const KIND = { boarding: "Long haul", arrival: "Arrival", jeepney: "Modern jeepney" };
-        return `<div class="vg-wrap${groups.length === 1 ? " is-one" : ""}">${groups
+        return `${floorGroups.length > 1 ? floorStripSvg(P, floorGroups, states) : ""}<div class="vg-wrap${groups.length === 1 ? " is-one" : ""}">${groups
           .map(({ g, bays: list }) => {
             const info = P.gates.find((x) => x.name === g);
             const kinds = [...new Set(list.map((b) => (b.kind === "boarding" && svcOf(b) === "commuter" ? "Commuter" : KIND[b.kind] || "Bays")))].join(" & ");
@@ -554,6 +567,41 @@
       const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
       /*
+       * The whole floor in one row, west (Gate 1) to east: each gate as a band on the
+       * passenger side over exactly the bays it serves (Devices & rules › Bays), the
+       * bays, and the bus road behind them. Click a gate for its close-up below, or a
+       * bay for its bus.
+       */
+      function floorStripSvg(P, groups, states) {
+        const all = groups.flatMap((g) => g.bays);
+        const X0 = 70, SPAN = 860, p = SPAN / all.length, LEAN = 8;
+        let s = `<svg viewBox="0 0 1000 146" class="tos-fstrip" role="img" aria-label="${escapeHtml(P.name)}, all gates">`;
+        s += `<text class="fs-side" x="8" y="26">GATES</text><text class="fs-side" x="8" y="74">BAYS</text><text class="fs-side" x="8" y="126">ROAD</text>`;
+        let i = 0;
+        for (const { g, bays: list } of groups) {
+          const x = X0 + i * p, w = list.length * p - 2 + LEAN;
+          const open = list.filter((b) => states.get(b.id).k === "free").length;
+          s += `<g class="fs-gate${part === g ? " is-on" : ""}" data-gpart="${escapeHtml(g)}" role="button" tabindex="0"><title>${escapeHtml(g)}: ${list.length} bays, ${open} free. Click for the close-up.</title><rect x="${x}" y="6" width="${w}" height="30" rx="5"/>${
+            w > g.length * 8 + 16 ? `<text x="${x + w / 2}" y="26">${escapeHtml(g)}${w > g.length * 8 + 80 ? ` · ${open} free` : ""}</text>` : ""
+          }</g>`;
+          for (const b of list) {
+            const bx = X0 + i * p, bw = p - 2;
+            const st = states.get(b.id);
+            const t = st.t || st.next;
+            s += `<g class="fs-bay b-${st.k}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" role="button" tabindex="0"><title>${escapeHtml(`${b.name}${t ? ` · ${t.route} · ${t.plate ?? "no plate"} · ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`)}</title><polygon points="${bx + LEAN},44 ${bx + bw + LEAN},44 ${bx + bw},100 ${bx},100"/>${
+              p >= 15 ? `<text x="${bx + bw / 2 + LEAN / 2}" y="78">${escapeHtml(String(b.pos))}</text>` : ""
+            }</g>`;
+            i++;
+          }
+        }
+        s += `<rect class="fs-road" x="${X0 - 8}" y="108" width="${SPAN + 24}" height="30" rx="5"/>`;
+        for (let x = X0 + 150; x < X0 + SPAN - 150; x += 70) s += `<path class="gp-arrow" d="M${x + 5} 117 l-7 6 l7 6"/>`;
+        s += `<text class="fs-rt" x="${X0}" y="128">◀ ${escapeHtml(P.road.turn ? "Turnaround" : P.road.outLabel)}</text>`;
+        s += `<text class="fs-rt" x="${X0 + SPAN + 10}" y="128" text-anchor="end">${escapeHtml(P.road.inLabel)} ◀</text>`;
+        return s + `</svg>`;
+      }
+
+      /*
        * One gate as on the drawing: passenger platform along the top, the gate's bays
        * as tall angled slots left to right, the bus road along the bottom. Units are
        * pixels at full size; the drawing shrinks to fit a narrower screen. Inside each
@@ -567,12 +615,11 @@
         const H = TOP + BH + 8 + ROAD + 4;
         const info = P.gates.find((x) => x.name === g);
         let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" class="tos-gplan" role="img" aria-label="${escapeHtml(g)} bays">`;
-        // Platform with the gate on it.
+        // Platform, with the gate as a band in front of exactly its bays.
         s += `<rect class="gp-plat" x="0" y="0" width="${W}" height="${PLAT}" rx="4"/><line class="gp-edge" x1="0" y1="${PLAT}" x2="${W}" y2="${PLAT}"/>`;
-        const gl = g;
-        const gw = 28 + gl.length * 7.6;
-        s += `<g class="gp-gate"><rect x="${W / 2 - gw / 2}" y="4" width="${gw}" height="${PLAT - 8}" rx="4"/><text x="${W / 2}" y="${PLAT / 2 + 4}">${escapeHtml(gl)}</text></g>`;
-        s += `<text class="gp-note" x="10" y="${PLAT / 2 + 4}">PASSENGER PLATFORM</text>`;
+        const gl = `${g}${info?.sub ? ` · ${info.sub}` : ""} · passengers board here`;
+        const bandW = W - PAD * 2 - (here && here === g ? 110 : 0); // room for "You are here"
+        s += `<g class="gp-gate is-band"><rect x="${PAD}" y="4" width="${bandW}" height="${PLAT - 8}" rx="4"/><text x="${W / 2}" y="${PLAT / 2 + 4}">${escapeHtml(bandW > gl.length * 7.4 + 20 ? gl : g)}</text></g>`;
         if (here && here === g) s += `<text class="gp-here" x="${W - 10}" y="${PLAT / 2 + 4}">▼ You are here</text>`;
         // Road along the bottom: buses come in on the right and drive left.
         const RY = TOP + BH + 8;

@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-21" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-22" />
   </head>
   <body>
     <div class="app-shell">
@@ -43,7 +43,7 @@
               <section class="card" style="margin-top: 0; align-self: start">
                 <p class="card-label">Test reads</p>
                 <p class="subtle" style="margin-top: -6px">
-                  Reads sent with "Testing tools" on Layout › Live map are marked as tests. Clearing removes
+                  Reads sent with "Testing tools" on Layout › Terminal &amp; roads are marked as tests. Clearing removes
                   them and any trip arrival they recorded. Real gate reads are kept.
                 </p>
                 <div class="tos-actions" id="tests"></div>
@@ -130,7 +130,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-21";
+      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-22";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -146,7 +146,7 @@
         ["on_substitute", "Substitute bus", "Registered bus not on any trip, while its operator has a trip to the same destination due now. Ask staff lets them swap its plate onto that trip."],
         ["on_unregistered", "Unregistered plate", "Plate not in the approved vehicle masterfile. Ask staff: they type the plate on the bus for the record, then let it in or keep it out."],
         ["min_confidence", "Minimum plate read confidence", "Below this, staff confirm on camera.", "%", 50, 99, 1],
-        ["bay_missing_min", "Bus not at its bay", "Minutes after a bus enters the gate before Live map flags it, if its bay's sensor has not seen it. Applies to bays whose sensor is reporting.", "min", 2, 60, 1],
+        ["bay_missing_min", "Bus not at its bay", "Minutes after a bus enters the gate before Layout flags it, if its bay's sensor has not seen it. Applies to bays whose sensor is reporting.", "min", 2, 60, 1],
       ];
 
       let snap = null;

@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-21" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-22" />
   </head>
   <body>
     <div class="app-shell">
@@ -70,7 +70,7 @@
         swapFormActive,
         handleSwapForms,
         handleLateMoves,
-      } from "./assets/tos.js?v=20261209-21";
+      } from "./assets/tos.js?v=20261209-22";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -220,7 +220,7 @@
       function detailHtml() {
         const t = selected && M.byId[selected];
         if (!t) {
-          return `<p class="card-label">Trip detail</p><p class="subtle" style="margin:0">Select a trip on the timeline, or a row on Layout › Live map, to see the bus, its documents and everything the gates recorded.</p>`;
+          return `<p class="card-label">Trip detail</p><p class="subtle" style="margin:0">Select a trip on the timeline, or a row on Layout › Terminal &amp; roads, to see the bus, its documents and everything the gates recorded.</p>`;
         }
         const v = t.plate ? M.vehicles[t.plate] : null;
         const evs = M.events.filter((e) => e.bid === t.id).slice().reverse();

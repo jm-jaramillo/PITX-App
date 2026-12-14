@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Live map · PITX Terminal Operations</title>
+    <title>Terminal &amp; roads · PITX Terminal Operations</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-21" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-22" />
   </head>
   <body>
     <div class="app-shell">
@@ -21,8 +21,8 @@
           <div class="page-head">
             <div>
               <p class="eyebrow">Terminal Operations &middot; Layout</p>
-              <h1>Live map</h1>
-              <p class="subtle">Every bus from the road in, to its bay, to the exit, with its plate number. Updates by itself.</p>
+              <h1>Terminal &amp; roads</h1>
+              <p class="subtle">The terminal and the roads around it, as on the hardware layout. Each bus is shown where the cameras last saw it: on the way in, at the entrance barrier, in its bay, or leaving. Updates by itself.</p>
             </div>
             <div class="tos-head-right" id="head-right"></div>
           </div>
@@ -31,22 +31,28 @@
           <div id="top"></div>
           <div class="tos-split">
             <div class="tos-mapview">
-              <form class="tos-mapfind" id="find" role="search">
-                <label for="plate">Find a plate</label>
-                <input id="plate" name="plate" autocomplete="off" spellcheck="false" maxlength="20" placeholder="e.g. ABC1234" />
-                <span id="found" class="subtle" aria-live="polite"></span>
-              </form>
-              <div id="tmap"></div>
-              <div class="tmap-legend">
-                <span><i class="k-atbay"></i>At bay</span>
-                <span><i class="k-board"></i>Boarding</span>
-                <span><i class="k-going"></i>On the way to bay</span>
-                <span><i class="k-overdue"></i>Late</span>
-                <span><i class="k-notready"></i>Will be stopped at gate</span>
-                <span><i class="k-alert"></i>Problem at bay</span>
-                <span><i class="t-arr"></i>Arrival bay</span>
-                <span><i class="t-jeep"></i>Jeepney bay</span>
-                <span class="muted">Click any bus for details</span>
+              <div class="rm-bar">
+                <div class="tos-seg" role="group" aria-label="Floor" id="rm-floors"></div>
+                <form class="tos-mapfind" id="find" role="search">
+                  <label for="plate">Find a plate</label>
+                  <input id="plate" name="plate" autocomplete="off" spellcheck="false" maxlength="20" placeholder="e.g. ABC1234" />
+                  <span id="found" class="subtle" aria-live="polite"></span>
+                </form>
+                <button type="button" class="btn-outline tos-btn-sm" id="sample" aria-pressed="false">Show sample data</button>
+              </div>
+              <p class="tos-note hidden" id="sampleNote">Sample data on the drawing: made-up buses for checking it, not real trips. Nothing is saved. The rest of the page shows live data.</p>
+              <div id="rmap"></div>
+              <div class="rm-legend">
+                <span><i class="c-in"></i>TOS entrance barrier</span>
+                <span><i class="c-out"></i>TOS departure exit</span>
+                <span><i class="c-fee"></i>Fee camera (billing only)</span>
+                <span><i class="u-come"></i>Bus on the way</span>
+                <span><i class="u-held"></i>Held / will be stopped</span>
+                <span><i class="u-left"></i>Leaving</span>
+                <span><i class="b-occ"></i>Bus in bay</span>
+                <span><i class="b-soon"></i>Bus due</span>
+                <span><i class="b-free"></i>Free</span>
+                <span class="muted">Click a bus for its trip, a bay for Gates &amp; bays</span>
               </div>
             </div>
             <aside id="act"></aside>
@@ -82,8 +88,7 @@
         bayTestHtml,
         sensorSummary,
         barrierState,
-        terminalMap,
-      } from "./assets/tos.js?v=20261209-21";
+      } from "./assets/tos.js?v=20261209-22";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -117,6 +122,7 @@
       const live = startLive({
         onData: (model, at) => {
           M = model;
+          real = model;
           updatedAt = at;
           loadError = null;
           showMessage("message", "");
@@ -135,7 +141,241 @@
           `<button type="button" class="btn-outline" data-act="refresh">Refresh</button>`;
       }
 
-      const map = terminalMap(document.getElementById("tmap"));
+      /*
+       * Option 1, Terminal & roads: the ground floor hardware layout (Macapagal
+       * Boulevard on top, CAVITEX below). Buses come down the access road from
+       * Macapagal, go east along the top road and down the east side, enter the bay
+       * lane at the TOS entrance barrier, park in their bay, and leave west past the
+       * TOS departure exit. The three fee cameras only bill the terminal fee and do
+       * not send reads to TOS, so they are drawn but carry no buses. Bays are drawn
+       * left (west, Gate 1) to right (east) by their place on the floor plan; the
+       * floor switch shows the 2nd floor's bays in the same row.
+       */
+      const RM_IN = [[1000, 17], [538, 17], [538, 114], [962, 114], [962, 375], [930, 375]]; // road in, far end first
+      const RM_OUT = [[104, 375], [38, 375], [38, 17], [0, 17]]; // road out, from the departure exit
+      const RM_GAP = 78; // space a bus takes on the road
+      const FLOOR_NAMES = { GF: "Ground floor", "2F": "2nd floor" };
+      const pathLen = (pts) => pts.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+      function along(pts, d) {
+        for (let i = 1; i < pts.length; i++) {
+          const [x1, y1] = pts[i - 1], [x2, y2] = pts[i];
+          const len = Math.hypot(x2 - x1, y2 - y1);
+          if (d <= len) return [x1 + ((x2 - x1) * d) / len, y1 + ((y2 - y1) * d) / len];
+          d -= len;
+        }
+        return pts[pts.length - 1];
+      }
+      const q = new URLSearchParams(location.search);
+      let rmFloor = q.get("floor");
+      let sample = q.get("sample") === "1";
+      const setParam = (k, v) => {
+        const url = new URL(location.href);
+        if (v) url.searchParams.set(k, v);
+        else url.searchParams.delete(k);
+        history.replaceState(null, "", url);
+      };
+
+      /*
+       * Sample data (?sample=1), for the drawing only: made-up buses in every place a
+       * bus can be (on the way, late, held, at the barrier, going to its bay, at its
+       * bay, boarding, leaving, gone) on the floor-plan bays. Nothing is saved.
+       */
+      function withSample(R) {
+        const now = R.now();
+        const bays = R.bays.filter((b) => b.floor && b.pos != null && b.kind !== "jeepney").sort((a, c) => (a.floor > c.floor) - (a.floor < c.floor) || a.pos - c.pos);
+        const pick = (i) => bays[(i * 7) % (bays.length || 1)];
+        const P = ["NKC1637", "ABC2210", "DLT4412", "VLC8801", "PHT3012", "CER5120", "JAC7731", "ALP3390", "BSC1184", "DMP6620", "RAY4021", "SAG9915", "GEN2276", "LNZ5508", "SUP3141", "FIL7007", "MER2468", "BLD1357"];
+        const R_ = ["NAGA", "LEGAZPI", "BATANGAS", "BAGUIO", "DAVAO", "ILOILO", "LUCENA", "NASUGBU", "TAGAYTAY", "SAN JOSE", "SORSOGON", "MATNOG", "TACLOBAN", "DAET", "LIPA", "CALAPAN", "IRIGA", "TIAONG"];
+        // [minutes until the bay window opens, arrived min ago, left bay, departed min ago, held]
+        const plan = [[55], [42], [30], [18], [8], [3], [-22], [0, null, false, null, true], [-1, 1], [-20, 12], [-25, 20], [-30, 25], [-45, 32], [-50, 28], [-35, 30, true], [-40, 35, false, 3], [-45, 40, false, 9], [-50, 44, false, 13]];
+        const trips = plan.map(([inMin, arrivedAgo, left, departedAgo, held], i) => {
+          const b = pick(i);
+          const slot = now + inMin;
+          return {
+            id: `sample-${i}`, route: R_[i], operator: "SAMPLE", trade: null, trip: `S${201 + i}`, plate: P[i],
+            bay: b?.name ?? "—", bayId: b?.id ?? null, slot, dep: slot + 30,
+            arrivedAt: arrivedAgo == null ? null : now - arrivedAgo, departedAt: departedAgo == null ? null : now - departedAgo,
+            atBayAt: arrivedAgo != null && arrivedAgo > 2 ? now - arrivedAgo + 2 : null, atBayId: arrivedAgo != null && arrivedAgo > 2 ? b?.id ?? null : null,
+            leftBayAt: left || departedAgo != null ? now - 1 : null, held: !!held, denied: false, isTest: true, service: "provincial",
+          };
+        });
+        // Every sample bus is in the masterfile except one (VLC8801), which shows as "will be stopped".
+        const vehicles = { ...R.vehicles };
+        P.forEach((p) => p !== "VLC8801" && (vehicles[p] = { plate: p, operator_name: "SAMPLE" }));
+        return { ...R, trips, vehicles, events: [], pending: () => [], sensorLive: () => false };
+      }
+
+      // Where a bus is now: on the road in, at the barrier, in a bay, or on the road out.
+      function rmPlace(D, t, now) {
+        if (t.denied) return null;
+        const s = tripStatus(D, t, now);
+        if (t.departedAt != null) {
+          const ago = now - t.departedAt;
+          return ago <= 15 ? { zone: "out", frac: Math.max(0, ago) / 15, k: "u-gone", s } : null;
+        }
+        if (t.arrivedAt != null) {
+          if (s === "Left bay") return { zone: "out", frac: 0, k: "u-left", s };
+          return { zone: "bay", bay: t.atBayId ?? t.bayId, s };
+        }
+        if (s === "No-show") return null;
+        const until = t.slot - now;
+        if (until > 60) return null;
+        const held = s === "In staging" || s === "At gate · review";
+        const ready = gateReadiness(D, t)[2];
+        return { zone: "in", frac: held ? 1 : 1 - Math.max(0, until) / 60, k: held || !ready ? "u-held" : s === "Overdue" ? "u-late" : "u-come", s };
+      }
+
+      // What a bay shows: a bus in it, a bus due or on its way, free, or not booked.
+      function rmBayState(D, b, now, placed) {
+        const inBay = placed.filter((p) => p.zone === "bay" && p.bay === b.id);
+        const atBay = inBay.find((p) => ["At bay", "Boarding", "Not at bay"].includes(p.s));
+        if (atBay) return { k: "occ", t: atBay.t };
+        if (inBay.length) return { k: "soon", t: inBay[0].t };
+        const next = D.trips.filter((t) => t.bayId === b.id && t.arrivedAt == null && !t.denied && t.dep >= now - 20).sort((a, c) => a.slot - c.slot)[0];
+        if (next && next.slot - now <= 15) return { k: "soon", t: next };
+        if (b.active === false) return { k: "idle", t: null };
+        return { k: "free", t: next ?? null };
+      }
+
+      function roadMapSvg(D) {
+        const now = D.now();
+        const floors = ["GF", "2F"].filter((f) => D.bays.some((b) => b.floor === f && b.pos != null));
+        if (!floors.includes(rmFloor)) rmFloor = floors[0] ?? "GF";
+        document.getElementById("rm-floors").innerHTML = floors
+          .map((f) => `<button type="button" data-rmfloor="${f}" aria-pressed="${f === rmFloor}">${FLOOR_NAMES[f]}</button>`)
+          .join("");
+        const bays = D.bays.filter((b) => b.floor === rmFloor && b.pos != null).sort((a, c) => a.pos - c.pos);
+        const placed = D.trips.map((t) => ({ t, ...rmPlace(D, t, now) })).filter((p) => p.zone);
+        const otherFloor = placed.filter((p) => p.zone === "bay" && D.bays.find((b) => b.id === p.bay)?.floor && D.bays.find((b) => b.id === p.bay).floor !== rmFloor).length;
+        const offPlan = placed.filter((p) => p.zone === "bay" && !D.bays.find((b) => b.id === p.bay)?.floor).length;
+        const tip = (t, s) => `${t.plate || "No plate"} · ${t.trip ?? ""} ${t.route} · ${t.bay} · leaves ${fmt(t.dep)} · ${s}${t.isTest ? " · test" : ""}`;
+        const label = (x, y, text, cls = "rm-lbl", anchor = "middle") => `<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${escapeHtml(text)}</text>`;
+        const chev = (x, y, dir) => {
+          const d = { l: `M${x + 5} ${y - 6} l-7 6 l7 6`, r: `M${x - 5} ${y - 6} l7 6 l-7 6`, u: `M${x - 6} ${y + 5} l6 -7 l6 7`, d: `M${x - 6} ${y - 5} l6 7 l6 -7` }[dir];
+          return `<path class="rm-dir" d="${d}"/>`;
+        };
+        let s = `<svg viewBox="0 0 1000 470" class="tos-rmap" role="img" aria-label="Terminal and roads, ${FLOOR_NAMES[rmFloor]}">`;
+        // Roads: Macapagal, access road, top road, east and west roads, bay lane, CAVITEX-side road.
+        s += `<rect class="rm-blvd" x="0" y="0" width="1000" height="34"/>${label(300, 22, "MACAPAGAL BOULEVARD", "rm-rd")}`;
+        s += `<rect class="rm-road" x="520" y="34" width="36" height="62"/><rect class="rm-road" x="20" y="96" width="960" height="36"/>`;
+        s += `<rect class="rm-road" x="20" y="34" width="36" height="398"/><rect class="rm-road" x="944" y="96" width="36" height="336"/>`;
+        s += `<rect class="rm-road" x="20" y="398" width="960" height="34"/><rect class="rm-lane" x="56" y="360" width="888" height="30"/>`;
+        s += label(500, 456, "CAVITEX", "rm-rd");
+        [[538, 60, "d"], [430, 114, "l"], [250, 114, "l"], [650, 114, "r"], [820, 114, "r"], [962, 180, "d"], [962, 300, "d"], [38, 300, "u"], [38, 150, "u"], [300, 415, "l"], [700, 415, "l"], [700, 375, "l"], [300, 375, "l"]].forEach(([x, y, d]) => (s += chev(x, y, d)));
+        // Building, platform with gates, bays.
+        s += `<rect class="rm-bld" x="80" y="148" width="840" height="114" rx="8"/>`;
+        s += label(500, 196, `Terminal building · ${FLOOR_NAMES[rmFloor]}`, "rm-ttl");
+        if (rmFloor === "GF") s += label(200, 244, "Entrance 1") + label(520, 168, "Entrance 2") + label(800, 244, "Entrance 3");
+        else s += label(500, 220, "Buses reach this floor by the ramps at both ends");
+        const n = bays.length || 1;
+        const X0 = 150, SPAN = 720, p = SPAN / n, LEAN = 8;
+        const groups = [];
+        bays.forEach((b, i) => {
+          const g = (b.gate || "No gate").replace(new RegExp(`^${rmFloor}\\s+`), "");
+          if (!groups.length || groups[groups.length - 1].g !== g) groups.push({ g, from: i, to: i });
+          groups[groups.length - 1].to = i;
+        });
+        groups.forEach(({ g, from, to }) => {
+          const x = X0 + from * p, w = (to - from + 1) * p - 2 + LEAN;
+          s += `<g class="rm-gate" data-rmgate="${escapeHtml(g)}" role="button" tabindex="0"><title>${escapeHtml(g)}: open in Gates &amp; bays</title><rect x="${x}" y="266" width="${w}" height="22" rx="4"/>${
+            g.length * 7 + 10 < w ? `<text x="${x + w / 2}" y="281" text-anchor="middle">${escapeHtml(g)}</text>` : ""
+          }</g>`;
+        });
+        bays.forEach((b, i) => {
+          const x = X0 + i * p, w = p - 2;
+          const st = rmBayState(D, b, now, placed);
+          const t = st.t;
+          const title = `${b.name}${b.route_label ? " · " + b.route_label : ""} · ${{ occ: "Bus in bay", soon: "Bus due", free: "Free", idle: "Not booked" }[st.k]}${t ? ` · ${t.plate || "no plate"} ${t.route} ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`;
+          s += `<g class="rm-bay b-${st.k}" data-rmbay="${b.id}" data-plate="${escapeHtml(t?.plate ?? "")}" role="button" tabindex="0"><title>${escapeHtml(title)}</title><polygon points="${x + LEAN},292 ${x + w + LEAN},292 ${x + w},352 ${x},352"/>${
+            p >= 16 ? `<text x="${x + w / 2 + 2}" y="346" text-anchor="middle">${escapeHtml(String(b.pos))}</text>` : ""
+          }</g>`;
+        });
+        if (otherFloor || offPlan) {
+          const parts = [];
+          if (otherFloor) parts.push(`${otherFloor} bus${otherFloor === 1 ? "" : "es"} at bays on the ${rmFloor === "GF" ? "2nd floor" : "ground floor"}`);
+          if (offPlan) parts.push(`${offPlan} on old bays`);
+          s += label(500, 232, parts.join(" · "), "rm-other");
+        }
+        // Cameras: fee cameras (billing only), then the two TOS cameras with their gates.
+        const cam = (x, y, cls, text, title) => `<g class="rm-cam ${cls}"><title>${escapeHtml(title)}</title><circle cx="${x}" cy="${y}" r="13"/><text x="${x}" y="${y + 4}" text-anchor="middle">${text}</text></g>`;
+        const tosGates = (dir) => Object.keys(D.gates).filter((id) => D.gates[id].mode !== "commuter" && (D.gates[id].direction === "exit") === (dir === "exit"));
+        const gateTip = (dir, name) => {
+          const ids = tosGates(dir);
+          if (!ids.length) return `${name}: no gate set up`;
+          return ids.map((id) => `${D.gates[id].name}: barrier ${barrierState(D, id, now)[1].toLowerCase()}`).join(" · ");
+        };
+        s += cam(38, 230, "c-fee", "F1", "Fee camera 1 (terminal fee billing, does not send reads to TOS)");
+        s += cam(520, 375, "c-fee", "F2", "Fee camera 2 (terminal fee billing, does not send reads to TOS)");
+        s += cam(962, 240, "c-fee", "F3", "Fee camera 3 (terminal fee billing, does not send reads to TOS)");
+        s += cam(906, 375, "c-in", "IN", gateTip("entry", "TOS entrance barrier"));
+        s += cam(120, 375, "c-out", "OUT", gateTip("exit", "TOS departure exit"));
+        // Buses on the roads: nearest the barrier first, each a bus-length behind the one ahead.
+        const token = (pl, [x, y]) => {
+          const t = pl.t;
+          return `<g class="rm-bus ${pl.k}" data-act="trip" data-id="${escapeHtml(t.id)}" data-plate="${escapeHtml(t.plate ?? "")}" role="button" tabindex="0" transform="translate(${Math.round(x - 36)} ${Math.round(y - 11)})"${pl.k === "u-gone" ? ` opacity="${(1 - 0.6 * pl.frac).toFixed(2)}"` : ""}><title>${escapeHtml(tip(t, pl.s))}</title><rect width="72" height="22" rx="5"/><text x="36" y="15" text-anchor="middle">${escapeHtml((t.plate || "No plate").slice(0, 9))}</text></g>`;
+        };
+        const Lin = pathLen(RM_IN), Lout = pathLen(RM_OUT);
+        let prev = Infinity, more = 0;
+        placed.filter((pl) => pl.zone === "in").sort((a, c) => c.frac - a.frac).forEach((pl) => {
+          const d = Math.min(pl.frac * Lin, prev - RM_GAP);
+          if (d < 0) return more++;
+          prev = d;
+          s += token(pl, along(RM_IN, d));
+        });
+        if (more) s += label(980, 52, `+${more} more on the way`, "rm-other", "end");
+        prev = -Infinity;
+        let gone = 0;
+        placed.filter((pl) => pl.zone === "out").sort((a, c) => a.frac - c.frac).forEach((pl) => {
+          const d = Math.max(pl.frac * Lout, prev + RM_GAP);
+          if (d > Lout) return gone++;
+          prev = d;
+          s += token(pl, along(RM_OUT, d));
+        });
+        return s + `</svg>`;
+      }
+
+      let real = null;
+      const drawData = () => (sample && real ? (real.__sample ??= withSample(real)) : real);
+      function drawMap() {
+        const D = drawData();
+        const sb = document.getElementById("sample");
+        sb.setAttribute("aria-pressed", String(sample));
+        sb.textContent = sample ? "Show live data" : "Show sample data";
+        document.getElementById("sampleNote").classList.toggle("hidden", !sample);
+        if (!D) return;
+        document.getElementById("rmap").innerHTML = roadMapSvg(D);
+        markFound();
+      }
+      document.getElementById("sample").addEventListener("click", () => {
+        sample = !sample;
+        if (real) delete real.__sample;
+        setParam("sample", sample ? "1" : null);
+        drawMap();
+      });
+      document.getElementById("rm-floors").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-rmfloor]");
+        if (!b) return;
+        rmFloor = b.dataset.rmfloor;
+        setParam("floor", rmFloor);
+        drawMap();
+      });
+      // A bay or a gate on the drawing opens Gates & bays at that floor and gate.
+      const openGate = (gate) => (location.href = `bay-display.html?floor=${encodeURIComponent(rmFloor)}${gate ? `&gate=${encodeURIComponent(gate)}` : ""}`);
+      document.getElementById("rmap").addEventListener("click", (e) => {
+        const g = e.target.closest("[data-rmgate]");
+        if (g) return openGate(g.dataset.rmgate);
+        const b = e.target.closest("[data-rmbay]");
+        if (b) {
+          const bay = M?.bays.find((x) => x.id === Number(b.dataset.rmbay));
+          openGate(bay ? (bay.gate || "").replace(new RegExp(`^${rmFloor}\\s+`), "") : "");
+        }
+      });
+      document.getElementById("rmap").addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target.closest?.("[data-rmgate],[data-rmbay],[data-act]")) {
+          e.preventDefault();
+          e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        }
+      });
 
       function render() {
         renderHead();
@@ -165,8 +405,7 @@
             ${stat(inside.filter((t) => t.dep <= now + 30).length, "leaving in 30 min")}
             ${stat(attention ? attention : "✓", attention ? `need${attention === 1 ? "s" : ""} you` : "all clear", attention ? "is-alert" : "is-ok")}
           </div>`;
-        map.update(M);
-        markFound();
+        drawMap();
 
         // Everything a person has to act on, most urgent first.
         const act = [];
@@ -358,33 +597,24 @@
       let find = norm(new URLSearchParams(location.search).get("plate"));
       document.getElementById("plate").value = find;
 
-      // Long numbers (an MV file number in place of a plate) get smaller type, just
-      // enough for the whole number to show in its bus.
-      function fitPlate(b) {
-        if (!b) return;
-        b.style.fontSize = b.style.letterSpacing = b.style.paddingInline = "";
-        if (b.scrollWidth <= b.clientWidth) return;
-        b.style.letterSpacing = "-0.02em";
-        b.style.paddingInline = "2px";
-        let size = parseFloat(getComputedStyle(b).fontSize);
-        while (b.scrollWidth > b.clientWidth && size > 6.5) b.style.fontSize = `${(size -= 0.25)}px`;
-      }
-
-      // Highlight the bus whose plate matches what was typed.
+      // Highlight the bus (on a road or in its bay) whose plate matches what was typed.
       function markFound(scroll = false) {
         const out = document.getElementById("found");
         const hits = [];
-        document.querySelectorAll("#tmap .tmap-bus").forEach((el) => {
-          fitPlate(el.querySelector("b"));
-          const hit = !!find && norm(el.querySelector("b")?.textContent).includes(find);
+        document.querySelectorAll("#rmap .rm-bus, #rmap .rm-bay").forEach((el) => {
+          const hit = !!find && !!el.dataset.plate && norm(el.dataset.plate).includes(find);
           el.classList.toggle("is-found", hit);
           if (hit) hits.push(el);
         });
         if (!find) out.textContent = "";
         else if (!hits.length) {
-          const t = M?.trips.find((x) => norm(x.plate).includes(find));
-          out.textContent = t ? `${t.plate}: ${t.route}, ${t.bay}, not on the map right now (more than an hour away or already gone).` : "No bus with that plate today.";
-        } else out.textContent = `${hits.length} bus${hits.length === 1 ? "" : "es"} found`;
+          const D = drawData();
+          const t = D?.trips.find((x) => norm(x.plate).includes(find));
+          const bay = t && D.bays.find((b) => b.id === (t.atBayId ?? t.bayId));
+          out.textContent = !t ? "No bus with that plate today."
+            : bay?.floor && bay.floor !== rmFloor && t.arrivedAt != null && t.departedAt == null ? `${t.plate}: ${t.route}, ${t.bay}, on the ${FLOOR_NAMES[bay.floor] ?? bay.floor}.`
+            : `${t.plate}: ${t.route}, ${t.bay}, not on the drawing right now (more than an hour away or already gone).`;
+        } else out.textContent = `${hits.length} found`;
         if (scroll && hits[0]) hits[0].scrollIntoView({ block: "center", behavior: "smooth" });
       }
 
@@ -397,8 +627,8 @@
         history.replaceState(null, "", url);
         markFound(true);
       });
-      // The map moves its own buses every few seconds; keep the highlight on them.
-      setInterval(() => M && markFound(), 1000);
+      // Buses move along the roads as the clock runs; redraw every 5 seconds.
+      setInterval(() => M && !swapFormActive() && drawMap(), 5000);
 
       setInterval(() => M && !busy && render(), 15000);
       renderHead();
