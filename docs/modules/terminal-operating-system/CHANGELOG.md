@@ -1211,3 +1211,38 @@ The menu had ten items. It now has five, and no page or feature was removed:
   - Switching a bay with booked trips to Commuter asks first: those trips stay, but the
     bay takes no new ones.
 - Small CSS block added at the end of `tos.css` (marked "Commuter bays"). Assets `?v=20261209-23`.
+
+## Old bays taken out of service (14 Dec 2026)
+
+- The 27 old "Bay N" records with no floor (Bay 1–23 and 33–36) were taken out of
+  service in the database, each logged in the bay history with the note "Old bay, replaced
+  by the floor-plan bays". Bay 22 was an old commuter record with no trips. Trip
+  Scheduling now books only the 29 provincial boarding bays on the floor plan.
+- The 7 future trips that were on old bays (Balanga, Bataan, 13:15, 15–22 Dec, all still
+  pending) were moved to floor-plan provincial bays with the same rule Trip Scheduling uses,
+  and each operator got the usual "trip moved" notice. Today's 13:15 trip had already
+  passed without arriving and was left on its old bay. The old bays can be put back in
+  service on Devices & rules › Bays if needed.
+
+## Bay plate cameras replace bay sensors; ground floor drawn right to left (14 Dec 2026)
+
+- **Every bay is covered by a plate-recognition (ANPR) camera** instead of a presence sensor.
+  The camera says which plate is in the bay, or that it is empty. Device ids stay `SNS-<bay id>`,
+  now listed as "Bay camera". (Migration `202612141700_terminal-operating-system_bay_plate_cameras.sql`;
+  the `tos-device` endpoint's `POST /bay` now takes `plate` and optional `confidence` instead of `occupied`.)
+- **Provincial bays: internal control.** The plate is matched to its trip today. A bus in its own
+  bay after clearing the gate is At bay. Otherwise Gate monitor › Bays shows an alert for staff to act
+  on and clear: **No trip today**, **Wrong bay**, **Not cleared at gate** (has a trip but never
+  passed the entry gate) or **Unclear plate** (read below the gate rules' minimum match).
+- **Commuter, arrival and jeepney bays: utilization only.** The read is logged as bus in / bus out
+  with its plate. No alerts. Both Layout tabs show the plate in the bay; until a camera reports, a
+  commuter bay shows the Commuter board figures for its route.
+- The dashed purple outline on commuter bays (from the previous entry) is removed: commuter bays use
+  the same colours as the other bays.
+- **Ground floor runs right to left**: Bay 1 and Gate 1 are on the right, where buses come in, on
+  Terminal & roads, Gates & bays and the gate editor on Devices & rules. The 2nd floor is unchanged.
+  On Gates & bays the gate close-ups still stack Gate 1 first.
+- Testing tools: *Test a bay camera* takes a plate (Bus in) or Bay empty.
+- DEVICE-API.md §2.7 rewritten for bay cameras (version 1.4); `tools/device-simulator.ps1 -Action bay`
+  takes `-Plate` (leave it out for an empty bay).
+- Assets `?v=20261209-24`.

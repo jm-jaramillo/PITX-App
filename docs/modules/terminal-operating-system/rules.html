@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-23" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-24" />
   </head>
   <body>
     <div class="app-shell">
@@ -62,7 +62,7 @@
                 Trip Scheduling only assigns trips to bays in service, and the number of bays in service is the most
                 trips it approves per 15-minute slot. Trips already on a bay keep it when the bay is taken out of
                 service. Mark each bay <b>Provincial</b> (only these take trips from Trip Scheduling, and their buses are cleared
-                by the ANPR gate) or <b>Commuter</b> (not booked; the Layout shows bus in or free from the bay sensor, with
+                by the ANPR gate) or <b>Commuter</b> (not booked or cleared; the bay camera reads which bus is in, for utilization, with
                 the routes noted here), and note the
                 routes it serves. <b>Floor</b> and service are used to find a vacant bay for a late bus (own bay, then
                 same gate, then same floor, and never a bay of the other service); bays with no floor count as one
@@ -86,7 +86,7 @@
                 <div class="tos-fbox is-core"><b>TOS gate rules</b><span>Match plate to trip and masterfile, check bay-window timing and documents, then open, stage, ask staff, or deny</span></div>
                 <div class="tos-farrow" aria-hidden="true">⇄</div>
                 <div class="tos-fstack">
-                  <div class="tos-fbox"><b>Device adapter</b><span>LPR cameras, RFID, boom barriers, a presence sensor at every bay</span></div>
+                  <div class="tos-fbox"><b>Device adapter</b><span>LPR cameras, RFID, boom barriers, a plate camera at every bay</span></div>
                   <div class="tos-fbox"><b>Outputs</b><span>Concourse and bay displays, staff alerts</span></div>
                 </div>
               </div>
@@ -132,7 +132,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-23";
+      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-24";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -148,7 +148,7 @@
         ["on_substitute", "Substitute bus", "Registered bus not on any trip, while its operator has a trip to the same destination due now. Ask staff lets them swap its plate onto that trip."],
         ["on_unregistered", "Unregistered plate", "Plate not in the approved vehicle masterfile. Ask staff: they type the plate on the bus for the record, then let it in or keep it out."],
         ["min_confidence", "Minimum plate read confidence", "Below this, staff confirm on camera.", "%", 50, 99, 1],
-        ["bay_missing_min", "Bus not at its bay", "Minutes after a bus enters the gate before Layout flags it, if its bay's sensor has not seen it. Applies to bays whose sensor is reporting.", "min", 2, 60, 1],
+        ["bay_missing_min", "Bus not at its bay", "Minutes after a bus enters the gate before Layout flags it, if its bay's camera has not read its plate. Applies to bays whose camera is reporting.", "min", 2, 60, 1],
       ];
 
       let snap = null;
@@ -174,11 +174,11 @@
           return `<div class="tos-rule"><div><b>${title}</b><span>${help}</span></div>${control}</div>`;
         }).join("");
 
-        // Bay sensors (one per bay) are summed up in one row with a chip per bay.
+        // Bay cameras (one per bay) are summed up in one row with a chip per bay.
         const sensors = model.devices.filter((d) => d.bay_id != null);
         const reporting = sensors.filter((d) => d.status === "online" || d.status === "offline");
         const sensorRow = sensors.length
-          ? `<tr><td>All bays (${sensors.length})</td><td><span class="cell-strong">Bay sensors</span><span class="cell-sub">One presence sensor per bay (loop, radar or ultrasonic). It only says occupied or free; TOS matches that to the bus the entry camera let in. Device ids SNS-&lt;bay id&gt;.</span>
+          ? `<tr><td>All bays (${sensors.length})</td><td><span class="cell-strong">Bay cameras</span><span class="cell-sub">One plate (ANPR) camera per bay. Provincial bays: the plate is matched to its trip, and a bus with no trip, in the wrong bay or not cleared at the gate is flagged for staff. Commuter, arrival and jeepney bays: bus in / out with its plate, for utilization. Device ids SNS-&lt;bay id&gt;.</span>
               <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${sensors
                 .map((d) => `<span class="tos-pill ${d.status === "online" ? "s-ok" : d.status === "offline" ? "s-warn" : "s-muted"}" title="${escapeHtml(d.id)} · ${escapeHtml(d.status)}${d.hb != null ? " · heartbeat " + fmt(d.hb) : ""}">${escapeHtml(d.location)}</span>`)
                 .join("")}</div></td>
@@ -438,7 +438,7 @@
             const sel = pick[f] || {};
             const lo = Math.min(sel.from ?? Infinity, sel.to ?? sel.from ?? Infinity), hi = Math.max(sel.from ?? -Infinity, sel.to ?? sel.from ?? -Infinity);
             const colorOf = (g) => (gates.find((x) => x.gate === (g || "")) || { color: ["#f1f5f9", "#cbd5e1"] }).color;
-            const chips = floorBays(f).map((b) => {
+            const chips = (f === "GF" ? [...floorBays(f)].reverse() : floorBays(f)).map((b) => { // ground floor: Bay 1 on the right, as on the Layout
               const [bg, bd] = colorOf(b.gate), on = b.pos >= lo && b.pos <= hi;
               return `<button type="button" data-pick-floor="${escapeHtml(f)}" data-pick="${b.pos}" title="${escapeHtml(`${b.name} · ${b.gate || "no gate"}`)}"
                 style="width:34px; height:30px; padding:0; border-radius:5px; font-size:12px; font-weight:600; cursor:pointer; background:${bg}; border:1px solid ${bd};${on ? " outline:3px solid #1d4ed8; outline-offset:1px;" : ""}">${b.pos}</button>`;

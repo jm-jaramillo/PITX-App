@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-23" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-24" />
   </head>
   <body>
     <div class="app-shell">
@@ -70,7 +70,7 @@
         swapFormActive,
         handleSwapForms,
         handleLateMoves,
-      } from "./assets/tos.js?v=20261209-23";
+      } from "./assets/tos.js?v=20261209-24";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -207,14 +207,14 @@
         return h;
       }
 
-      // Bay sensor state beside the bay name (today only): filled = occupied.
+      // Bay camera state beside the bay name (today only): filled = a bus is in.
       function sensorDot(bayId) {
         if (!M.isToday) return "";
         const sn = M.sensors[bayId];
         if (!sn) return "";
-        if (!M.sensorLive(bayId)) return `<span class="tos-sns is-off" title="Bay sensor not reporting yet"></span>`;
+        if (!M.sensorLive(bayId)) return `<span class="tos-sns is-off" title="Bay camera not reporting yet"></span>`;
         const occ = sn.real?.occupied;
-        return `<span class="tos-sns${occ ? " is-occ" : ""}" title="Bay sensor: ${occ ? "occupied" : "free"}${sn.real ? " since " + fmt(sn.real.since) : ""}"></span>`;
+        return `<span class="tos-sns${occ ? " is-occ" : ""}" title="Bay camera: ${occ ? sn.real?.plate ?? "bus in" : "free"}${sn.real ? " since " + fmt(sn.real.since) : ""}"></span>`;
       }
 
       function detailHtml() {
@@ -226,13 +226,13 @@
         const evs = M.events.filter((e) => e.bid === t.id).slice().reverse();
         const pending = evs.find((e) => e.pending);
         const cls = (e) => (e.resolution === "DENIED" || e.decision === "DENY" ? "bad" : e.decision === "HOLD" || e.pending ? "mid" : "ok");
-        // Gate reads and bay sensor events for this trip, oldest first.
-        const BAYK = { arrived: "Bay sensor · bus at bay", left: "Bay sensor · bus left bay", wrong_bay: "Bay sensor · seen at another bay?" };
+        // Gate reads and bay camera reads for this trip, oldest first.
+        const BAYK = { arrived: "Bay camera · bus at its bay", left: "Bay camera · bus left the bay", wrong_bay: "Bay camera · in the wrong bay", not_cleared: "Bay camera · in a bay, not cleared at the gate" };
         const hist = [
           ...evs.map((e) => ({ at: e.at, html: `<li class="${cls(e)}"><span class="ht">${fmt(e.at)}</span> ${escapeHtml(M.gates[e.gate]?.name ?? e.gate)} · ${escapeHtml(decisionLabel(e))}${e.resolvedAt != null ? " at " + fmt(e.resolvedAt) : ""}${e.isTest ? " (test)" : ""}<div class="subtle">${escapeHtml(e.reason)}</div></li>` })),
           ...M.bayEvents
             .filter((b) => b.bid === t.id || b.suggested === t.id)
-            .map((b) => ({ at: b.at, html: `<li class="${b.kind === "wrong_bay" ? "mid" : "ok"}"><span class="ht">${fmt(b.at)}</span> ${escapeHtml(BAYK[b.kind] ?? b.kind)}${b.isTest ? " (test)" : ""}<div class="subtle">${escapeHtml(b.reason)}</div></li>` })),
+            .map((b) => ({ at: b.at, html: `<li class="${b.kind === "wrong_bay" ? "mid" : b.kind === "not_cleared" ? "bad" : "ok"}"><span class="ht">${fmt(b.at)}</span> ${escapeHtml(BAYK[b.kind] ?? b.kind)}${b.isTest ? " (test)" : ""}<div class="subtle">${escapeHtml(b.reason)}</div></li>` })),
         ].sort((a, b) => a.at - b.at);
         const exp = (d) => (d && d < M.date ? "tos-exp" : "");
         return `
@@ -258,7 +258,7 @@
           <p class="card-label" style="margin-top:8px">Gate and bay history</p>
           ${hist.length
             ? `<ul class="tos-hist">${hist.map((h) => h.html).join("")}</ul>`
-            : `<p class="subtle" style="margin:0">No gate reads or bay sensor events for this trip.</p>`}
+            : `<p class="subtle" style="margin:0">No gate reads or bay camera reads for this trip.</p>`}
           <p class="subtle" style="margin-top:12px">Trip changes are made in Trip Scheduling. TOS only records what happens at the gate.</p>`;
       }
 

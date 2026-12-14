@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-23" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-24" />
   </head>
   <body>
     <div class="app-shell">
@@ -22,7 +22,7 @@
             <div>
               <p class="eyebrow">Terminal Operations &middot; Layout</p>
               <h1>Gates &amp; bays</h1>
-              <p class="subtle">The terminal as on the drawings, gate by gate, for running the terminal: approve or turn away buses held at the gate, handle bay problems, and tap any bay to see its bus and act on it. Provincial bays carry the trips booked by Trip Scheduling and cleared at the ANPR gate; commuter bays show their routes and, from the bay sensor, whether a bus is in. Updates by itself.</p>
+              <p class="subtle">The terminal as on the drawings, gate by gate, for running the terminal: approve or turn away buses held at the gate, handle bay problems, and tap any bay to see its bus and act on it. Provincial bays carry the trips booked by Trip Scheduling and cleared at the ANPR gate; commuter bays show their routes and, from the bay plate camera, which bus is in. Updates by itself.</p>
             </div>
             <div class="tos-head-right">
               <span id="live"></span>
@@ -67,7 +67,7 @@
         guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt, supabase,
         act, pill, plateChip, gateReadiness, expectedTrips, reviewActionsHtml, swapFormActive,
         handleSwapForms, handleLateMoves, bayAlerts, bayAlertsHtml,
-      } from "./assets/tos.js?v=20261209-23";
+      } from "./assets/tos.js?v=20261209-24";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -380,10 +380,10 @@
         const sensors = { ...R.sensors };
         R.bays.filter((b) => b.floor && b.pos != null).forEach((b, i) => {
           const k = (b.pos * 7 + (b.floor === "2F" ? 3 : 0)) % 6;
-          // Arrival, jeepney and commuter bays have no bookings: show them through a sample bay sensor.
+          // Arrival, jeepney and commuter bays have no bookings: show them through a sample bay camera read.
           if (b.kind === "arrival" || b.kind === "jeepney" || isCommuterBay(b)) {
             live.add(b.id);
-            sensors[b.id] = { device: { status: "online" }, real: { occupied: k % 2 === 0, since: base - 3 - k * 4 }, test: null };
+            sensors[b.id] = { device: { status: "online" }, real: { occupied: k % 2 === 0, plate: k % 2 === 0 ? `CMT ${String(200 + i * 13).slice(-3)}` : null, since: base - 3 - k * 4 }, test: null };
             return;
           }
           const add = (arrivedAgo, depIn) =>
@@ -407,21 +407,24 @@
 
       /*
        * What a bay shows now.
-       *   occ:  a bus is in the bay (bay sensor if it reports, otherwise the gate timing)
+       *   occ:  a bus is in the bay (bay camera if it reports, otherwise the gate timing)
        *   soon: a bus is on its way in, or due within 15 minutes
        *   free: nothing in it and nothing due soon
-       *   idle: a bay Trip Scheduling does not book, with no sensor reporting yet
+       *   idle: a bay Trip Scheduling does not book, with no camera reporting yet
        */
       function bayState(b, now) {
-        // Commuter bay: no bookings and no ANPR clearance. Bus in or free from its bay
-        // sensor; the commuter board's figures for its route are shown alongside.
+        // Commuter bay: no bookings and no clearance. The bay camera reads which bus is in
+        // (for utilization) once it reports; until then from the Commuter board (units in = in use).
         if (isCommuterBay(b)) {
           const cr = commuterRoute(b);
-          if (!M.sensorLive(b.id)) return { k: "idle", word: "No sensor", cr, com: true, next: null };
-          const sn = M.sensors[b.id]?.real;
-          return sn?.occupied
-            ? { k: "occ", word: "Bus in", cr, com: true, since: sn.since, next: null }
-            : { k: "free", word: "Free", cr, com: true, since: sn?.since, next: null };
+          if (M.sensorLive(b.id)) {
+            const sn = M.sensors[b.id]?.real;
+            return sn?.occupied
+              ? { k: "occ", word: "Bus in", cr, com: true, sensor: true, plate: sn.plate, since: sn.since, next: null }
+              : { k: "free", word: "Free", cr, com: true, sensor: true, since: sn?.since, next: null };
+          }
+          if (cr) return cr.units_inside > 0 ? { k: "occ", word: "Loading", cr, com: true, next: null } : { k: "free", word: "No unit", cr, com: true, next: null };
+          return { k: "idle", word: "No data", cr, com: true, next: null };
         }
         const trips = M.trips.filter((t) => t.bayId === b.id && !t.denied && t.departedAt == null);
         const live = M.sensorLive(b.id);
@@ -437,7 +440,7 @@
         const occupied = sensed ? sensed.occupied : !!inBay;
         if (occupied) {
           const t = inBay;
-          return { k: "occ", word: "In use", line: t ? fmt(t.dep) : "", t, next };
+          return { k: "occ", word: "In use", line: t ? fmt(t.dep) : "", t, next, plate: sensed?.plate ?? null };
         }
         if (coming) return { k: "soon", word: "Coming", line: (coming.plate ?? "").slice(0, 7), t: coming, next };
         if (next && next.slot - now <= 15) return { k: "soon", word: "Due", line: fmt(next.slot), t: next, next };
@@ -478,7 +481,8 @@
         }
         if (!floors.includes(floor)) floor = floors.includes("GF") ? "GF" : floors[0];
         const P = PLANS[floor];
-        const all = M.bays.filter((b) => b.floor === floor && b.pos != null && inService(b)).sort((a, c) => a.pos - c.pos);
+        // Ground floor: Bay 1 and the first gate are on the right (buses come in from the right); 2nd floor runs left to right.
+        const all = M.bays.filter((b) => b.floor === floor && b.pos != null && inService(b)).sort((a, c) => (floor === "GF" ? c.pos - a.pos : a.pos - c.pos));
         const gateOf = (b) => (b.gate || "").replace(new RegExp(`^${floor}\\s+`), "");
         const parts = [...new Set(all.map(gateOf).filter(Boolean))];
         if (part && !parts.includes(part)) part = null;
@@ -514,7 +518,7 @@
         document.getElementById("foot").textContent =
           `${counts.occ} in use · ${counts.soon} bus${counts.soon === 1 ? "" : "es"} due · ${counts.free} free` +
           (service ? ` · ${SERVICES[service].toLowerCase()} bays only` : "") +
-          (sample ? " · SAMPLE DATA: made-up buses for showing the display, not real trips" : ` · bays not yet reporting a sensor are shown from the gate readings`) +
+          (sample ? " · SAMPLE DATA: made-up buses for showing the display, not real trips" : ` · bays whose camera is not reporting yet are shown from the gate readings`) +
           (onOldBays(now) ? ` · ${onOldBays(now)} trip${onOldBays(now) === 1 ? " is" : "s are"} still booked on the old bays today (see Bay timeline)` : "");
       }
 
@@ -555,7 +559,8 @@
           }
           return out;
         };
-        const groups = byGate(bays);
+        // Close-ups stack Gate 1 first; on the ground floor the bays inside each still run right to left.
+        const groups = floor === "GF" ? byGate(bays).reverse() : byGate(bays);
         const floorGroups = byGate(floorBays);
         const KIND = { boarding: "Long haul", arrival: "Arrival", jeepney: "Modern jeepney" };
         return `${floorGroups.length > 1 ? floorStripSvg(P, floorGroups, states) : ""}<div class="vg-wrap${groups.length === 1 ? " is-one" : ""}">${groups
@@ -574,7 +579,7 @@
       const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
       /*
-       * The whole floor in one row, west (Gate 1) to east: each gate as a band on the
+       * The whole floor in one row (ground floor: Bay 1 on the right): each gate as a band on the
        * passenger side over exactly the bays it serves (Devices & rules › Bays), the
        * bays, and the bus road behind them. Click a gate for its close-up below, or a
        * bay for its bus.
@@ -595,7 +600,7 @@
             const bx = X0 + i * p, bw = p - 2;
             const st = states.get(b.id);
             const t = st.t || st.next;
-            s += `<g class="fs-bay b-${st.k}${st.com ? " is-com" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" role="button" tabindex="0"><title>${escapeHtml(`${b.name}${st.com ? ` · Commuter · ${b.route_label || "no routes set"} · ${{ occ: "bus in", free: "free", idle: "no sensor yet" }[st.k]}` : ""}${t ?` · ${t.route} · ${t.plate ?? "no plate"} · ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`)}</title><polygon points="${bx + LEAN},44 ${bx + bw + LEAN},44 ${bx + bw},100 ${bx},100"/>${
+            s += `<g class="fs-bay b-${st.k}${st.com ? " is-com" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" role="button" tabindex="0"><title>${escapeHtml(`${b.name}${st.com ? ` · Commuter · ${b.route_label || "no routes set"} · ${{ occ: `bus in${st.plate ? " " + st.plate : ""}`, free: "free", idle: "camera not reporting yet" }[st.k]}` : ""}${t ?` · ${t.route} · ${t.plate ?? "no plate"} · ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`)}</title><polygon points="${bx + LEAN},44 ${bx + bw + LEAN},44 ${bx + bw},100 ${bx},100"/>${
               p >= 15 ? `<text x="${bx + bw / 2 + LEAN / 2}" y="78">${escapeHtml(String(b.pos))}</text>` : ""
             }</g>`;
             i++;
@@ -642,7 +647,7 @@
           const pts = `${x + LEAN},${y} ${x + w + LEAN},${y} ${x + w},${y + h} ${x},${y + h}`;
           const cx = x + w / 2 + LEAN / 2;
           const t = st.t || st.next || null;
-          const word = st.k === "idle" ? "No sensor" : st.k === "soon" && st.word === "Coming" ? "Arriving" : st.word;
+          const word = st.k === "idle" ? "No data" : st.k === "soon" && st.word === "Coming" ? "Arriving" : st.word;
           s += `<g class="gp-bay b-${st.k}${small ? " is-jeep" : ""}${b.kind === "arrival" ? " is-arr" : ""}${st.com ? " is-com" : ""}${pickedBay === b.id ? " is-picked" : ""}" data-bay="${b.id}" tabindex="0" role="button"><title>${escapeHtml(b.name + (b.route_label ? " · " + b.route_label : ""))} · tap for details</title>`;
           s += `<polygon points="${pts}"/>`;
           const L = (cls, dy, text) => `<text class="${cls}" x="${cx - (dy / h) * LEAN}" y="${y + dy}">${escapeHtml(text)}</text>`;
@@ -652,18 +657,23 @@
             s += L("num", 30, String(b.pos)) + L("wd", 45, word.toUpperCase());
             if (b.kind === "arrival") s += L("dest", 76, "Arrival") + L("sub", 94, st.k === "occ" ? "Dropping off" : "Drop-off only");
             else if (st.com) {
-              // Commuter bay: its routes, and bus in / free from the bay sensor.
+              // Commuter bay: its routes, and the plate of the bus in it from the bay camera.
               const routes = comRoutes(b);
-              s += L("dest", 72, cut(routes[0] || "No route set", 10)) + L("sub", 89, cut(routes[1] || "", 13));
-              s += L("sub", 103, routes.length > 2 ? `+${routes.length - 2} more` : "Commuter");
-              if (st.k === "idle") s += L("sub", 130, "Sensor not") + L("sub", 144, "reporting");
-              else s += L("tm", 130, st.since != null ? fmt(st.since) : "—") + L("tml", 145, st.k === "occ" ? "IN SINCE" : "FREE SINCE");
+              s += L("dest", 72, cut(routes[0] || "No route set", 10)) + L("sub", 89, cut(routes[1] || "Commuter", 13));
+              if (routes.length > 2) s += L("sub", 103, `+${routes.length - 2} more`);
+              if (st.sensor) s += (st.plate ? L("sub", 117, cut(st.plate, 11)) : "") + L("tm", 134, st.since != null ? fmt(st.since) : "—") + L("tml", 148, st.k === "occ" ? "IN SINCE" : "FREE SINCE");
+              else if (st.cr) {
+                // Camera not reporting yet: what the Commuter board shows for the route.
+                const r = st.cr, wait = pidWait(r), shortNow = r.status === "short";
+                s += L("sub", 117, `${r.units_inside} unit${r.units_inside === 1 ? "" : "s"} in`);
+                s += L("tm", 134, wait == null ? "—" : `${wait} min`) + L(`tml${shortNow ? " late" : ""}`, 148, shortNow ? "SHORT" : "WAIT");
+              }
             }
             else if (t) {
               const late = st.k !== "occ" && t.arrivedAt == null && now - t.slot > 0;
               s += L("dest", 72, cut(t.route, 10)) + L("sub", 89, t.trip ?? "") + L("sub", 103, cut(t.plate ?? "no plate", 11));
               s += L("tm", 130, fmt(st.k === "occ" ? t.dep : t.slot)) + L(`tml${late ? " late" : ""}`, 145, st.k === "occ" ? "LEAVES" : late ? "LATE" : "ARRIVES");
-            } else if (st.k === "occ") s += L("dest", 80, "Bus in bay");
+            } else if (st.k === "occ") s += L("dest", 80, "Bus in bay") + (st.plate ? L("sub", 98, cut(st.plate, 11)) : "");
             else if (b.active === false) s += L("sub big", 80, "Not booked");
             else s += L("sub big", 76, "No more") + L("sub big", 91, "bookings");
           }
@@ -677,8 +687,10 @@
         if (st.com) {
           const routes = comRoutes(b);
           const r = st.cr;
-          const stateText = { occ: "Bus in bay", free: "Free", idle: "No sensor yet" }[st.k];
-          const sensorLine = st.k === "idle" ? "The bay sensor is not reporting yet." : `Bay sensor: ${st.k === "occ" ? "bus in" : "free"}${st.since != null ? ` since ${fmt(st.since)}` : ""}.`;
+          const stateText = { occ: st.sensor ? "Bus in bay" : "Unit loading", free: st.sensor ? "Free" : "No unit", idle: "No data yet" }[st.k];
+          const sensorLine = st.sensor
+            ? `Bay camera: ${st.k === "occ" ? `bus ${st.plate ?? "(plate not read)"} in` : "free"}${st.since != null ? ` since ${fmt(st.since)}` : ""}.`
+            : "The bay camera is not reporting yet, so this bay is shown from the Commuter board.";
           let board = "";
           if (r) {
             const wait = pidWait(r), [text, cls] = pidRemark(r);
@@ -686,14 +698,14 @@
           }
           return `<div class="tos-sign-bayhead"><b>${escapeHtml(b.name)}</b><span>${escapeHtml([b.gate, "Commuter bay"].filter(Boolean).join(" · "))}</span><span class="st b-${st.k}">${stateText}</span><button type="button" class="btn-link" data-close>Close</button></div>
             <ul><li><b>Routes</b> ${routes.length ? routes.map((x) => `<strong>${escapeHtml(x)}</strong>`).join(" · ") : `<span class="subtle">none set (Devices &amp; rules › Bays)</span>`}</li><li>${escapeHtml(sensorLine)}</li>${board}</ul>
-            <p class="subtle" style="margin:6px 0 0">Commuter bays are not booked by Trip Scheduling and buses are not checked by the ANPR gate. Bus in or free comes from the bay sensor.</p>`;
+            <p class="subtle" style="margin:6px 0 0">Commuter bays are not booked by Trip Scheduling and buses are not cleared at the gate. The bay camera reads each bus in and out, for bay utilization.</p>`;
         }
         const list = M.trips
           .filter((t) => t.bayId === b.id && !t.denied && t.departedAt == null && t.dep >= now - 20)
           .sort((a, c) => a.slot - c.slot)
           .slice(0, 4);
         const kind = b.kind === "arrival" ? "Arrival bay" : b.kind === "jeepney" ? "Modern jeepney bay" : b.active === false ? "Not booked by Trip Scheduling" : "Takes bookings";
-        const stateText = { occ: "Bus in bay", soon: "Bus due", free: "Free", idle: "No sensor yet" }[st.k];
+        const stateText = { occ: st.plate ? `Bus in bay · ${st.plate}` : "Bus in bay", soon: "Bus due", free: "Free", idle: "No data yet" }[st.k];
         return `<div class="tos-sign-bayhead"><b>${escapeHtml(b.name)}</b><span>${escapeHtml([b.route_label, b.gate, kind].filter(Boolean).join(" · "))}</span><span class="st b-${st.k}">${stateText}</span><button type="button" class="btn-link" data-close>Close</button></div>${
           list.length
             ? `<ul>${list

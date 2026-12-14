@@ -15,7 +15,7 @@ Staff accounts can open it from the module picker after signing in.
 The menu has six items. Items that cover several pages show them as tabs at
 the top (built by `renderNav` in `assets/tos.js`):
 
-- **Layout** (the admin's control screen, two options, both with the "Needs you" approvals): Terminal & roads (`gates.html`, start page), Gates & bays (`bay-display.html`). Provincial bays show the booked trips (cleared at the ANPR gate); commuter bays show their routes and bus in / free from the bay sensor
+- **Layout** (the admin's control screen, two options, both with the "Needs you" approvals): Terminal & roads (`gates.html`, start page), Gates & bays (`bay-display.html`). Provincial bays show the booked trips (cleared at the ANPR gate); commuter bays show their routes and, from the bay plate camera, which bus is in (for utilization). On the ground floor Bay 1 and Gate 1 are on the right, as buses come in from the right
 - **Passenger displays** (screens passengers see): Passenger board (`board.html`), Commuter board (`commuter-board.html`)
 - **Bay timeline** (`bays.html`)
 - **Dashboard**: On-time performance (`overview.html`), Utilization & reports (`analytics.html`)
@@ -32,8 +32,8 @@ the top (built by `renderNav` in `assets/tos.js`):
 before its bus arrives: no plate assigned, plate not in the masterfile, or
 expired documents means the gate camera cannot let it in, so staff can fix
 it in Trip Scheduling first.
-| `bays.html` | Bay timeline for any day, with trip detail, documents, gate history and bay sensor events; a dot by each bay shows its sensor (filled = occupied) |
-| `bay-display.html` | Gates & bays (Layout option 2), the admin's control screen: a whole-floor strip on top (each gate as a band over exactly the bays it serves, the bays, the bus road behind; click a gate for its close-up, again for the whole floor), then the drawing with a "Needs you" panel beside it (buses held at the gate with let in / keep closed / substitute / late-bus bay move, bay problems, buses that will be stopped); tapping a bay also shows the actions waiting on it. With `?here=` (a screen at a gate or ramp) it shows the drawing only. Commuter bays show their route's commuter board information (units waiting, next unit, expected wait). One floor drawn as on the redevelopment drawings (platform and gates, angled bays, road), each bay green (free), amber (bus due within 15 min / coming in), red (bus in bay) or grey (not booked, no sensor), with a time under each bay and a "Free now" list; each gate drawn as on the plan, gates stacked one under another (the gate as a band along the platform in front of its bays, angled bays left to right, the bus road behind), each bay showing its bus from Trip Scheduling inside it (destination, trip, plate, leaves/arrives time); tapping a bay shows its next bookings; tapping a card shows trip, plate, operator and its next bookings; **Show sample data** / `?sample=1` fills the bays with made-up buses for demos (nothing saved). **All bays / Provincial / Commuter** chips show one service's bays only (from each bay's service on Devices & rules; only provincial buses go through the TOS barriers). URL options: `?service=provincial|commuter`, `&floor=GF|2F`, `&gate=Gate 1` (only that gate's bays, larger), `&here=Gate 1` ("You are here"); Full screen button |
+| `bays.html` | Bay timeline for any day, with trip detail, documents, gate history and bay camera reads; a dot by each bay shows its camera (filled = a bus is in) |
+| `bay-display.html` | Gates & bays (Layout option 2), the admin's control screen: a whole-floor strip on top (each gate as a band over exactly the bays it serves, the bays, the bus road behind; click a gate for its close-up, again for the whole floor), then the drawing with a "Needs you" panel beside it (buses held at the gate with let in / keep closed / substitute / late-bus bay move, bay problems, buses that will be stopped); tapping a bay also shows the actions waiting on it. With `?here=` (a screen at a gate or ramp) it shows the drawing only. Commuter bays show their route's commuter board information (units waiting, next unit, expected wait). One floor drawn as on the redevelopment drawings (platform and gates, angled bays, road), each bay green (free), amber (bus due within 15 min / coming in), red (bus in bay) or grey (not booked, no camera reading), with a time under each bay and a "Free now" list; each gate drawn as on the plan, gates stacked one under another (the gate as a band along the platform in front of its bays, angled bays left to right, the bus road behind), each bay showing its bus from Trip Scheduling inside it (destination, trip, plate, leaves/arrives time); tapping a bay shows its next bookings; tapping a card shows trip, plate, operator and its next bookings; **Show sample data** / `?sample=1` fills the bays with made-up buses for demos (nothing saved). **All bays / Provincial / Commuter** chips show one service's bays only (from each bay's service on Devices & rules; only provincial buses go through the TOS barriers). URL options: `?service=provincial|commuter`, `&floor=GF|2F`, `&gate=Gate 1` (only that gate's bays, larger), `&here=Gate 1` ("You are here"); Full screen button |
 | `board.html` | Concourse departures board in PITX blue and red: departure time and status, with All / Provincial / Commuter tabs and a status filter |
 | `map.html` | Old Map view link: sends to `gates.html` (Terminal & roads), keeping `?plate=` |
 | `feed.html` | What TOS receives from Trip Scheduling: approved trips for a day, the vehicle masterfile, and vehicles with expired documents |
@@ -76,22 +76,35 @@ minutes before ETD, and the gate rules are measured from that moment:
 
 The exit gate marks the trip departed.
 
-## How TOS knows a bus is at its bay
+## How TOS knows a bus is at its bay (bay cameras)
 
-There is no camera at the bays. Every bay has one presence sensor (device
-`SNS-<bay id>`) that only reports occupied or free, through `POST /bay`
-(DEVICE-API.md §2.7). The entry camera has already identified the bus, so:
+Every bay has one plate-recognition (ANPR) camera (device `SNS-<bay id>`) that
+reports the plate of the bus in the bay, or that the bay is empty, through
+`POST /bay` (DEVICE-API.md §2.7). What happens depends on the bay's service
+(Devices & rules › Bays):
 
-- Occupied, and a bus that entered is due at this bay: the trip is **At bay**,
-  and the passenger board can show BUS AT BAY, then BOARDING.
-- Occupied with nobody due: a **Wrong bay** alert (naming the likely bus) or
-  an **Unexpected vehicle** alert on Gate monitor › Bays.
-- Free again: the trip has **left the bay**. It departs at the exit camera.
+**Provincial bays** (booked, cleared at the entry gate): the plate is matched to
+its trip today. This is the internal control: anything that doesn't match goes
+to Gate monitor › Bays for staff to act on and clear with *Handled, clear*.
+
+- The bus cleared the gate and is in its own bay: the trip is **At bay**, and
+  the passenger board can show BUS AT BAY, then BOARDING.
+- In another bay: **Wrong bay** (naming its booked bay).
+- Has a trip today but never cleared at the gate: **Not cleared at gate**.
+- No trip today: **No trip today**.
+- Plate read below the minimum match: **Unclear plate**.
+- Bay empty again (or another bus in): the trip has **left the bay**. It
+  departs at the exit camera.
 - A bus that entered but isn't seen at its bay within *Bus not at its bay*
   minutes (Devices & rules, default 10) is flagged **Not at bay**.
 
-Until a bay's sensor has reported once, TOS estimates "at bay" from the
-entry-gate time as before, so bays can be fitted one at a time.
+**Commuter, arrival and jeepney bays** (not booked, not cleared): bus in / bus
+out with its plate, for bay utilization only. The Layout shows the plate in the
+bay. No alerts.
+
+Until a bay's camera has reported once, TOS estimates "at bay" from the
+entry-gate time as before (commuter bays fall back to the Commuter board), so
+cameras can be fitted one bay at a time.
 
 ### Unregistered and unclear reads: staff record the plate
 
@@ -157,7 +170,7 @@ Migrations:
 | `tos_set_bay_service(bay, service, route_label)` | Devices & rules › Bays: provincial or commuter, and a free-text route label; the late-bus search stays within the same service (`202611121000_…_bay_service.sql`) |
 | `tos_bays()` / `tos_set_bay_active(bay, active, note)` | Devices & rules → Bays in service. TOS is the only place bays are switched on or off; a trigger on `public.bays` blocks direct changes (`202611111000_…_bay_activation.sql`). Since the redevelopment layout (`202612091000_…_redevelopment_bays.sql`), each bay also has a floor (2F/GF), a position along the floor and a kind (boarding/arrival/jeepney); `tos_snapshot` returns them so the Gate monitor draws 2F above GF |
 | `tos_device_read` / `_event` / `_heartbeat` / `_bundle` / `_bay` | the `tos-device` Edge Function only (service role) |
-| `tos_bay_sensor_test(bay, occupied)` / `tos_ack_bay_event(event)` | Gate monitor › Bays: test a bay sensor (matches test buses only), clear a bay alert (`202612041000_…_bay_sensors.sql`) |
+| `tos_bay_camera_test(bay, plate)` / `tos_ack_bay_event(event)` | Gate monitor › Bays: test a bay camera read (a plate, or null for an empty bay; matches test buses only), clear a bay alert (`202612141700_…_bay_plate_cameras.sql`) |
 | `tos_resolve_review(event, allow)` | Open barrier / Keep closed |
 | `tos_analytics(from, to, include_tests)` | Analytics sheets: bay utilization (a booked trip holds its bay for its 30-minute window; utilization is booked time over 24 h per day), late, early and unregistered reads, and daily totals (`202610301000_…_analytics.sql`) |
 | `tos_confirm_plate(event, plate, allow)` | Unregistered or unclear read: record the typed plate, then let in or keep out (`202610291800_…_confirm_plate.sql`) |
@@ -186,6 +199,6 @@ Trip Scheduling feed functions also answer the service role.
 
 - Gate hardware: the endpoint is ready, but no device is connected. Devices are
   listed as "planned" until a gate controller sends heartbeats.
-- Bay sensors: the endpoint and screens are ready; the sensor type and wiring
+- Bay cameras: the endpoint and screens are ready; camera placement and wiring
   are open questions for the vendor (DEVICE-API.md §7, question 10).
 - Entry gates are not tied to destinations yet. Test reads use Entry Gate 1.
