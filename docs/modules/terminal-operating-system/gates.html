@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-24" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-25" />
   </head>
   <body>
     <div class="app-shell">
@@ -46,13 +46,21 @@
                 <span><i class="c-in"></i>TOS entrance barrier</span>
                 <span><i class="c-out"></i>TOS departure exit</span>
                 <span><i class="c-fee"></i>Fee camera (billing only)</span>
+                <span><i class="c-com"></i>Commuter lane camera (logs only)</span>
                 <span><i class="u-come"></i>Bus on the way</span>
                 <span><i class="u-held"></i>Held / will be stopped</span>
                 <span><i class="u-left"></i>Leaving</span>
                 <span><i class="b-occ"></i>Bus in bay</span>
                 <span><i class="b-soon"></i>Bus due</span>
                 <span><i class="b-free"></i>Free</span>
-               <span class="muted">Click a bus for its trip, a bay for Gates &amp; bays</span>
+                <span class="rm-legend-row">
+                  <b>Strip over the bays</b>
+                  <span><i class="z-arr"></i>Arrival</span>
+                  <span><i class="z-prov"></i>Provincial</span>
+                  <span><i class="z-com"></i>Commuter</span>
+                  <span><i class="z-jeep"></i>Jeepney</span>
+                </span>
+                <span class="muted">Click a bus for its trip, a bay for Gates &amp; bays</span>
               </div>
             </div>
             <aside id="act"></aside>
@@ -88,7 +96,7 @@
         bayTestHtml,
         sensorSummary,
         barrierState,
-      } from "./assets/tos.js?v=20261209-24";
+      } from "./assets/tos.js?v=20261209-25";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");

@@ -1262,3 +1262,12 @@ The menu had ten items. It now has five, and no page or feature was removed:
   building.
 - gates.html only (styles for the new parts are inside the drawing); no asset change, still
   `?v=20261209-24`.
+
+## Terminal & roads: legend for commuter cameras and the bay strip (14 Dec 2026)
+
+- New legend item **Commuter lane camera (logs only)**, a purple dot matching the CE and CX
+  cameras on the drawing.
+- New legend row **Strip over the bays**, with the four colours of the strip above the bays:
+  Arrival, Provincial, Commuter and Jeepney.
+- **Tested** locally at 1600×900 and on mobile (no sideways scroll).
+- Assets `?v=20261209-25`.
