@@ -129,7 +129,7 @@ export function buildModel(s) {
     slot: toMin(t.etd) - BAY_WINDOW,
     arrivedAt: toMin(t.arrived_at),
     departedAt: toMin(t.departed_at),
-    // Bay sensor: when the bus was seen in its bay, which bay, and when it left it.
+    // Bay camera: when the bus's plate was seen in a bay, which bay, and when it left it.
     atBayAt: toMin(t.at_bay_at),
     atBayId: t.at_bay_id ?? null,
     leftBayAt: toMin(t.left_bay_at),
@@ -173,14 +173,14 @@ export function buildModel(s) {
   const devices = (s.devices || []).map((d) => ({ ...d, hb: toMin(d.last_heartbeat) }));
   devices.forEach((d) => d.gate_id && gates[d.gate_id]?.devices.push(d));
 
-  // One presence sensor per bay (device SNS-<bay id>). A sensor counts as
-  // live once it has reported (status no longer "planned"); until then the
-  // pages fall back to timing from the entry gate.
+  // One plate camera per bay (device SNS-<bay id>): which plate is in the bay,
+  // or empty. A camera counts as live once it has reported (status no longer
+  // "planned"); until then the pages fall back to timing from the entry gate.
   const sensors = {};
   devices.filter((d) => d.bay_id != null).forEach((d) => (sensors[d.bay_id] = { device: d, real: null, test: null }));
   (s.bay_sensors || []).forEach((x) => {
     const e = sensors[x.bay_id] || (sensors[x.bay_id] = { device: null, real: null, test: null });
-    e[x.is_test ? "test" : "real"] = { occupied: !!x.occupied, since: toMin(x.changed_at), bid: x.booking_id };
+    e[x.is_test ? "test" : "real"] = { occupied: !!x.occupied, plate: x.plate ?? null, since: toMin(x.changed_at), bid: x.booking_id };
   });
   const sensorLive = (bayId) => {
     const d = sensors[bayId]?.device;
@@ -242,10 +242,10 @@ export const STATUS_CLASS = {
 };
 
 /**
- * Where a trip stands, from what the gates and bay sensors have recorded.
- * With a live sensor on its bay, a bus is "At bay" (and can board) only once
- * the sensor has seen it there; before that it is "Going to bay", and "Not at
- * bay" after rules.bayMissing minutes. Without a live sensor, the old timing
+ * Where a trip stands, from what the gate and bay cameras have recorded.
+ * With a live camera on its bay, a bus is "At bay" (and can board) only once
+ * the camera has read its plate there; before that it is "Going to bay", and "Not at
+ * bay" after rules.bayMissing minutes. Without a live camera, the old timing
  * from the entry gate applies.
  */
 export function tripStatus(M, t, now = M.now()) {
@@ -276,19 +276,22 @@ export const tripPill = (M, t) => {
   return pill(s, STATUS_CLASS[s]);
 };
 
-/* ------------------------------------------------------------ bay sensors */
+/* ------------------------------------------------------------ bay cameras */
 
 const bayName = (M, id) => M.bays.find((b) => b.id === id)?.name ?? `Bay ${id}`;
+const ALERT_KINDS = ["unexpected", "wrong_bay", "not_cleared", "unclear"];
 
 /**
- * Open bay alerts: a sensor saw a vehicle where none was due (still there,
- * not cleared by staff), or a bus entered the gate but its bay's sensor has
- * not seen it within rules.bayMissing minutes.
+ * Open bay alerts on provincial bays, for an admin to act on (still there,
+ * not cleared by staff): a plate with no trip today, a bus in the wrong bay,
+ * a bus that never cleared at the entry gate, or a plate the camera could not
+ * read clearly. Also a bus that entered the gate but its bay's camera has not
+ * seen it within rules.bayMissing minutes.
  */
 export function bayAlerts(M, now = M.now()) {
   const out = [];
   M.bayEvents
-    .filter((e) => !e.acked && (e.kind === "unexpected" || e.kind === "wrong_bay"))
+    .filter((e) => !e.acked && ALERT_KINDS.includes(e.kind))
     .forEach((e) => {
       const st = M.sensors[e.bayId]?.[e.isTest ? "test" : "real"];
       if (!st || !st.occupied || Math.abs(st.since - e.at) > 0.05) return; // bay freed since
@@ -299,23 +302,29 @@ export function bayAlerts(M, now = M.now()) {
     .forEach((t) =>
       out.push({
         type: "missing", at: t.arrivedAt, bayId: t.bayId, bay: t.bay, bid: t.id, isTest: t.isTest,
-        reason: `${t.trip ?? "Trip"} ${t.plate ?? ""} entered at ${fmt(t.arrivedAt)} but ${t.bay}'s sensor has not seen it (${Math.round(now - t.arrivedAt)} min)`,
+        reason: `${t.trip ?? "Trip"} ${t.plate ?? ""} entered at ${fmt(t.arrivedAt)} but ${t.bay}'s camera has not seen it (${Math.round(now - t.arrivedAt)} min)`,
       })
     );
   return out.sort((a, b) => b.at - a.at);
 }
 
-const BAY_ALERT = { unexpected: ["Unexpected vehicle", "s-bad"], wrong_bay: ["Wrong bay", "s-warn"], missing: ["Not at bay", "s-warn"] };
+const BAY_ALERT = {
+  unexpected: ["No trip today", "s-bad"],
+  wrong_bay: ["Wrong bay", "s-warn"],
+  not_cleared: ["Not cleared at gate", "s-bad"],
+  unclear: ["Unclear plate", "s-warn"],
+  missing: ["Not at bay", "s-warn"],
+};
 
-/** Bay sensors at a glance: "3 occupied · 6 of 27 sensors live". */
+/** Bay cameras at a glance: "3 occupied · 6 of 27 cameras live". */
 export function sensorSummary(M) {
   const ids = Object.keys(M.sensors).map(Number);
   const live = ids.filter((id) => M.sensorLive(id)).length;
   const occupied = ids.filter((id) => M.sensors[id].real?.occupied).length;
-  return { total: ids.length, live, occupied, text: live ? `${occupied} occupied · ${live} of ${ids.length} sensors live` : `${ids.length} bay sensors planned, none reporting yet` };
+  return { total: ids.length, live, occupied, text: live ? `${occupied} occupied · ${live} of ${ids.length} bay cameras live` : `${ids.length} bay cameras planned, none reporting yet` };
 }
 
-/** Bay alert cards (wrong bay, unexpected vehicle, not at bay), or "" when there are none. */
+/** Bay alert cards (no trip, wrong bay, not cleared, unclear, not at bay), or "" when there are none. */
 export function bayAlertsHtml(M, busy = false, alerts = bayAlerts(M)) {
   if (!alerts.length) return "";
   return `<ul class="tos-queue">${alerts
@@ -331,24 +340,25 @@ export function bayAlertsHtml(M, busy = false, alerts = bayAlerts(M)) {
         .join("")}</ul>`;
 }
 
-/** Test-sensor tool: pick a bay, Bus in / Bus out (matches test buses only). */
+/** Test bay camera: pick a bay, type a plate (Bus in) or Bay empty (test reads only match test buses). */
 export function bayTestHtml(M, busy = false) {
-  const opts = M.bays.filter((b) => b.active !== false).map((b) => {
+  const opts = M.bays.filter((b) => b.floor || b.active !== false).map((b) => {
     const st = M.sensors[b.id]?.test;
-    return `<option value="${b.id}">${escapeHtml(b.name)}${st?.occupied ? " · test: occupied" : ""}</option>`;
+    return `<option value="${b.id}">${escapeHtml(b.name)}${b.service === "commuter" ? " · commuter" : ""}${st?.occupied ? ` · test: ${escapeHtml(st.plate ?? "in")}` : ""}</option>`;
   }).join("");
-  return `<p class="subtle" style="margin: 0 0 8px">Test a bay sensor: only test buses (from the gate tests) are matched.</p>
+  return `<p class="subtle" style="margin: 0 0 8px">Test a bay camera: a plate in a bay, or the bay empty. Only test buses (from the gate tests) are matched.</p>
       <div class="toolbar"><select id="baytest-bay" aria-label="Bay">${opts}</select>
+      <input id="baytest-plate" placeholder="Plate, e.g. ABC1234" maxlength="12" aria-label="Plate the bay camera reads" style="max-width:150px" />
       <button type="button" class="btn-outline" data-act="baytest" data-v="1"${busy ? " disabled" : ""}>Bus in</button>
-      <button type="button" class="btn-outline" data-act="baytest" data-v="0"${busy ? " disabled" : ""}>Bus out</button></div>`;
+      <button type="button" class="btn-outline" data-act="baytest" data-v="0"${busy ? " disabled" : ""}>Bay empty</button></div>`;
 }
 
-/** Bays panel: alerts, sensor summary and the test-sensor tool. */
+/** Bays panel: alerts, camera summary and the test-camera tool. */
 export function bayPanelHtml(M, busy = false) {
   const alerts = bayAlerts(M);
   return `<div class="tos-panel-head"><h3>Bays<span class="tos-count${alerts.length ? "" : " is-zero"}">${alerts.length}</span></h3>
     <span class="subtle">${sensorSummary(M).text}</span></div>` +
-    (bayAlertsHtml(M, busy, alerts) || `<p class="tos-none">No bay alerts. A bay that fills with no bus due, or a bus that doesn't reach its bay within ${M.rules.bayMissing} min of entering, shows here.</p>`) +
+    (bayAlertsHtml(M, busy, alerts) || `<p class="tos-none">No bay alerts. A plate in a provincial bay with no trip today, in the wrong bay, or not cleared at the gate, or a bus that doesn't reach its bay within ${M.rules.bayMissing} min of entering, shows here.</p>`) +
     `<div style="padding: 12px 16px; border-top: 1px solid var(--divider)">${bayTestHtml(M, busy)}</div>`;
 }
 
@@ -779,7 +789,7 @@ export function terminalMap(root) {
       const sn = M.sensors[id];
       const dot = el.querySelector(".tos-sns");
       dot.className = `tos-sns${!M.sensorLive(id) ? " is-off" : sn?.real?.occupied ? " is-occ" : ""}`;
-      dot.title = !M.sensorLive(id) ? "Bay sensor not reporting yet" : sn?.real?.occupied ? "Sensor: occupied" : "Sensor: empty";
+      dot.title = !M.sensorLive(id) ? "Bay camera not reporting yet" : sn?.real?.occupied ? `Bay camera: ${sn.real.plate ?? "bus in"}` : "Bay camera: empty";
       const bus = here[0]?.t;
       const next = !bus && M.trips.find((t) => t.bayId === id && t.arrivedAt == null && !t.denied && t.slot - now <= MAP_AHEAD && t.dep >= now - 20);
       const alert = alerts[id];
