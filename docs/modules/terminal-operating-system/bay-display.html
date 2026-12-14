@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bay display · PITX Terminal Operations</title>
+    <title>Terminal layout · PITX Terminal Operations</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-18" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-19" />
   </head>
   <body>
     <div class="app-shell">
@@ -20,9 +20,9 @@
         <main class="wrap">
           <div class="page-head">
             <div>
-              <p class="eyebrow">Terminal Operations &middot; Bays</p>
-              <h1>Bay display</h1>
-              <p class="subtle">Every bay and its bus, gate by gate. Made for screens at the gates and ramps; updates by itself.</p>
+              <p class="eyebrow">Terminal Operations &middot; Layout</p>
+              <h1>Terminal layout</h1>
+              <p class="subtle">Every bay as on the terminal drawings, gate by gate: provincial bays with their bus from Trip Scheduling, commuter bays with what the commuter board shows (units waiting, next unit, expected wait). Made for screens at the gates and ramps; updates by itself.</p>
             </div>
             <div class="tos-head-right">
               <span id="live"></span>
@@ -60,7 +60,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-18";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt, supabase } from "./assets/tos.js?v=20261209-19";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -186,6 +186,60 @@
       });
 
       /*
+       * Commuter bays: what the commuter public information display shows for the bay's
+       * route (tos_commuter_live: units waiting, next unit, expected wait, remark), from
+       * the commuter cameras and the demand plan. Trip Scheduling does not book these
+       * bays. A route belongs to a bay when its name matches the bay's route label
+       * (Devices & rules › Bays), e.g. route ALABANG on the bay "Alabang / NNSOC".
+       */
+      let commuterLive = null;
+      async function loadCommuter() {
+        const { data, error } = await supabase.rpc("tos_commuter_live", { p_include_tests: false });
+        if (!error) {
+          commuterLive = data;
+          render();
+        }
+      }
+      setInterval(() => document.visibilityState === "visible" && loadCommuter(), 20000);
+      loadCommuter();
+
+      const normR = (s) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const isCommuterBay = (b) => svcOf(b) === "commuter" && b.kind === "boarding";
+      function commuterRoute(b) {
+        if (!isCommuterBay(b)) return null;
+        const routes = sample ? sampleCommuter() : commuterLive?.routes || [];
+        const labels = String(b.route_label ?? "").split("/").map(normR).filter((x) => x.length >= 3);
+        return routes.find((r) => {
+          const n = normR(r.route);
+          return n.length >= 3 && labels.some((l) => n === l || n.startsWith(l) || l.startsWith(n));
+        }) || null;
+      }
+      // Same wording as the commuter board.
+      function pidRemark(r) {
+        if (r.status === "short") return r.units_inside ? ["Few units · longer wait", "r-bad"] : ["Waiting for units", "r-bad"];
+        if (r.units_inside > 0) return ["Loading", "r-board"];
+        return ["On schedule", "r-ontime"];
+      }
+      const pidWait = (r) => {
+        const w = r.actual?.wait ?? r.plan?.wait;
+        return w == null ? null : Math.max(1, Math.round(w));
+      };
+      // Sample data for commuter bays: a route per bay from its label, made-up units and waits.
+      function sampleCommuter() {
+        const seen = new Set();
+        return (M?.bays || real?.bays || [])
+          .filter((b) => isCommuterBay(b) && b.floor && b.route_label)
+          .map((b) => String(b.route_label).split("/")[0].trim())
+          .filter((r) => !seen.has(r) && seen.add(r))
+          .map((route, i) => {
+            const units = [2, 0, 1, 3, 0, 1][i % 6];
+            const short = i % 6 === 4;
+            return { route: route.toUpperCase(), units_inside: units, next_plate: units ? `SMP ${String(2000 + i * 53).slice(-4)}` : null,
+              status: short ? "short" : "ok", plan: { wait: 4 + (i % 5) * 3 }, actual: null, dispatched_60: 3 + (i % 4) };
+          });
+      }
+
+      /*
        * Sample data: a made-up day on the floor-plan bays so the display can be shown
        * before real trips use them. Times are set from when sample data was switched
        * on, so bays move on by themselves (a bus boards and leaves, the next one is
@@ -207,6 +261,8 @@
             sensors[b.id] = { device: { status: "online" }, real: { occupied: k % 2 === 0, since: base - 5 }, test: null };
             return;
           }
+          // Commuter bays show sample commuter-board data instead (sampleCommuter).
+          if (isCommuterBay(b)) return;
           const add = (arrivedAgo, depIn) =>
             trips.push({
               id: `sample-${b.id}`, route: SAMPLE_ROUTES[i % SAMPLE_ROUTES.length], trip: `S${100 + i}`,
@@ -234,6 +290,9 @@
        *   idle: a bay Trip Scheduling does not book, with no sensor reporting yet
        */
       function bayState(b, now) {
+        // Commuter bay with commuter-board data for its route: units in = in use.
+        const cr = commuterRoute(b);
+        if (cr) return cr.units_inside > 0 ? { k: "occ", word: "Loading", cr, next: null } : { k: "free", word: "No unit", cr, next: null };
         const trips = M.trips.filter((t) => t.bayId === b.id && !t.denied && t.departedAt == null);
         const live = M.sensorLive(b.id);
         const inBay = trips.find((t) => {
@@ -416,6 +475,12 @@
           } else {
             s += L("num", 30, String(b.pos)) + L("wd", 45, word.toUpperCase());
             if (b.kind === "arrival") s += L("dest", 76, "Arrival") + L("sub", 94, st.k === "occ" ? "Dropping off" : "Drop-off only");
+            else if (st.cr) {
+              // Commuter bay: what the commuter board shows for its route.
+              const r = st.cr, wait = pidWait(r), shortNow = r.status === "short";
+              s += L("dest", 72, cut(b.route_label || r.route, 10)) + L("sub", 89, `${r.units_inside} unit${r.units_inside === 1 ? "" : "s"} waiting`) + L("sub", 103, cut(r.next_plate ? `Next ${r.next_plate}` : "No unit yet", 13));
+              s += L("tm", 130, wait == null ? "—" : `${wait} min`) + L(`tml${shortNow ? " late" : ""}`, 145, shortNow ? "SHORT" : "WAIT");
+            }
             else if (t) {
               const late = st.k !== "occ" && t.arrivedAt == null && now - t.slot > 0;
               s += L("dest", 72, cut(t.route, 10)) + L("sub", 89, t.trip ?? "") + L("sub", 103, cut(t.plate ?? "no plate", 11));
@@ -431,6 +496,12 @@
       }
       // The clicked bay: what is in it and its next bookings today.
       function bayInfoHtml(b, st, now) {
+        if (st.cr) {
+          const r = st.cr, wait = pidWait(r), [text, cls] = pidRemark(r);
+          return `<div class="tos-sign-bayhead"><b>${escapeHtml(b.name)}</b><span>${escapeHtml([b.route_label, b.gate, "Commuter bay"].filter(Boolean).join(" · "))}</span><span class="st b-${st.k}">${st.k === "occ" ? "Unit loading" : "No unit"}</span><button type="button" class="btn-link" data-close>Close</button></div>
+            <ul><li><strong>${escapeHtml(r.route)}</strong> · ${r.units_inside} unit${r.units_inside === 1 ? "" : "s"} waiting · next unit ${escapeHtml(r.next_plate ?? "—")} · expected wait ${wait == null ? "—" : `${wait} min`}${r.dispatched_60 != null ? ` · ${r.dispatched_60} dispatched in the last hour` : ""} <span class="tos-remark ${cls}">${escapeHtml(text)}</span></li></ul>
+            <p class="subtle" style="margin:6px 0 0">From the commuter cameras and demand plan, as on the Commuter board.</p>`;
+        }
         const list = M.trips
           .filter((t) => t.bayId === b.id && !t.denied && t.departedAt == null && t.dep >= now - 20)
           .sort((a, c) => a.slot - c.slot)

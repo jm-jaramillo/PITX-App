@@ -1017,3 +1017,24 @@ The menu had ten items. It now has five, and no page or feature was removed:
   the old Map view link redirects with its plate search, and the search finds a bus on
   Live map.
 - Asset version `20261209-18`.
+
+## Layout opens on the terminal drawing, with commuter information (14 Dec 2026)
+
+- **Layout now opens on *Terminal layout*** (`bay-display.html`, was *Bay display*): the
+  terminal drawn as on the floor plans, gate by gate. Its tabs are now *Terminal layout* ·
+  *Live map* · *Passenger board* · *Commuter board*. The module's start page
+  (`index.html`) goes there too. Live map, with the gate tasks, is the second tab.
+- **Commuter public information on the drawing:** each commuter boarding bay shows what
+  the commuter board shows for its route (`tos_commuter_live`): units waiting, next unit,
+  expected wait, and *SHORT* when the route lacks units. A bay with a unit loading is
+  drawn as in use. Tapping the bay shows the same line as the commuter board, with its
+  remark. A route belongs to a bay when its name matches the bay's route label
+  (Devices & rules › Bays), so route `ALABANG` shows on the bay labelled
+  "Alabang / NNSOC". Refreshes every 20 seconds.
+- Commuter bays with no matching route (no commuter camera reads or demand plan for it
+  yet) still show as before. *Show sample data* now also fills commuter bays with
+  made-up commuter information.
+- **Tested** locally with mock data: the start page opens Terminal layout, commuter bays
+  show their route's units and wait, the bay details match the commuter board, and
+  provincial bays are unchanged.
+- Asset version `20261209-19`.
