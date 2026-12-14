@@ -818,6 +818,14 @@
 .rm-legend i.b-soon { background: #fde9a8; border-color: #d99a00; }
 .rm-legend i.b-free { background: var(--green-ink); }
 .rm-legend .muted { color: var(--label); }
+.rm-legend i.c-com { background: #7c3aed; border-radius: 50%; }
+/* service strip colours, matching ZONES in gates.html roadMapSvg */
+.rm-legend-row { flex-basis: 100%; flex-wrap: wrap; gap: 6px 16px; }
+.rm-legend-row b { font-weight: 700; color: var(--label); }
+.rm-legend i.z-arr { background: #e0e7ff; border: 1px solid rgb(55 48 163 / 0.35); width: 22px; height: 12px; border-radius: 3px; }
+.rm-legend i.z-prov { background: #dbeafe; border: 1px solid rgb(30 58 138 / 0.35); width: 22px; height: 12px; border-radius: 3px; }
+.rm-legend i.z-com { background: #ede9fe; border: 1px solid rgb(91 33 182 / 0.35); width: 22px; height: 12px; border-radius: 3px; }
+.rm-legend i.z-jeep { background: #fef3c7; border: 1px solid rgb(146 64 14 / 0.35); width: 22px; height: 12px; border-radius: 3px; }
 .tos-fstrip { display: block; width: 100%; min-width: 720px; height: auto; margin: 0 0 14px; font-family: Inter, system-ui, sans-serif; }
 .tos-lay:has(.tos-fstrip) { overflow-x: auto; }
 .tos-fstrip .fs-side { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; fill: var(--label); }
