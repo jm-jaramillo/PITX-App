@@ -7,7 +7,7 @@
 //   POST /tos-device/read        one plate read          -> decision + what to do with the barrier
 //   POST /tos-device/reads       up to 100 queued reads  -> one answer per read, same order
 //   GET  /tos-device/event?id=N  current state of a read (poll while waiting for staff)
-//   POST /tos-device/bay         bay sensor: occupied / free (one, or { events: [...] } up to 100)
+//   POST /tos-device/bay         bay camera: plate in the bay, or null when empty (one, or { events: [...] } up to 100)
 //   POST /tos-device/heartbeat   device status list
 //   GET  /tos-device/bundle      rules, gates, today's trips and the vehicle masterfile (offline use)
 //   GET  /tos-device/ping        no key needed; server time
@@ -69,22 +69,26 @@ function readArgs(key: string, r: Read) {
 
 const BAD_READ = { error: "bad_request", message: "A read needs gate (text), plate (text) and confidence (0 to 1)" };
 
-type BayEvent = { bay?: string | number; occupied?: boolean; read_at?: string; read_id?: string; test?: boolean };
+// Bay camera read: the plate in the bay, or plate null / "" when the bay is empty.
+type BayEvent = { bay?: string | number; plate?: string | null; confidence?: number; read_at?: string; read_id?: string; test?: boolean };
 
 function bayArgs(key: string, e: BayEvent) {
   if (!e || typeof e !== "object") return null;
-  if ((typeof e.bay !== "string" && typeof e.bay !== "number") || typeof e.occupied !== "boolean") return null;
+  if (typeof e.bay !== "string" && typeof e.bay !== "number") return null;
+  if (!("plate" in e) || (e.plate !== null && typeof e.plate !== "string")) return null;
+  if (e.confidence !== undefined && typeof e.confidence !== "number") return null;
   return {
     p_key: key,
     p_bay: String(e.bay),
-    p_occupied: e.occupied,
+    p_plate: e.plate ?? null,
+    p_confidence: e.confidence ?? null,
     p_read_at: e.read_at ?? null,
     p_read_id: e.read_id ?? null,
     p_test: e.test === true,
   };
 }
 
-const BAD_BAY = { error: "bad_request", message: "A bay event needs bay (name or number, e.g. \"Bay 12\" or 12) and occupied (true or false)" };
+const BAD_BAY = { error: "bad_request", message: "A bay read needs bay (name or number, e.g. \"Bay 12\" or 12) and plate (text, or null when the bay is empty); confidence 0 to 1 is optional" };
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -136,7 +140,7 @@ Deno.serve(async (req) => {
       return json(r.body, r.status);
     }
     if (batch.length > MAX_BATCH) return json({ error: "bad_request", message: `At most ${MAX_BATCH} events per call` }, 400);
-    // Oldest first, in the order the sensors saw them.
+    // Oldest first, in the order the bay cameras saw them.
     const results = [];
     for (const e of batch) {
       const args = bayArgs(key, e);
