@@ -1147,3 +1147,12 @@ The menu had ten items. It now has five, and no page or feature was removed:
   on both Layout tabs; setting it back to 13 restored them; a number past the next gate is
   refused with a message; moving one 2nd-floor bay showed the split note.
 - No asset change; pages stay on asset version `20261209-22`.
+
+## Gates: save with a button, not on every arrow click (14 Dec 2026)
+
+- In **Gates on the floor plan**, the up/down arrows on "Last bay of this gate" asked to
+  save on every click. Now typing or the arrows only preview the move ("GF 9 – GF 13 (5 bays)
+  move from GF Gate 1 to GF Gate 2"), and nothing is saved until **Save** (or Enter).
+  **Cancel** puts the number back. A number past the next gate shows the allowed range.
+- **Tested** locally: five arrow steps from 13 to 8 showed the preview each time with no
+  pop-up, one Save moved GF 9–13, and Cancel restored the number.

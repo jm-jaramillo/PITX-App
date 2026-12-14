@@ -399,15 +399,20 @@
         if (!floors.length) return "";
         return `<div class="card" style="margin: 14px 16px 4px">
           <p class="card-label">Gates on the floor plan</p>
-          <p class="subtle" style="margin: 4px 0 10px">Which bays each gate serves, in floor-plan order. Change where a gate ends and the bays at the boundary move to or from the next gate. The Layout tabs redraw to match, and Trip Scheduling's gate balancing uses the same gates. To move a single bay, change its Gate in the list below.</p>
+          <p class="subtle" style="margin: 4px 0 10px">Which bays each gate serves, in floor-plan order. Change where a gate ends, check the bays that will move to or from the next gate, then press Save. The Layout tabs redraw to match, and Trip Scheduling's gate balancing uses the same gates. To move a single bay, change its Gate in the list below.</p>
           ${floors.map((f) => {
             const runs = gateRuns(f);
             const repeated = runs.map((r) => r.gate).filter((g, i, a) => g && a.indexOf(g) !== i);
             return `<p class="section-head" style="margin: 10px 0 6px">${escapeHtml(f)}</p>
-              <div style="overflow-x:auto"><table><thead><tr><th>Gate</th><th>Bays</th><th>Number of bays</th><th style="width:190px">Last bay of this gate</th></tr></thead><tbody>${runs.map((r, i) => {
+              <div style="overflow-x:auto"><table><thead><tr><th>Gate</th><th>Bays</th><th>Number of bays</th><th style="min-width:300px">Last bay of this gate</th></tr></thead><tbody>${runs.map((r, i) => {
                 const first = r.bays[0], last = r.bays[r.bays.length - 1], next = runs[i + 1];
                 const edit = next
-                  ? `<input type="number" data-run-floor="${escapeHtml(f)}" data-run="${i}" value="${last.pos}" min="${first.pos}" max="${next.bays[next.bays.length - 1].pos - 1}" step="1" style="width:90px; min-width:0" aria-label="Last bay of ${escapeHtml(r.gate || "no gate")}" /> <span class="subtle">next: ${escapeHtml(next.gate || "no gate")}</span>`
+                  ? `<div class="tos-actions" style="flex-wrap:wrap; align-items:center; gap:8px">
+                      <input type="number" data-run-floor="${escapeHtml(f)}" data-run="${i}" value="${last.pos}" min="${first.pos}" max="${next.bays[next.bays.length - 1].pos - 1}" step="1" style="width:90px; min-width:0" aria-label="Last bay of ${escapeHtml(r.gate || "no gate")}" />
+                      <span class="subtle" data-run-note>next: ${escapeHtml(next.gate || "no gate")}</span>
+                      <button type="button" class="btn-primary tos-btn-sm hidden" data-run-save>Save</button>
+                      <button type="button" class="btn-outline tos-btn-sm hidden" data-run-cancel>Cancel</button>
+                    </div>`
                   : `<span class="subtle">End of the floor</span>`;
                 return `<tr><td class="cell-strong">${escapeHtml(r.gate || "No gate")}</td><td>${escapeHtml(first.name)}${r.bays.length > 1 ? ` – ${escapeHtml(last.name)}` : ""}</td><td>${r.bays.length}</td><td>${edit}</td></tr>`;
               }).join("")}</tbody></table></div>${
@@ -424,30 +429,63 @@
         return saved;
       }
 
-      document.getElementById("bays").addEventListener("change", async (e) => {
-        // Where a gate's run ends on its floor.
+      /*
+       * Where a gate's run ends: typing or the arrows only preview the move; nothing is
+       * saved until Save (or Enter). Cancel puts the number back.
+       */
+      function runPlan(box) {
+        const runs = gateRuns(box.dataset.runFloor);
+        const r = runs[Number(box.dataset.run)], next = runs[Number(box.dataset.run) + 1];
+        const last = r.bays[r.bays.length - 1].pos;
+        const L = Math.round(Number(box.value));
+        const min = Number(box.min), max = Number(box.max);
+        const plan = { r, next, last };
+        if (box.value === "" || !Number.isFinite(L) || L === last) return plan;
+        if (L < min || L > max) return { ...plan, error: `Pick ${min} to ${max}: each gate keeps at least one bay.` };
+        const range = (from, to) => bays.filter((b) => b.floor === box.dataset.runFloor && b.pos > from && b.pos <= to).sort((a, c) => a.pos - c.pos);
+        const [moving, to, from] = L < last ? [range(L, last), next.gate, r.gate] : [range(last, L), r.gate, next.gate];
+        const names = `${moving[0].name}${moving.length > 1 ? ` – ${moving[moving.length - 1].name}` : ""}`;
+        return { ...plan, moving, to, from, names };
+      }
+      function showRunPlan(box) {
+        const row = box.closest("tr");
+        const p = runPlan(box);
+        const changed = !!(p.moving || p.error);
+        row.querySelector("[data-run-note]").textContent = p.error
+          ? p.error
+          : p.moving
+            ? `${p.names} (${p.moving.length} bay${p.moving.length === 1 ? "" : "s"}) move from ${p.from || "no gate"} to ${p.to || "no gate"}`
+            : `next: ${p.next.gate || "no gate"}`;
+        row.querySelector("[data-run-save]").classList.toggle("hidden", !p.moving);
+        row.querySelector("[data-run-cancel]").classList.toggle("hidden", !changed);
+      }
+      async function saveRun(box) {
+        const p = runPlan(box);
+        if (!p.moving) return;
+        box.closest("tr").querySelectorAll("input, button").forEach((el) => (el.disabled = true));
+        await setGates(p.moving, p.to, (res) => `${p.names}: now ${res.gate ?? "no gate"}. The Layout tabs and Trip Scheduling use the new gates.`);
+      }
+      document.getElementById("bays").addEventListener("input", (e) => {
         const box = e.target.closest("[data-run]");
-        if (box) {
-          const runs = gateRuns(box.dataset.runFloor);
-          const r = runs[Number(box.dataset.run)], next = runs[Number(box.dataset.run) + 1];
-          const last = r.bays[r.bays.length - 1].pos;
-          const L = Math.round(Number(box.value));
-          const min = Number(box.min), max = Number(box.max);
-          if (!Number.isFinite(L) || L === last) return;
-          if (L < min || L > max) {
-            box.value = last;
-            return showMessage("message", `Pick a bay number from ${min} to ${max}: each gate keeps at least one bay.`);
-          }
-          const range = (from, to) => bays.filter((b) => b.floor === box.dataset.runFloor && b.pos > from && b.pos <= to).sort((a, c) => a.pos - c.pos);
-          const [moving, to, from] = L < last ? [range(L, last), next.gate, r.gate] : [range(last, L), r.gate, next.gate];
-          const names = `${moving[0].name}${moving.length > 1 ? ` – ${moving[moving.length - 1].name}` : ""}`;
-          if (!confirm(`Move ${names} (${moving.length} bay${moving.length === 1 ? "" : "s"}) from ${from || "no gate"} to ${to || "no gate"}?\n\nThe Layout tabs and Trip Scheduling's gate balancing will use the new gates.`)) {
-            box.value = last;
-            return;
-          }
-          box.disabled = true;
-          return setGates(moving, to, (res) => `${names}: now ${res.gate ?? "no gate"}.`);
+        if (box) showRunPlan(box);
+      });
+      document.getElementById("bays").addEventListener("keydown", (e) => {
+        const box = e.target.closest("[data-run]");
+        if (box && e.key === "Enter") {
+          e.preventDefault();
+          saveRun(box);
         }
+      });
+      document.getElementById("bays").addEventListener("click", (e) => {
+        const save = e.target.closest("[data-run-save]"), cancel = e.target.closest("[data-run-cancel]");
+        if (!save && !cancel) return;
+        const box = e.target.closest("tr").querySelector("[data-run]");
+        if (save) return saveRun(box);
+        box.value = runPlan(box).last;
+        showRunPlan(box);
+      });
+
+      document.getElementById("bays").addEventListener("change", async (e) => {
         // One bay's gate.
         const g = e.target.closest("[data-gate]");
         if (!g) return;
