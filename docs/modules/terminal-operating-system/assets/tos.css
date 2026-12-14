@@ -666,3 +666,12 @@
 .tos-mapview .tmap-bus { padding: 2px 4px; }
 .tos-mapview .tmap-bus b { justify-self: start; max-width: 100%; font-size: 12.5px; letter-spacing: 0.02em; background: #fff; color: #111; border: 1.5px solid #111; border-radius: 4px; padding: 0 3px; line-height: 1.25; text-overflow: clip; }
 .tos-mapview .tmap-bus.is-found { z-index: 4; outline: 3px solid var(--red-ink); outline-offset: 2px; }
+
+/* ---- Functionality session: page tabs under a menu item (tos.js renderNav). Minimal; UI session may restyle. ---- */
+.tos-pagetabs { display: flex; width: fit-content; max-width: 100%; margin: 0 0 14px; }
+.tos-pagetabs a { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 14px; border-radius: 8px; color: var(--text-2); font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.tos-pagetabs a:hover { color: var(--title); background: rgba(20, 22, 28, 0.05); }
+.tos-pagetabs a[aria-current="page"] { background: var(--surface); color: var(--blue-ink); box-shadow: 0 1px 3px rgba(20, 22, 28, 0.14); }
+.tos-pagetabs a:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+@media (max-width: 700px) { .tos-pagetabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+/* ---- end page tabs ---- */

@@ -13,22 +13,51 @@ export * from "../../../shared/platform.js";
 
 /* -------------------------------------------------------------------- nav */
 
-const LINKS = [
-  { href: "overview.html", label: "Overview", icon: ICONS.overview },
-  { href: "gates.html", label: "Gate monitor", icon: ICONS.check },
-  { href: "bays.html", label: "Bay timeline", icon: ICONS.bays },
-  { href: "bay-display.html", label: "Bay display", icon: ICONS.overview },
-  { href: "board.html", label: "Passenger board", icon: ICONS.calendar },
-  { href: "map.html", label: "Map view", icon: ICONS.bus },
-  { href: "feed.html", label: "Trip feed", icon: ICONS.bus },
-  { href: "analytics.html", label: "Analytics", icon: ICONS.chart },
-  { href: "commuter.html", label: "Commuter dispatch", icon: ICONS.users },
-  { href: "rules.html", label: "Devices & rules", icon: ICONS.building },
+// Five menu items. An item that covers several pages shows them as tabs at the
+// top of each of those pages; the menu item stays highlighted on all of them.
+// The first page of an item is where its menu link goes.
+const GROUPS = [
+  { label: "Layout", icon: ICONS.bus, pages: [
+    ["gates.html", "Live map"],
+    ["bay-display.html", "Bay display"],
+    ["board.html", "Passenger board"],
+    ["commuter-board.html", "Commuter board"],
+  ] },
+  { label: "Bay timeline", icon: ICONS.bays, pages: [["bays.html", "Bay timeline"]] },
+  { label: "Dashboard", icon: ICONS.chart, pages: [
+    ["overview.html", "On-time performance"],
+    ["analytics.html", "Utilization & reports"],
+  ] },
+  { label: "Commuter dispatch", icon: ICONS.users, pages: [["commuter.html", "Commuter dispatch"]] },
+  { label: "Devices & rules", icon: ICONS.building, pages: [
+    ["rules.html", "Devices & rules"],
+    ["feed.html", "Trip feed"],
+  ] },
 ];
 
-/** Sidebar for TOS pages (staff only). */
+/** Sidebar for TOS pages (staff only), plus the tabs of the current menu item. */
 export function renderNav(profile) {
-  renderShell(profile, { brand: "Terminal<br />Operations", links: LINKS });
+  renderShell(profile, {
+    brand: "Terminal<br />Operations",
+    links: GROUPS.map((g) => ({ href: g.pages[0][0], label: g.label, icon: g.icon })),
+  });
+  const here = location.pathname.split("/").pop() || "gates.html";
+  const group = GROUPS.find((g) => g.pages.some(([href]) => href === here));
+  if (!group) return;
+  // The shell highlights only an exact link; highlight the item for every page in it.
+  const link = document.querySelector(`#nav .sidebar-links a[href="${group.pages[0][0]}"]`);
+  link?.setAttribute("aria-current", "page");
+  if (group.pages.length < 2) return;
+  const head = document.querySelector("main .page-head");
+  if (!head || document.getElementById("tos-pagetabs")) return;
+  const tabs = document.createElement("nav");
+  tabs.id = "tos-pagetabs";
+  tabs.className = "tos-seg tos-pagetabs";
+  tabs.setAttribute("aria-label", group.label);
+  tabs.innerHTML = group.pages
+    .map(([href, label]) => `<a href="${href}"${href === here ? ' aria-current="page"' : ""}>${escapeHtml(label)}</a>`)
+    .join("");
+  head.before(tabs);
 }
 
 /* ------------------------------------------------------------------- time */
