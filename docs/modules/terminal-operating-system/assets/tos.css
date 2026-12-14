@@ -487,6 +487,8 @@
 .tos-board tr.gone td { color: var(--faint); }
 .tos-board tr.gone td.dest, .tos-board tr.gone td.etd, .tos-board tr.gone td.trip { color: var(--faint); }
 .tos-board-empty { color: var(--label); padding: 22px clamp(14px, 3vw, 28px); margin: 0; }
+.tos-board-foot { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; padding: 12px clamp(14px, 3vw, 28px); background: var(--blue-wash); border-top: 1px solid var(--info-br); color: var(--blue-ink); font-size: clamp(12px, 1.2vw, 15px); font-weight: 700; letter-spacing: 0.04em; }
+.tos-board-foot span + span { color: var(--label); font-weight: 600; }
 @keyframes tos-blink { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .tos-remark.r-final { animation: none; }
