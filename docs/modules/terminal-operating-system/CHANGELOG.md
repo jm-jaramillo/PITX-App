@@ -1174,3 +1174,20 @@ The menu had ten items. It now has five, and no page or feature was removed:
 - **Tested** locally: added GF Gate 5 from bay 25 (GF 25–30 left Gate 2), renamed it to
   "Gate 4" (saved as GF Gate 4), renaming to GF Gate 1 was refused, removing it gave the
   bays back to Gate 2; an added gate showed on Terminal & roads and Gates & bays.
+
+## Gates: give any range of bays to any gate (14 Dec 2026)
+
+- **Gates on the floor plan** is now built around ranges, because a new gate always took
+  "from this bay to the end of its gate", so bays could not be placed freely.
+  - Each floor shows its bays as a **strip coloured by gate**. Click the first and the last
+    bay (or type them), choose a gate or type a new name, and press **Save**. Only those
+    bays change; every other bay keeps its gate. A new name adds a gate. The preview says
+    which gates the bays come from, and which gate would be left with no bays.
+  - The gate list shows each gate's bays (for example "Bays 1–9, 16–37"), with **Rename**
+    and **Remove**. Remove now offers every other gate on the floor.
+  - The "last bay of this gate" boxes and the "Add a gate … starting at bay" line are
+    replaced by this.
+- **Tested** locally: all 37 ground-floor bays to GF Gate 1 (Gates 2 and 3 disappeared),
+  then 10–15 to a new GF Gate 4 and 20–25 to a new GF Gate 5, with the other bays left on
+  Gate 1; removing Gate 4 gave its bays to Gate 1. Terminal & roads drew Gate 1, Gate 5,
+  Gate 1 in floor order.
