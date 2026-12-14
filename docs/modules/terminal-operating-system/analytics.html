@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Analytics · PITX Terminal Operations</title>
+    <title>Utilization &amp; reports · PITX Terminal Operations</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-17" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-18" />
   </head>
   <body>
     <div class="app-shell">
@@ -21,7 +21,7 @@
           <div class="page-head">
             <div>
               <p class="eyebrow">Terminal Operations &middot; Reports</p>
-              <h1>Analytics</h1>
+              <h1>Utilization &amp; reports</h1>
               <p class="subtle">
                 Bay utilization from the trips booked in Trip Scheduling, and the late, early and
                 unregistered buses the gates recorded, for any range of up to 62 days. Each sheet
@@ -62,7 +62,7 @@
         formatDateTime,
         manilaToday,
         pill,
-      } from "./assets/tos.js?v=20261209-17";
+      } from "./assets/tos.js?v=20261209-18";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");

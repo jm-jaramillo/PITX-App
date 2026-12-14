@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Overview · PITX Terminal Operations</title>
+    <title>On-time performance · PITX Terminal Operations</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-17" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-18" />
   </head>
   <body>
     <div class="app-shell">
@@ -21,7 +21,7 @@
           <div class="page-head">
             <div>
               <p class="eyebrow" id="eyebrow">Terminal Operations &middot; Today</p>
-              <h1>Overview</h1>
+              <h1>On-time performance</h1>
               <p class="subtle" id="sub">On-time and late arrivals and departures for today, so far.</p>
             </div>
             <div class="tos-head-right">
@@ -62,7 +62,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, showMessage, liveText, supabase, manilaToday } from "./assets/tos.js?v=20261209-17";
+      import { guardPage, renderNav, showMessage, liveText, supabase, manilaToday } from "./assets/tos.js?v=20261209-18";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");

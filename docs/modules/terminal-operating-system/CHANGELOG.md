@@ -990,3 +990,30 @@ Asked for a slicker look, starting with the new Provincial / Commuter choice.
   three services, both floors, single-gate view and the bay panel, with no
   sideways page scroll; Gate monitor layout at both sizes.
 - Released together with the Provincial / Commuter switch above. Asset version `20261209-17`.
+
+## Menu: five items with page tabs (14 Dec 2026)
+
+The menu had ten items. It now has five, and no page or feature was removed:
+
+| Menu item | Tabs at the top of the page |
+| --- | --- |
+| **Layout** | *Live map* (was Gate monitor, still the start page) · *Bay display* · *Passenger board* · *Commuter board* |
+| **Bay timeline** | none |
+| **Dashboard** | *On-time performance* (was Overview) · *Utilization & reports* (was Analytics) |
+| **Commuter dispatch** | none |
+| **Devices & rules** | *Devices & rules* · *Trip feed* |
+
+- **How it works:** `renderNav` in `tos.js` builds the menu from the five groups. It keeps
+  the group's menu item highlighted on every page in it, and adds the group's tabs above
+  the page title. Every page keeps its own file and link, so bookmarks and TV screens
+  still work.
+- **Map view merged into Live map:** *Find a plate* and the plate numbers on the buses
+  are now on Live map. `map.html` sends old links there, keeping the plate search
+  (`map.html?plate=ABC1234` opens `gates.html?plate=ABC1234`).
+- Page titles follow the tabs: *Live map*, *On-time performance*, *Utilization &
+  reports*. Help text that named Gate monitor now says Live map.
+- New minimal style for the tabs at the end of `tos.css` (marked block, `.tos-pagetabs`).
+- **Tested** locally with mock data: all ten pages show the right menu item and tabs,
+  the old Map view link redirects with its plate search, and the search finds a bus on
+  Live map.
+- Asset version `20261209-18`.

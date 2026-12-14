@@ -12,9 +12,18 @@ Staff accounts can open it from the module picker after signing in.
 
 ## Pages
 
+The menu has five items. Items that cover several pages show them as tabs at
+the top (built by `renderNav` in `assets/tos.js`):
+
+- **Layout**: Live map (`gates.html`), Bay display, Passenger board, Commuter board
+- **Bay timeline** (`bays.html`)
+- **Dashboard**: On-time performance (`overview.html`), Utilization & reports (`analytics.html`)
+- **Commuter dispatch** (`commuter.html`)
+- **Devices & rules**: Devices & rules (`rules.html`), Trip feed (`feed.html`)
+
 | Page | What it shows |
 | --- | --- |
-| `gates.html` | Gate monitor (landing page), the admin view: a status strip; a live terminal map (buses arriving in the next hour, entrance, every bay with its sensor and bus, exit, buses that just left) with a "Needs you" panel beside it (buses held at the gate, bay problems, buses that will be stopped); then the gate log, hardware status and testing tools |
+| `gates.html` | Live map (Layout tab, landing page), the admin view: a status strip; a live terminal map (buses arriving in the next hour, entrance, every bay with its sensor and bus, exit, buses that just left) with each bus's plate number and a **Find a plate** search (`?plate=`), and a "Needs you" panel beside it (buses held at the gate, bay problems, buses that will be stopped); then the gate log, hardware status and testing tools |
 | `overview.html` | On-time and late arrivals and departures for Today (refreshes every 20 s), any Day or any Month (`tos_overview_range`), with per-hour or per-day charts; `?day=YYYY-MM-DD` / `?month=YYYY-MM` / `&tests=1` |
 
 **Expected at the gates** lists approved trips whose bay window opens within
@@ -25,7 +34,7 @@ it in Trip Scheduling first.
 | `bays.html` | Bay timeline for any day, with trip detail, documents, gate history and bay sensor events; a dot by each bay shows its sensor (filled = occupied) |
 | `bay-display.html` | Bay display for a screen at a gate or ramp: one floor drawn as on the redevelopment drawings (platform and gates, angled bays, road), each bay green (free), amber (bus due within 15 min / coming in), red (bus in bay) or grey (not booked, no sensor), with a time under each bay and a "Free now" list; each gate drawn as on the plan, gates stacked one under another (platform on top, angled bays left to right, road below), each bay showing its bus from Trip Scheduling inside it (destination, trip, plate, leaves/arrives time); tapping a bay shows its next bookings; tapping a card shows trip, plate, operator and its next bookings; **Show sample data** / `?sample=1` fills the bays with made-up buses for demos (nothing saved). **All bays / Provincial / Commuter** chips show one service's bays only (from each bay's service on Devices & rules; only provincial buses go through the TOS barriers). URL options: `?service=provincial|commuter`, `&floor=GF|2F`, `&gate=Gate 1` (only that gate's bays, larger), `&here=Gate 1` ("You are here"); Full screen button |
 | `board.html` | Concourse departures board in PITX blue and red: departure time and status, with All / Provincial / Commuter tabs and a status filter |
-| `map.html` | Map view: the live terminal map with each bus's plate number on top, and a plate search |
+| `map.html` | Old Map view link: sends to `gates.html`, keeping `?plate=` |
 | `feed.html` | What TOS receives from Trip Scheduling: approved trips for a day, the vehicle masterfile, and vehicles with expired documents |
 | `analytics.html` | Four sheets for a date range of up to 62 days, each exportable to CSV: bay utilization from booked trips, late arrivals, early arrivals (staging), and unregistered plates |
 | `commuter.html` | Commuter dispatch, ANPR-only (no rules, no barrier). **Live**: units waiting, dispatched vs needed and shortage per route this hour, with on-page / sound / desktop alerts. **Dispatch history**: dispatches per route by day or month, plates with no route (tag once), test reads, CSV. **Demand plan**: paste the demand sheet; PITX queue formulas |
