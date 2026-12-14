@@ -844,3 +844,8 @@
 .tos-gplan .gp-road { fill: #b9bec6; }
 .tos-gplan .gp-rt { fill: #2b3038; }
 /* ---- end Layout options ---- */
+/* ---- Commuter bays (functionality session, 14 Dec 2026): marked apart from provincial bays ---- */
+/* Commuter bays are not booked and not checked at the ANPR gate; they show bus in / free from the bay sensor. */
+.tos-rmap .rm-bay.is-com polygon, .tos-fstrip .fs-bay.is-com polygon, .tos-gplan .gp-bay.is-com polygon { stroke-dasharray: 5 3; stroke: #5b3fa8; stroke-width: 2; }
+.rm-legend i.is-com { background: transparent; border: 2px dashed #5b3fa8; }
+/* ---- end Commuter bays ---- */
