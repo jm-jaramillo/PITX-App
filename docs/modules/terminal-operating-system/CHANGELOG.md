@@ -1038,3 +1038,40 @@ The menu had ten items. It now has five, and no page or feature was removed:
   show their route's units and wait, the bay details match the commuter board, and
   provincial bays are unchanged.
 - Asset version `20261209-19`.
+
+## Layout is the control screen; Passenger displays get their own menu item (14 Dec 2026)
+
+- **Layout is for running the terminal:** *Terminal layout* now has the "Needs you"
+  panel beside the drawing, the same as Live map: buses held at the gate (let in, keep
+  closed, substitute bus, late-bus bay move), bay problems (clear), and buses that will
+  be stopped (open the trip). Tapping a bay also shows the actions waiting on that bay.
+  Actions always use real data, even while the drawing shows sample data. A screen set
+  up at a gate (`?here=Gate 1`) shows the drawing only, with no admin panel.
+- **New menu item *Passenger displays*:** *Passenger board* and *Commuter board* moved
+  out of Layout. Layout keeps *Terminal layout* and *Live map*. The menu now has six items.
+- The airport-style look for the two boards is being done by the UI session (separate entry).
+- **Tested** locally with mock data: a held bus shows in the panel and on its bay, *Open
+  barrier* runs from the bay, the gate-screen link hides the panel, and the board pages
+  highlight *Passenger displays*.
+- Asset version `20261209-20`.
+
+## Passenger and Commuter board: airport-style display (14 Dec 2026)
+
+- **Looks like an airport departures screen:** near-black board, amber and white capital
+  letters in a fixed-width face (JetBrains Mono), alternating row bands, a large amber clock
+  and a bus icon next to the title. Made to be read on a TV across the concourse.
+- **Passenger board columns** are now *Time · Destination · Trip · Bay · Remarks*, each with
+  a Filipino sub-heading (Oras, Destinasyon, Biyahe, Puwesto, Katayuan). The operator (and the
+  service, when showing all departures) sits small under the destination.
+- **Commuter board columns** get the same sub-headings (Ruta, Nakapila, Susunod, Hintay,
+  Katayuan); the next unit's plate shows in cyan.
+- **Remarks are coloured text**, as on airport screens: on time in white, bus arrived or
+  arriving in amber, boarding and final call in green (final call still blinks), delays,
+  shortages and cancellations in red, departed greyed out.
+- A short bilingual note runs along the bottom of each board. The service and status filters
+  stay for staff, in a darker style.
+- The new look is scoped to `.tos-fids`, so remark chips elsewhere (bay details on Terminal
+  layout) are unchanged. Ids `#rows`, `#clock`, `#live`, `#message` and the `r-*` remark
+  classes are kept.
+- **Tested** locally at 1600×900 and on mobile (the table scrolls inside the board; the page
+  does not scroll sideways).

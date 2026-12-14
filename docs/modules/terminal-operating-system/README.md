@@ -12,10 +12,11 @@ Staff accounts can open it from the module picker after signing in.
 
 ## Pages
 
-The menu has five items. Items that cover several pages show them as tabs at
+The menu has six items. Items that cover several pages show them as tabs at
 the top (built by `renderNav` in `assets/tos.js`):
 
-- **Layout**: Terminal layout (`bay-display.html`, start page), Live map (`gates.html`), Passenger board, Commuter board
+- **Layout** (the admin's control screen): Terminal layout (`bay-display.html`, start page, with the "Needs you" approvals), Live map (`gates.html`)
+- **Passenger displays** (screens passengers see): Passenger board (`board.html`), Commuter board (`commuter-board.html`)
 - **Bay timeline** (`bays.html`)
 - **Dashboard**: On-time performance (`overview.html`), Utilization & reports (`analytics.html`)
 - **Commuter dispatch** (`commuter.html`)
@@ -32,7 +33,7 @@ before its bus arrives: no plate assigned, plate not in the masterfile, or
 expired documents means the gate camera cannot let it in, so staff can fix
 it in Trip Scheduling first.
 | `bays.html` | Bay timeline for any day, with trip detail, documents, gate history and bay sensor events; a dot by each bay shows its sensor (filled = occupied) |
-| `bay-display.html` | Terminal layout (Layout tab, start page), also for a screen at a gate or ramp. Commuter bays show their route's commuter board information (units waiting, next unit, expected wait). One floor drawn as on the redevelopment drawings (platform and gates, angled bays, road), each bay green (free), amber (bus due within 15 min / coming in), red (bus in bay) or grey (not booked, no sensor), with a time under each bay and a "Free now" list; each gate drawn as on the plan, gates stacked one under another (platform on top, angled bays left to right, road below), each bay showing its bus from Trip Scheduling inside it (destination, trip, plate, leaves/arrives time); tapping a bay shows its next bookings; tapping a card shows trip, plate, operator and its next bookings; **Show sample data** / `?sample=1` fills the bays with made-up buses for demos (nothing saved). **All bays / Provincial / Commuter** chips show one service's bays only (from each bay's service on Devices & rules; only provincial buses go through the TOS barriers). URL options: `?service=provincial|commuter`, `&floor=GF|2F`, `&gate=Gate 1` (only that gate's bays, larger), `&here=Gate 1` ("You are here"); Full screen button |
+| `bay-display.html` | Terminal layout (Layout tab, start page), the admin's control screen: the drawing with a "Needs you" panel beside it (buses held at the gate with let in / keep closed / substitute / late-bus bay move, bay problems, buses that will be stopped); tapping a bay also shows the actions waiting on it. With `?here=` (a screen at a gate or ramp) it shows the drawing only. Commuter bays show their route's commuter board information (units waiting, next unit, expected wait). One floor drawn as on the redevelopment drawings (platform and gates, angled bays, road), each bay green (free), amber (bus due within 15 min / coming in), red (bus in bay) or grey (not booked, no sensor), with a time under each bay and a "Free now" list; each gate drawn as on the plan, gates stacked one under another (platform on top, angled bays left to right, road below), each bay showing its bus from Trip Scheduling inside it (destination, trip, plate, leaves/arrives time); tapping a bay shows its next bookings; tapping a card shows trip, plate, operator and its next bookings; **Show sample data** / `?sample=1` fills the bays with made-up buses for demos (nothing saved). **All bays / Provincial / Commuter** chips show one service's bays only (from each bay's service on Devices & rules; only provincial buses go through the TOS barriers). URL options: `?service=provincial|commuter`, `&floor=GF|2F`, `&gate=Gate 1` (only that gate's bays, larger), `&here=Gate 1` ("You are here"); Full screen button |
 | `board.html` | Concourse departures board in PITX blue and red: departure time and status, with All / Provincial / Commuter tabs and a status filter |
 | `map.html` | Old Map view link: sends to `gates.html`, keeping `?plate=` |
 | `feed.html` | What TOS receives from Trip Scheduling: approved trips for a day, the vehicle masterfile, and vehicles with expired documents |

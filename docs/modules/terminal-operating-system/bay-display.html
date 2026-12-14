@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-19" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-20" />
   </head>
   <body>
     <div class="app-shell">
@@ -22,7 +22,7 @@
             <div>
               <p class="eyebrow">Terminal Operations &middot; Layout</p>
               <h1>Terminal layout</h1>
-              <p class="subtle">Every bay as on the terminal drawings, gate by gate: provincial bays with their bus from Trip Scheduling, commuter bays with what the commuter board shows (units waiting, next unit, expected wait). Made for screens at the gates and ramps; updates by itself.</p>
+              <p class="subtle">The terminal as on the drawings, gate by gate, for running the terminal: approve or turn away buses held at the gate, handle bay problems, and tap any bay to see its bus and act on it. Commuter bays show their route's units and wait. Updates by itself.</p>
             </div>
             <div class="tos-head-right">
               <span id="live"></span>
@@ -32,6 +32,7 @@
           </div>
 
           <div class="hidden" id="message"></div>
+          <div class="tos-split" id="split">
           <div class="tos-sign" id="sign">
             <div class="tos-sign-top">
               <div class="tos-sign-ttl" id="ttl">Bays</div>
@@ -55,12 +56,18 @@
             <div class="tos-lay" id="lay"></div>
             <div class="tos-sign-foot" id="foot"></div>
           </div>
+            <aside id="act"></aside>
+          </div>
         </main>
       </div>
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt, supabase } from "./assets/tos.js?v=20261209-19";
+      import {
+        guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt, supabase,
+        act, pill, plateChip, gateReadiness, expectedTrips, reviewActionsHtml, swapFormActive,
+        handleSwapForms, handleLateMoves, bayAlerts, bayAlertsHtml,
+      } from "./assets/tos.js?v=20261209-20";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -169,7 +176,7 @@
       });
       document.getElementById("full").addEventListener("click", () => document.getElementById("sign").requestFullscreen?.());
 
-      startLive({
+      const live = startLive({
         onData: (model, at) => {
           real = model;
           M = sample ? withSample(model) : model;
@@ -184,6 +191,115 @@
           render();
         },
       });
+
+      /*
+       * Control: the admin acts from the layout. The "Needs you" panel lists buses held
+       * at a gate (let in, keep out, substitute bus, late-bus bay move), bay problems and
+       * buses that will be stopped, as on Live map. Tapping a bay shows the same actions
+       * for that bay. Actions always use the real data, never sample data. A screen set
+       * up at a gate (?here=) shows the drawing only.
+       */
+      let busy = false;
+      const control = !here;
+      if (!control) {
+        document.getElementById("split").classList.remove("tos-split");
+        document.getElementById("act").remove();
+      }
+
+      function heldItemsHtml(items) {
+        return `<ul class="tos-queue">${items
+          .map((e) => {
+            const v = real.vehicles[e.plate];
+            const t = e.bid && real.byId[e.bid];
+            return `<li><span class="stripe"></span><div>
+              <div class="t">${plateChip(real, e.plate)} at ${escapeHtml(real.gates[e.gate]?.name ?? e.gate)}${e.isTest ? ' <span class="tos-pill s-muted">Test</span>' : ""}</div>
+              <div style="margin-top:4px">${escapeHtml(e.reason)}</div>
+              <div class="d">${v ? escapeHtml(v.operator_name ?? "") : "Not in the masterfile"}${t ? ` · ${escapeHtml(t.route)} ${fmt(t.dep)} · ${escapeHtml(t.bay)}` : ""} · read ${fmt(e.at)}</div>
+              <div class="a">${reviewActionsHtml(real, e, busy)}</div></div></li>`;
+          })
+          .join("")}</ul>`;
+      }
+
+      function notReadyHtml(list) {
+        return `<ul class="tos-queue">${list.map((t) => {
+          const [label, cls] = gateReadiness(real, t);
+          return `<li><span class="stripe" style="background:var(--red-ink)"></span><div>
+            <div class="t">${escapeHtml(t.route)}</div>
+            <div class="d">${t.plate ? `${escapeHtml(t.plate)} · ` : ""}${escapeHtml(t.bay)} · leaves ${fmt(t.dep)}</div>
+            <div style="margin-top:6px">${pill(label, cls)}</div>
+            <div class="a"><button type="button" class="btn-outline" data-act="trip" data-id="${escapeHtml(t.id)}">Open trip</button></div>
+          </div></li>`;
+        }).join("")}</ul>`;
+      }
+
+      function renderAct() {
+        const box = document.getElementById("act");
+        if (!control || !box || !real) return;
+        const now = real.now();
+        const held = real.pending();
+        const alerts = bayAlerts(real, now);
+        const notReady = expectedTrips(real, 60, now).filter((t) => !gateReadiness(real, t)[2]);
+        const n = held.length + alerts.length + notReady.length;
+        const parts = [];
+        if (held.length) parts.push(`<h4>Bus waiting at the gate</h4>${heldItemsHtml(held)}`);
+        if (alerts.length) parts.push(`<h4>Problem at a bay</h4>${bayAlertsHtml(real, busy, alerts)}`);
+        if (notReady.length) parts.push(`<h4>Will be stopped at the gate</h4>${notReadyHtml(notReady)}<p class="tos-act-hint">Fix in Trip Scheduling before the bus arrives.</p>`);
+        box.innerHTML = `<section class="tos-act${n ? "" : " is-clear"}">
+          <div class="tos-panel-head"><h3>Needs you${n ? `<span class="tos-count">${n}</span>` : ""}</h3></div>
+          ${n ? parts.join("") : `<div class="tos-clear"><span>✓</span><b>All clear</b><p>Buses held at the gate, bay problems and buses that will be stopped show up here.</p></div>`}
+          ${sample ? `<p class="tos-act-hint">The drawing shows sample data; this list is always real.</p>` : ""}
+        </section>`;
+      }
+
+      // Actions waiting on the picked bay: held buses booked on it and its bay problems.
+      function bayActionsHtml(b) {
+        if (!control || !real) return "";
+        const held = real.pending().filter((e) => e.bid && real.byId[e.bid]?.bayId === b.id);
+        const alerts = bayAlerts(real).filter((a) => a.bayId === b.id);
+        if (!held.length && !alerts.length) return "";
+        return `<div class="tos-act" style="margin-top:10px">${held.length ? `<h4>Bus waiting at the gate</h4>${heldItemsHtml(held)}` : ""}${alerts.length ? `<h4>Problem at this bay</h4>${bayAlertsHtml(real, busy, alerts)}` : ""}</div>`;
+      }
+
+      async function run(fn, args, ok) {
+        busy = true;
+        render();
+        await act(fn, args, ok);
+        busy = false;
+        await live.refresh();
+        render();
+      }
+
+      document.addEventListener("click", (event) => {
+        const el = event.target.closest("[data-act]");
+        if (!el || el.disabled) return;
+        const { act: a, id, plate } = el.dataset;
+        if (a === "trip") location.href = `bays.html?trip=${encodeURIComponent(id)}`;
+        else if (a === "allow" || a === "deny")
+          run("tos_resolve_review", { p_event: Number(id), p_allow: a === "allow" }, `${plate}: ${a === "allow" ? "barrier opened" : "kept out"}`);
+        else if (a === "bayack") run("tos_ack_bay_event", { p_event: Number(id) }, "Bay alert cleared");
+      });
+      // Substitute bus: staff type the plate on the bus, then the swap runs.
+      handleSwapForms({
+        rerender: () => render(),
+        onSwap: async ({ event, trip, plate, label }) => {
+          busy = true;
+          render();
+          const done = await act("tos_swap_plate", { p_event: event, p_booking: trip, p_plate: plate }, `${plate} swapped onto ${label}; barrier opened`);
+          busy = false;
+          await live.refresh();
+          return !!done;
+        },
+        onConfirm: async ({ event, plate, allow }) => {
+          busy = true;
+          render();
+          const done = await act("tos_confirm_plate", { p_event: event, p_plate: plate, p_allow: allow }, (ev) => `${plate}: ${allow ? "barrier opened" : "kept out"}. ${ev.reason}`);
+          busy = false;
+          await live.refresh();
+          return !!done;
+        },
+      });
+      // Late bus: move the trip to the bay TOS found and let it in.
+      handleLateMoves({ rerender: () => render(), after: () => live.refresh() });
 
       /*
        * Commuter bays: what the commuter public information display shows for the bay's
@@ -318,6 +434,9 @@
       function render() {
         document.getElementById("live").innerHTML = liveText(updatedAt, loadError);
         if (!M) return;
+        // Staff are typing a plate for a substitute bus: don't redraw under them.
+        if (swapFormActive()) return;
+        renderAct();
         const now = M.now();
         document.getElementById("clock").textContent = fmt(now);
         document.getElementById("sampleTag").classList.toggle("hidden", !sample);
@@ -370,7 +489,10 @@
         if (pickedBay != null && !bays.some((b) => b.id === pickedBay)) pickedBay = null;
         const info = document.getElementById("bayinfo");
         info.classList.toggle("hidden", pickedBay == null);
-        if (pickedBay != null) info.innerHTML = bayInfoHtml(bays.find((b) => b.id === pickedBay), states.get(pickedBay), now);
+        if (pickedBay != null) {
+          const pb = bays.find((b) => b.id === pickedBay);
+          info.innerHTML = bayInfoHtml(pb, states.get(pickedBay), now) + bayActionsHtml(pb);
+        }
         document.getElementById("lay").innerHTML = layoutHtml(P, bays, states, now, gateOf);
         const counts = { occ: 0, soon: 0, free: 0 };
         states.forEach((s) => s.k in counts && counts[s.k]++);

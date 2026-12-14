@@ -7,11 +7,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-19" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-20" />
   </head>
   <body>
     <div class="app-shell">
@@ -32,21 +32,25 @@
           </div>
 
           <div class="hidden" id="message"></div>
-          <div class="tos-board">
+          <div class="tos-board tos-fids">
             <div class="tos-board-top">
-              <div class="tos-board-ttl">Departures<small>Pag-alis · Parañaque Integrated Terminal Exchange</small></div>
+              <div class="tos-board-ttl">
+                <span class="fids-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3M16 18v3"/><circle cx="8" cy="14.5" r="0.6" fill="currentColor"/><circle cx="16" cy="14.5" r="0.6" fill="currentColor"/></svg></span>
+                <div>Departures<small>Pag-alis · Parañaque Integrated Terminal Exchange</small></div>
+              </div>
               <div class="tos-board-clock" id="clock">--:--</div>
             </div>
             <div class="tos-board-tabs" role="group" aria-label="Departures shown" id="tabs"></div>
             <div class="tos-board-tabs is-status" role="group" aria-label="Status" id="status"></div>
             <div class="tos-board-scroll" id="rows"></div>
+            <div class="tos-fids-foot"><span>Be at your bay 15 minutes before departure</span><span>Pumunta sa bay 15 minuto bago umalis</span></div>
           </div>
         </main>
       </div>
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-19";
+      import { guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt } from "./assets/tos.js?v=20261209-20";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -147,11 +151,12 @@
         const rows = inTab.filter((t) => status === "any" || groupOf.get(t) === status).slice(0, 15);
         const label = (tab === "all" ? "" : `${tab} `) + (status === "any" ? "" : `"${STATUS.find(([k]) => k === status)[1].toLowerCase()}" `);
         document.getElementById("rows").innerHTML = rows.length
-          ? `<table><thead><tr><th>ETD</th><th>Trip</th><th>Destination</th><th>Operator</th><th>Bay</th><th>Remarks</th></tr></thead><tbody>${rows
+          ? `<table><thead><tr><th>Time<small>Oras</small></th><th>Destination<small>Destinasyon</small></th><th>Trip<small>Biyahe</small></th><th class="num">Bay<small>Puwesto</small></th><th>Remarks<small>Katayuan</small></th></tr></thead><tbody>${rows
               .map((t) => {
                 const [text, cls, gone] = remark(t, now);
-                const service = tab === "all" ? `<small>${t.service === "commuter" ? "Commuter" : "Provincial"}</small>` : "";
-                return `<tr class="${gone ? "gone" : ""}"><td class="etd">${fmt(t.dep)}</td><td class="trip">${escapeHtml(t.trip ?? "—")}</td><td class="dest">${escapeHtml(t.route)}${service}</td><td>${escapeHtml(t.trade || t.operator || "")}</td><td><span class="bay-chip">${escapeHtml(t.bay)}</span></td><td><span class="tos-remark ${cls}">${text}</span></td></tr>`;
+                // Operator, and the service when both are shown, sit small under the destination.
+                const sub = [t.trade || t.operator || "", tab === "all" ? (t.service === "commuter" ? "Commuter" : "Provincial") : ""].filter(Boolean).map(escapeHtml).join(" · ");
+                return `<tr class="${gone ? "gone" : ""}"><td class="etd">${fmt(t.dep)}</td><td class="dest">${escapeHtml(t.route)}${sub ? `<small>${sub}</small>` : ""}</td><td class="trip">${escapeHtml(t.trip ?? "—")}</td><td class="num"><span class="bay-chip">${escapeHtml(t.bay)}</span></td><td><span class="tos-remark ${cls}">${text}</span></td></tr>`;
               })
               .join("")}</tbody></table>`
           : `<p class="tos-board-empty">No ${label}departures in the next two and a half hours.</p>`;
