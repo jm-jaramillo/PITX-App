@@ -1271,3 +1271,16 @@ The menu had ten items. It now has five, and no page or feature was removed:
   Arrival, Provincial, Commuter and Jeepney.
 - **Tested** locally at 1600×900 and on mobile (no sideways scroll).
 - Assets `?v=20261209-25`.
+## Terminal & roads: full-width map, "Needs you" below (15 Dec 2026)
+
+- The road map now uses the **whole width of the page**, so the whole terminal shows,
+  including the Commuter strip and bays 1–7 that were cut off on the right.
+- **Needs you** moved **below the map** (was beside it). Its cards sit in columns across
+  the page, so more of them fit without scrolling.
+- Only *Terminal & roads* changes (`.tos-split.is-stacked`); Gates & bays and other pages
+  that use the side panel are unchanged.
+- The map **never scrolls sideways** any more: it shrinks to fit the page width, and its height
+  is capped to the screen so the whole drawing shows without scrolling down.
+- **Tested** locally at 1600×900 (map 1219×597), 1366×768 (1040×510, fits on screen) and on
+  mobile (the whole map shows, small; no sideways scroll).
+- Asset version `20261209-26`.
