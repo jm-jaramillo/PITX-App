@@ -1303,3 +1303,13 @@ The menu had ten items. It now has five, and no page or feature was removed:
   figures (Gates & bays) or grey until the camera reports (Terminal & roads).
 - The strip over those bays reads **Jeepney (commuter)**.
 - `gates.html` and `bay-display.html` only; no asset change, still `?v=20261209-27`.
+
+## Gate 5 bays are provincial departures (15 Dec 2026)
+
+- GF 31-37 (Gate 5) were still bay kind **arrival** from the redevelopment drawings (then an Arrival
+  gate), so the Operations tabs labelled them Arrival and the bay cameras would only log bus in / out there.
+  PITX uses Gate 5 for provincial departures only, so they are now **boarding** bays like GF 29-30: drawn
+  as Provincial, and the bay cameras run the provincial checks (trip matched, wrong bay, not cleared, no
+  trip today). Service stays provincial; 2F 12-14 stay arrival bays.
+- Migration `202612151600_terminal-operating-system_gf_gate5_boarding.sql` (applied).
+- Bay kind can't be changed on Devices & rules; a data change like this one is needed.
