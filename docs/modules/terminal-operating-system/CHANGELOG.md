@@ -1313,3 +1313,8 @@ The menu had ten items. It now has five, and no page or feature was removed:
   trip today). Service stays provincial; 2F 12-14 stay arrival bays.
 - Migration `202612151600_terminal-operating-system_gf_gate5_boarding.sql` (applied).
 - Bay kind can't be changed on Devices & rules; a data change like this one is needed.
+
+## Passenger board: "Pag-alis" removed (15 Dec 2026)
+
+- `board.html`: the subtitle under **Departures** is now just "Parañaque Integrated Terminal Exchange"
+  (the Filipino word "Pag-alis" is removed). No asset change, still `?v=20261209-27`.
