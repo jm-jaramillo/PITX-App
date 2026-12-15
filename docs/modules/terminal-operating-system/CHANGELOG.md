@@ -1318,3 +1318,12 @@ The menu had ten items. It now has five, and no page or feature was removed:
 
 - `board.html`: the subtitle under **Departures** is now just "Parañaque Integrated Terminal Exchange"
   (the Filipino word "Pag-alis" is removed). No asset change, still `?v=20261209-27`.
+
+## Terminal & roads sample data: moving bus demo (15 Dec 2026)
+
+- `gates.html`: with **Show sample data** on, the roads show a made-up bus driving in from Macapagal,
+  past the IN camera, into a free provincial bay, then out past the OUT camera. It plays two cases in
+  turn, with a caption top left: **the right bus** (bay camera plate matches the booked trip: green tick)
+  and **a different bus** (plate does not match the bus booked for the bay: red cross, flagged). While
+  sample data is on, the static sample buses on the roads are not drawn; the bays still show their
+  sample states. Drawing only: nothing is saved and no alert is really raised. No asset change.

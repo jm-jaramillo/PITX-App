@@ -175,6 +175,7 @@
       const q = new URLSearchParams(location.search);
       let rmFloor = q.get("floor");
       let sample = q.get("sample") === "1";
+      let rmGeo = null; // bay positions on the drawing, for the sample animation
       const setParam = (k, v) => {
         const url = new URL(location.href);
         if (v) url.searchParams.set(k, v);
@@ -337,10 +338,12 @@
             g.length * 7 + 10 < w ? `<text x="${x + w / 2}" y="281" text-anchor="middle">${escapeHtml(g)}</text>` : ""
           }</g>`;
         });
+        const geo = [];
         bays.forEach((b, i) => {
           const x = X0 + i * p, w = p - 2;
           const st = rmBayState(D, b, now, placed);
           const t = st.t;
+          geo.push({ id: b.id, name: b.name, x, w, k: st.k, prov: !st.com && b.kind === "boarding" && b.service !== "commuter" });
           const title = st.com
             ? `${b.name} · Commuter${b.kind === "jeepney" ? " jeepney" : ""} · ${b.route_label || "no routes set"} · ${{ occ: `Bus in bay: ${t?.plate ?? "plate not read"}`, free: "Free", idle: "Bay camera not reporting yet" }[st.k]}`
             : `${b.name}${b.route_label ? " · " + b.route_label : ""} · ${{ occ: "Bus in bay", soon: "Bus due", free: "Free", idle: "Not booked" }[st.k]}${t ? ` · ${t.plate || "no plate"} ${t.route} ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`;
@@ -371,6 +374,9 @@
           const t = pl.t;
           return `<g class="rm-bus ${pl.k}" data-act="trip" data-id="${escapeHtml(t.id)}" data-plate="${escapeHtml(t.plate ?? "")}" role="button" tabindex="0" transform="translate(${Math.round(x - 36)} ${Math.round(y - 11)})"${pl.k === "u-gone" ? ` opacity="${(1 - 0.6 * pl.frac).toFixed(2)}"` : ""}><title>${escapeHtml(tip(t, pl.s))}</title><rect width="72" height="22" rx="5"/><text x="36" y="15" text-anchor="middle">${escapeHtml((t.plate || "No plate").slice(0, 9))}</text></g>`;
         };
+        // Sample data: the roads carry the moving sample buses instead (drawn in #rm-anim).
+        rmGeo = sample ? { bays: geo, LEAN } : null;
+        if (sample) return s + `<g id="rm-anim" pointer-events="none"></g></svg>`;
         const Lin = pathLen(RM_IN), Lout = pathLen(RM_OUT);
         let prev = Infinity, more = 0;
         placed.filter((pl) => pl.zone === "in").sort((a, c) => c.frac - a.frac).forEach((pl) => {
@@ -403,6 +409,77 @@
         document.getElementById("rmap").innerHTML = roadMapSvg(D);
         markFound();
       }
+      /*
+       * Sample data only: a made-up bus drives in on the roads, past the IN camera,
+       * into a bay, then out past the OUT camera. It plays two cases in turn:
+       * the right bus (the bay camera's plate matches the bus booked for the bay)
+       * and a different bus (the plate does not match: flagged). Drawing only.
+       */
+      const RM_CASES = [
+        { plate: "NKC1637", ok: true, title: "Case 1 of 2 · the right bus",
+          bay: (b) => `Bay camera at ${b} reads NKC1637: matches the booked trip S201. Boarding can start.`, out: "OUT camera reads NKC1637: trip departed." },
+        { plate: "RTX5521", ok: false, title: "Case 2 of 2 · a different bus",
+          bay: (b) => `Bay camera at ${b} reads RTX5521, but the bay is booked for NKC1637: wrong bus, flagged in Needs you.`, out: "OUT camera reads RTX5521: bus left the terminal." },
+      ];
+      const RM_T = { inn: 6, up: 7, dwell: 11.5, down: 12.5, out: 16.5, end: 17.5 }; // seconds into each case
+      function rmAnimFrame(ms) {
+        requestAnimationFrame(rmAnimFrame);
+        const g = document.getElementById("rm-anim");
+        if (!g || !rmGeo) return;
+        const free = rmGeo.bays.filter((b) => b.prov && (b.k === "free" || b.k === "idle"));
+        const bay = free[Math.floor(free.length / 2)] || rmGeo.bays.find((b) => b.prov) || rmGeo.bays[Math.floor(rmGeo.bays.length / 2)];
+        if (!bay) return (g.innerHTML = "");
+        const sec = (ms / 1000) % (RM_T.end * RM_CASES.length);
+        const c = RM_CASES[Math.floor(sec / RM_T.end)], t = sec % RM_T.end;
+        const bx = bay.x + bay.w / 2 + rmGeo.LEAN / 2, LANE = 375, TOP = 300;
+        const inPts = [...RM_IN, [bx, LANE]], outPts = [[bx, LANE], ...RM_OUT];
+        const ease = (f) => (f < 0 ? 0 : f > 1 ? 1 : f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f));
+        let pos = null, inBay = false, step = 0;
+        if (t < RM_T.inn) pos = along(inPts, ease(t / RM_T.inn) * pathLen(inPts));
+        else if (t < RM_T.down) {
+          inBay = true;
+          const f = t < RM_T.up ? (t - RM_T.inn) / (RM_T.up - RM_T.inn) : t < RM_T.dwell ? 1 : 1 - (t - RM_T.dwell) / (RM_T.down - RM_T.dwell);
+          pos = [bx, LANE - (LANE - TOP - 22) * ease(f)];
+          step = t < RM_T.up - 0.3 ? 1 : t < RM_T.dwell + 0.3 ? 2 : 2.5;
+        } else if (t < RM_T.out) pos = along(outPts, ease((t - RM_T.down) / (RM_T.out - RM_T.down)) * pathLen(outPts));
+        if (!inBay && pos) step = t < RM_T.inn ? (pos[1] === LANE && pos[0] < 960 ? 1 : 0) : pos[0] < 140 || pos[1] < LANE ? 3 : 2.5;
+        const ink = c.ok ? "#15803d" : "#b91c1c";
+        const line = {
+          0: "A sample bus drives in from Macapagal Boulevard…",
+          1: `IN camera reads ${c.plate}: on today's trips, barrier opens.`,
+          2: c.bay(bay.name),
+          2.5: "The bus pulls out of the bay and heads for the exit…",
+          3: c.out,
+        }[step] ?? "";
+        const hot = step === 2;
+        let s = "";
+        // Caption, in the empty space top left (wraps to two lines when long).
+        const words = line.split(" "), rows = [""];
+        words.forEach((w) => (rows[rows.length - 1].length + w.length > 78 && rows.length < 2 ? rows.push(w) : (rows[rows.length - 1] += (rows[rows.length - 1] ? " " : "") + w)));
+        s += `<g><rect x="62" y="38" width="454" height="${rows.length > 1 ? 56 : 46}" rx="6" fill="#fff" stroke="${hot ? ink : "#9ca3af"}" stroke-width="${hot ? 2 : 1}"/>`;
+        s += `<text x="74" y="55" font-size="11" font-weight="800" fill="#111827">Demo · ${escapeHtml(c.title)}</text>`;
+        rows.forEach((r, i) => (s += `<text x="74" y="${72 + i * 13}" font-size="10" fill="${hot ? ink : "#374151"}" font-weight="${hot ? 700 : 400}">${escapeHtml(r)}</text>`));
+        s += `</g>`;
+        // Camera flashes: IN as the bus reaches the barrier, OUT as it leaves; the bay when the bay camera reads it.
+        const flash = (x, y, col) => `<circle cx="${x}" cy="${y}" r="18" fill="none" stroke="${col}" stroke-width="3" opacity=".85"/>`;
+        if (step === 1 && !inBay && pos[0] > 860) s += flash(906, 375, "#15803d");
+        if (step === 3 && pos[1] === LANE) s += flash(120, 375, "#15803d");
+        if (inBay && step === 2) {
+          s += `<polygon points="${bay.x + rmGeo.LEAN - 2},290 ${bay.x + bay.w + rmGeo.LEAN + 2},290 ${bay.x + bay.w + 2},354 ${bay.x - 2},354" fill="${ink}" fill-opacity=".18" stroke="${ink}" stroke-width="2.5"/>`;
+          s += `<text x="${bx}" y="286" text-anchor="middle" font-size="13" font-weight="900" fill="${ink}">${c.ok ? "✓" : "✕"}</text>`;
+        }
+        if (pos) {
+          const [x, y] = pos;
+          if (inBay) {
+            const bw = Math.max(8, Math.min(bay.w - 3, 16));
+            s += `<rect x="${x - bw / 2}" y="${y - 22}" width="${bw}" height="44" rx="3" fill="#1e3a8a" stroke="#fff" stroke-width="1.5"/>`;
+          } else {
+            s += `<g transform="translate(${Math.round(x - 32)} ${Math.round(y - 10)})"><rect width="64" height="20" rx="5" fill="#1e3a8a" stroke="#fff" stroke-width="1.5"/><text x="32" y="14" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${c.plate}</text></g>`;
+          }
+        }
+        g.innerHTML = s;
+      }
+      requestAnimationFrame(rmAnimFrame);
       document.getElementById("sample").addEventListener("click", () => {
         sample = !sample;
         if (real) delete real.__sample;
