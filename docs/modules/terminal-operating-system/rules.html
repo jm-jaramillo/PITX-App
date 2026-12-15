@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-26" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-27" />
   </head>
   <body>
     <div class="app-shell">
@@ -43,7 +43,7 @@
               <section class="card" style="margin-top: 0; align-self: start">
                 <p class="card-label">Test reads</p>
                 <p class="subtle" style="margin-top: -6px">
-                  Reads sent with "Testing tools" on Layout › Terminal &amp; roads are marked as tests. Clearing removes
+                  Reads sent with "Testing tools" on Operations › Terminal &amp; roads are marked as tests. Clearing removes
                   them and any trip arrival they recorded. Real gate reads are kept.
                 </p>
                 <div class="tos-actions" id="tests"></div>
@@ -132,7 +132,7 @@
     </div>
 
     <script type="module">
-      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-26";
+      import { guardPage, renderNav, escapeHtml, showMessage, supabase, buildModel, act, pill, fmt, formatDateTime } from "./assets/tos.js?v=20261209-27";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
@@ -148,7 +148,7 @@
         ["on_substitute", "Substitute bus", "Registered bus not on any trip, while its operator has a trip to the same destination due now. Ask staff lets them swap its plate onto that trip."],
         ["on_unregistered", "Unregistered plate", "Plate not in the approved vehicle masterfile. Ask staff: they type the plate on the bus for the record, then let it in or keep it out."],
         ["min_confidence", "Minimum plate read confidence", "Below this, staff confirm on camera.", "%", 50, 99, 1],
-        ["bay_missing_min", "Bus not at its bay", "Minutes after a bus enters the gate before Layout flags it, if its bay's camera has not read its plate. Applies to bays whose camera is reporting.", "min", 2, 60, 1],
+        ["bay_missing_min", "Bus not at its bay", "Minutes after a bus enters the gate before Operations flags it, if its bay's camera has not read its plate. Applies to bays whose camera is reporting.", "min", 2, 60, 1],
       ];
 
       let snap = null;
@@ -381,7 +381,7 @@
 
       /*
        * Gates on the floor plan. A gate is the name on its bays (public.bays.gate);
-       * the Layout tabs draw each gate over its bays, and Trip Scheduling's gate
+       * the Operations tabs draw each gate over its bays, and Trip Scheduling's gate
        * balancing reads the same name. Each floor shows its bays as a strip coloured by
        * gate. Pick a range of bays (click the first and last bay, or type them), pick
        * or type a gate, and Save: only those bays change, every other bay keeps its
@@ -432,13 +432,13 @@
         if (!floors.length) return "";
         return `<div class="card" style="margin: 14px 16px 4px">
           <p class="card-label">Gates on the floor plan</p>
-          <p class="subtle" style="margin: 4px 0 10px">Each bay is coloured by its gate. To give bays to a gate, click the first and the last bay (or type them), choose a gate or type a new name, and press <b>Save</b>. Only those bays change. A new name adds a gate. <b>Remove</b> gives a gate's bays to another gate. The Layout tabs redraw to match, and Trip Scheduling's gate balancing uses the same gates.</p>
+          <p class="subtle" style="margin: 4px 0 10px">Each bay is coloured by its gate. To give bays to a gate, click the first and the last bay (or type them), choose a gate or type a new name, and press <b>Save</b>. Only those bays change. A new name adds a gate. <b>Remove</b> gives a gate's bays to another gate. The Operations tabs redraw to match, and Trip Scheduling's gate balancing uses the same gates.</p>
           ${floors.map((f) => {
             const gates = floorGates(f);
             const sel = pick[f] || {};
             const lo = Math.min(sel.from ?? Infinity, sel.to ?? sel.from ?? Infinity), hi = Math.max(sel.from ?? -Infinity, sel.to ?? sel.from ?? -Infinity);
             const colorOf = (g) => (gates.find((x) => x.gate === (g || "")) || { color: ["#f1f5f9", "#cbd5e1"] }).color;
-            const chips = (f === "GF" ? [...floorBays(f)].reverse() : floorBays(f)).map((b) => { // ground floor: Bay 1 on the right, as on the Layout
+            const chips = (f === "GF" ? [...floorBays(f)].reverse() : floorBays(f)).map((b) => { // ground floor: Bay 1 on the right, as on Operations
               const [bg, bd] = colorOf(b.gate), on = b.pos >= lo && b.pos <= hi;
               return `<button type="button" data-pick-floor="${escapeHtml(f)}" data-pick="${b.pos}" title="${escapeHtml(`${b.name} · ${b.gate || "no gate"}`)}"
                 style="width:34px; height:30px; padding:0; border-radius:5px; font-size:12px; font-weight:600; cursor:pointer; background:${bg}; border:1px solid ${bd};${on ? " outline:3px solid #1d4ed8; outline-offset:1px;" : ""}">${b.pos}</button>`;

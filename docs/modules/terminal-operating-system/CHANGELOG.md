@@ -1284,3 +1284,12 @@ The menu had ten items. It now has five, and no page or feature was removed:
 - **Tested** locally at 1600×900 (map 1219×597), 1366×768 (1040×510, fits on screen) and on
   mobile (the whole map shows, small; no sideways scroll).
 - Asset version `20261209-26`.
+
+## Layout renamed Operations; fee cameras and commuter lane off the map (15 Dec 2026)
+
+- The menu item **Layout** is now **Operations** (same two tabs: Terminal & roads, Gates & bays). The
+  page eyebrows and the help text that pointed to Layout say Operations.
+- Terminal & roads no longer draws the three **terminal fee cameras** (F1-F3) or the purple
+  **commuter lane** with its CE / CX cameras; both are gone from the colour key too. The road to CAVITEX
+  moves back up under the bay lane. Commuter plate logging on Commuter dispatch is unchanged.
+- Assets `?v=20261209-27`.

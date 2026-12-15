@@ -11,7 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../shared/styles.css" />
-    <link rel="stylesheet" href="assets/tos.css?v=20261209-26" />
+    <link rel="stylesheet" href="assets/tos.css?v=20261209-27" />
   </head>
   <body>
     <div class="app-shell">
@@ -20,7 +20,7 @@
         <main class="wrap">
           <div class="page-head">
             <div>
-              <p class="eyebrow">Terminal Operations &middot; Layout</p>
+              <p class="eyebrow">Terminal Operations &middot; Operations</p>
               <h1>Gates &amp; bays</h1>
               <p class="subtle">The terminal as on the drawings, gate by gate, for running the terminal: approve or turn away buses held at the gate, handle bay problems, and tap any bay to see its bus and act on it. Provincial bays carry the trips booked by Trip Scheduling and cleared at the ANPR gate; commuter bays show their routes and, from the bay plate camera, which bus is in. Updates by itself.</p>
             </div>
@@ -67,7 +67,7 @@
         guardPage, renderNav, escapeHtml, showMessage, startLive, liveText, tripStatus, fmt, supabase,
         act, pill, plateChip, gateReadiness, expectedTrips, reviewActionsHtml, swapFormActive,
         handleSwapForms, handleLateMoves, bayAlerts, bayAlertsHtml,
-      } from "./assets/tos.js?v=20261209-26";
+      } from "./assets/tos.js?v=20261209-27";
 
       const profile = await guardPage("staff");
       if (!profile) throw new Error("unauthorised");
