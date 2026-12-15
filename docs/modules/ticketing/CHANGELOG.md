@@ -28,6 +28,7 @@ newest first. Migrations are listed with the entry that added them.
 | Ticket status | Reserved (paid), Boarded, Voided. Picked but unpaid seats are held, not sold (entry 18) |
 | Seat layouts | The 8 diagrams in "PTX. OPS. Seat Configuration" (2026-10-27), the same ones Trip Scheduling uses |
 | Seat selection | None (entry 115). Free seating, sold by count: 36 seats until the plate is set, then the bus's own seat count |
+| Online discounts | Account owner only, after PITX verifies their ID (entry 117). Companions pay regular. Booth still honors any valid ID |
 | Database | The shared PITX project, `ticketing` schema linked to JM's `core` layer (entry 9, replacing entry 6's separate project). See [database/](database/) |
 | Source of truth for operators, plates, destinations | `core`. Ticketing keeps only ticket code, PTU/TIN, bus type and fares |
 | Demo data | Dev only, and hidden everywhere unless `settings.demo_mode` is on |
@@ -37,6 +38,38 @@ Still to agree with the other owners: the trip feed functions, the new `teller` 
 sections 2 and 3).
 
 ---
+
+## 117 · Online discounts: verified ID, account owner only (15 Dec)
+
+Asked: "update the ticketing. make the passenger registration then can only book the discounted once verified with id application." (Follow-up to: "create account and upload id so we validate them... only add companion that's no discount. only the account owner has the discount.")
+
+| Where | Before | Now |
+|---|---|---|
+| **Discount ID** (new, Passenger) | Online discount needed only a typed ID no. | Passenger sends once: type (Student, Senior, PWD), name as on the ID, ID no., valid-until date, ID photo. Status: Waiting, Verified, Rejected (with reason), Expired |
+| **Discount ID Review** (new, PITX Admin) | None | Queue oldest first, with photo and a 5-point check list. Verify or Reject (reason required). Target: within 24 hours |
+| Book a Trip, step 1 | Any number of Student, Senior, PWD | Only the verified type, **max 1**. Others show "Verify your ID first" or "Not your verified ID". Link to Discount ID |
+| Book a Trip, Passengers | Any passenger could take a discount and type an ID no. | **Passenger 1 (account owner)** only, named as on the ID. Companions are Regular only. No ID no. typed, shows "ID ending 2345, verified by PITX" |
+| Booking check (store) | ID no. not empty | Verified, not expired on the trip date, 1 discounted seat, same type, name matches the ID. Same check for cash reservations |
+| Ticket | Full typed ID no. | `****` + last 4 only |
+| Gate scan | "Valid. Pax No. N..." | Adds "Student fare: check the ID ending 2345." |
+
+**Privacy (Data Privacy Act)**
+- The ID photo is deleted when PITX verifies or rejects.
+- The full ID no. is never stored. PITX keeps the type, last 4, valid-until date and who decided.
+
+**Rules unchanged**
+- The booth still gives discounts on showing the ID (RA 11314, RA 9994, RA 10754). No app needed.
+- Seniors and PWDs travelling with family need their own account for the online discount, or use the booth.
+
+**Checks**
+- Typecheck and lint pass.
+- Browser test on localhost: sent a test student ID, discounts stayed locked while Waiting, PITX Admin verified it, the photo was gone after verifying, then booked Student + Regular. The ticket saved Student ₱1,080 with `****2345` and the companion Regular ₱1,350.
+- Gate scan message not tried in the browser (the trip wasn't in its check-in window).
+
+**Open**
+- Who reviews in real life: PITX Customer Care or Ticketing staff. Not yet a separate role in the prototype; PITX Admin stands in.
+- Failed ID at the gate: passenger pays the difference at the booth. Who collects it (teller) to confirm with Terminal Ops.
+- Process map: add the review step under Ticketing and Boarding 2.0 Online Booking Support.
 
 ## 116 · "Seat" relabeled to "Pax No." (11 Dec)
 

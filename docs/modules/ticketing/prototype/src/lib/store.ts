@@ -37,6 +37,8 @@ import type {
   TellerShift,
   TellerStaff,
   CounterFlag,
+  DiscountApplication,
+  DiscountType,
 } from "./types";
 import { WALLET_METHODS } from "./types";
 
@@ -1029,8 +1031,9 @@ export function bookOnline(input: OnlineInput, today: string): { tickets?: Ticke
   for (const p of input.passengers) {
     if (!p.passengerName.trim()) return { error: `Enter every passenger's name.` };
     if (taken.has(p.seatNo)) return { error: "A seat was just sold. Set the passenger count again." };
-    if (p.fareType !== "Adult" && !p.idNo.trim()) return { error: `Enter the ID number of every ${p.fareType} passenger.` };
   }
+  const discountError = discountProblem(current, input.passengers, trip.date);
+  if (discountError) return { error: discountError };
   if (!input.paymentRef.trim()) return { error: `Enter the ${input.paymentMethod} reference number.` };
   const holdError = holdProblem(current, trip, input.passengers.map((p) => p.seatNo));
   if (holdError) return { error: holdError };
@@ -1062,7 +1065,7 @@ export function bookOnline(input: OnlineInput, today: string): { tickets?: Ticke
     fareType: p.fareType,
     fare: computeFare(route, p.fareType),
     insurance: current.settings.insurancePrice || undefined,
-    idNo: p.idNo.trim() || undefined,
+    idNo: discountIdNo(current, p) || undefined,
     paymentMethod: input.paymentMethod,
     paymentRef: input.paymentRef.trim(),
     issuedAt,
@@ -1231,8 +1234,9 @@ export function reserveOnline(
   for (const p of input.passengers) {
     if (!p.passengerName.trim()) return { error: `Enter every passenger's name.` };
     if (taken.has(p.seatNo)) return { error: "A seat was just sold. Set the passenger count again." };
-    if (p.fareType !== "Adult" && !p.idNo.trim()) return { error: `Enter the ID number of every ${p.fareType} passenger.` };
   }
+  const discountError = discountProblem(current, input.passengers, trip.date);
+  if (discountError) return { error: discountError };
   const holdError = holdProblem(current, trip, input.passengers.map((p) => p.seatNo));
   if (holdError) return { error: holdError };
 
@@ -1248,7 +1252,7 @@ export function reserveOnline(
     id,
     ref,
     tripId: trip.id,
-    passengers: input.passengers.map((p) => ({ ...p, passengerName: p.passengerName.trim(), idNo: p.idNo.trim() })),
+    passengers: input.passengers.map((p) => ({ ...p, passengerName: p.passengerName.trim(), idNo: discountIdNo(current, p) })),
     bookedBy: session.name,
     createdAt: new Date(now).toISOString(),
     payBy,
@@ -1846,7 +1850,9 @@ export function validateTicket(code: string, today: string): ValidationResult {
         : { ...entry(current, "Boarded", `${boarded.ticketNo}, ${trip.tripNo}`, { ticketId: boarded.id }), by: "Automated gate" },
     ],
   });
-  return { ok: true, message: `Valid. Pax No. ${boarded.seatNo}, boarding at bay ${trip.bay || "-"}.`, ticket: boarded };
+  // Discounted fares: the gate still sees the ID in person (RA 11314 Sec. 5, entry 117).
+  const idCheck = boarded.fareType !== "Adult" ? ` ${boarded.fareType} fare: check the ID${boarded.idNo ? ` ending ${boarded.idNo.slice(-4)}` : ""}.` : "";
+  return { ok: true, message: `Valid. Pax No. ${boarded.seatNo}, boarding at bay ${trip.bay || "-"}.${idCheck}`, ticket: boarded };
 }
 
 export function setBoarded(id: string, boarded: boolean) {
@@ -2348,4 +2354,110 @@ export function companyShifts(data: Db, companyId: string, from: string, to: str
   return (data.shifts ?? [])
     .filter((x) => x.companyId === companyId && x.date >= from && x.date <= to)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+// ---------------------------------------------------------------------------
+// Discount IDs (entry 117). A passenger applies once with a photo of their ID. PITX checks
+// it, and only then can the account owner book their own seat at the discounted fare.
+// Companions in the same booking pay the regular fare. The booth still gives discounts on
+// showing the ID (RA 11314, RA 9994, RA 10754), and the gate checks the ID at boarding.
+
+/** The signed-in passenger's latest application, if any. */
+export function myDiscountId(data: Db): DiscountApplication | undefined {
+  const account = data.session?.role === "Passenger" ? data.session.name : undefined;
+  if (!account) return undefined;
+  return (data.discountIds ?? []).filter((a) => a.account === account).at(-1);
+}
+
+/** The discount the signed-in passenger may use on a trip on this date: verified and not expired. */
+export function verifiedDiscount(data: Db, onDate: string): DiscountApplication | undefined {
+  const app = myDiscountId(data);
+  return app && app.status === "Verified" && app.expiry >= onDate ? app : undefined;
+}
+
+const sameName = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Online discount rule: one discounted seat, for the verified account owner, under the name on the ID. */
+function discountProblem(data: Db, passengers: PassengerInput[], tripDate: string): string | null {
+  const discounted = passengers.filter((p) => p.fareType !== "Adult");
+  if (discounted.length === 0) return null;
+  const app = verifiedDiscount(data, tripDate);
+  if (!app) return "Online discounts need a verified discount ID. Apply under Discount ID, or get the discount at the ticket booth.";
+  if (discounted.length > 1) return "Only the account owner gets the discount online. Companions pay the regular fare.";
+  const p = discounted[0];
+  if (p.fareType !== app.fareType) return `Your verified ID is for the ${app.fareType} fare.`;
+  if (!sameName(p.passengerName, app.fullName)) return `The discounted passenger must be you, as on your ID: ${app.fullName}.`;
+  return null;
+}
+
+/** What the ticket keeps of the ID: the last 4 digits only. */
+function discountIdNo(data: Db, p: PassengerInput): string {
+  if (p.fareType === "Adult") return "";
+  const app = myDiscountId(data);
+  return app ? `****${app.idLast4}` : "";
+}
+
+export interface DiscountInput {
+  fareType: DiscountType;
+  fullName: string;
+  idNo: string;
+  expiry: string;
+  photo: string;
+}
+
+/** A passenger sends their discount ID for PITX to check. Replaces an earlier application. */
+export function applyDiscountId(input: DiscountInput, today: string): string | null {
+  const current = load();
+  const session = current.session;
+  if (session?.role !== "Passenger") return "Sign in as a passenger to apply.";
+  if (input.fullName.trim().split(/\s+/).length < 2) return "Enter your full name as on the ID.";
+  const digits = input.idNo.replace(/[^0-9A-Za-z]/g, "");
+  if (digits.length < 4) return "Enter the ID number.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiry) || input.expiry < today) return "Enter a valid-until date that hasn't passed.";
+  if (!input.photo) return "Add a photo of the ID.";
+  const app: DiscountApplication = {
+    id: crypto.randomUUID(),
+    account: session.name,
+    fareType: input.fareType,
+    fullName: input.fullName.replace(/\s+/g, " ").trim(),
+    idLast4: digits.slice(-4).toUpperCase(),
+    expiry: input.expiry,
+    photo: input.photo,
+    submittedAt: new Date().toISOString(),
+    status: "Pending",
+  };
+  // The ID number itself is not kept: only its last 4 characters (entry 117).
+  const others = (current.discountIds ?? []).filter((a) => a.account !== session.name);
+  commit({
+    ...current,
+    discountIds: [...others, app],
+    audit: [...current.audit, entry(current, "Discount ID sent", `${app.fareType}, ID ending ${app.idLast4}`)],
+  });
+  return null;
+}
+
+/** PITX approves or rejects an application. The photo is deleted either way. */
+export function decideDiscountId(id: string, approve: boolean, note = ""): string | null {
+  const current = load();
+  if (current.session?.role !== "PITX Admin") return "Only PITX checks discount IDs.";
+  const app = (current.discountIds ?? []).find((a) => a.id === id);
+  if (!app || app.status !== "Pending") return "This application was already decided.";
+  if (!approve && !note.trim()) return "Give the reason, so the passenger can fix it.";
+  const decided: DiscountApplication = {
+    ...app,
+    photo: undefined,
+    status: approve ? "Verified" : "Rejected",
+    decidedAt: new Date().toISOString(),
+    decidedBy: current.session.name,
+    note: approve ? undefined : note.trim(),
+  };
+  commit({
+    ...current,
+    discountIds: (current.discountIds ?? []).map((a) => (a.id === id ? decided : a)),
+    audit: [
+      ...current.audit,
+      entry(current, approve ? "Discount ID verified" : "Discount ID rejected", `${app.account}, ${app.fareType}, ID ending ${app.idLast4}${approve ? "" : `: ${note.trim()}`}`),
+    ],
+  });
+  return null;
 }

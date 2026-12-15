@@ -477,6 +477,28 @@ export interface Reservation {
   bookedTime?: string;
 }
 
+/**
+ * A passenger's discount ID application (entry 117). Online discounts are for the verified
+ * account owner only, one discounted seat per booking. PITX reviews the ID photo, then the
+ * photo is deleted: only the ID type, last 4 digits and expiry stay (Data Privacy Act).
+ */
+export type DiscountType = Exclude<FareType, "Adult">;
+export type DiscountStatus = "Pending" | "Verified" | "Rejected";
+export interface DiscountApplication {
+  id: string;
+  account: string; // Passenger account (session name)
+  fareType: DiscountType;
+  fullName: string; // As printed on the ID
+  idLast4: string;
+  expiry: string; // YYYY-MM-DD, the ID's validity (students: end of the school year)
+  photo?: string; // Small JPEG data URL, only until PITX decides
+  submittedAt: string;
+  status: DiscountStatus;
+  decidedAt?: string;
+  decidedBy?: string;
+  note?: string; // Reason when rejected
+}
+
 export interface Db {
   provinces: Province[];
   towns: Town[];
@@ -501,6 +523,7 @@ export interface Db {
   queueCounts: QueueCount[];
   reservations?: Reservation[]; // Missing in data saved before entry 45
   walletTopUps?: WalletTopUp[]; // Terminal fee wallets (entry 47)
+  discountIds?: DiscountApplication[]; // Passenger discount ID applications (entry 117)
   source?: "sample" | "pitx"; // pitx: masterfiles and trips read from the other modules (live.ts)
   loadedAt?: string; // ISO timestamp of the last read from PITX
   seededOn?: string; // Manila date the sample week was made: a new day makes a new week

@@ -33,6 +33,7 @@ import {
   tripCompanyId,
   tripSeating,
   useDb,
+  verifiedDiscount,
   type PassengerInput,
 } from "@/lib/store";
 import { FARE_TYPES, type Db, type FareType, type Reservation, type Trip } from "@/lib/types";
@@ -80,8 +81,8 @@ const timeOfDay = (time: string): TimeOfDay => {
 
 const placeOf = (description = "") => properCase(description.replace(/^PITX to /, ""));
 
-/** Order passengers are listed by type. No seat picking (entry 115), so no priority rows. */
-const ORDER: FareType[] = ["Adult", "Student", "Senior", "PWD"];
+/** Order passengers are listed by type. The discounted account owner comes first (entry 117). */
+const ORDER: FareType[] = ["Student", "Senior", "PWD", "Adult"];
 
 function addDays(date: string, days: number) {
   const d = new Date(`${date}T12:00:00+08:00`);
@@ -135,6 +136,9 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   // Passenger types first (entry 43), so seats in rows 1 and 2 go to seniors and PWDs.
   const [counts, setCounts] = useState<Record<FareType, number>>({ Adult: 1, Student: 0, Senior: 0, PWD: 0 });
   const count = FARE_TYPES.reduce((sum, f) => sum + counts[f], 0);
+  // Online discounts: the verified account owner only, one seat (entry 117).
+  const owned = verifiedDiscount(db, date);
+  const canDiscount = (f: FareType) => f === "Adult" || owned?.fareType === f;
   const [tripId, setTripId] = useState("");
   const [passengers, setPassengers] = useState<PassengerInput[]>([]);
   // Contact details from the passenger's last booking, like a saved profile.
@@ -370,7 +374,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     const types = ORDER.flatMap((f) => Array.from({ length: counts[f] }, () => f));
     const nextNames: Record<number, Name> = {};
     const list = result.seatNos.map((seatNo, i) => {
-      const name = i === 0 ? splitName(db.session?.name ?? "") : { first: "", middle: "", last: "" };
+      const name = i === 0 ? splitName(types[0] !== "Adult" && owned ? owned.fullName : (db.session?.name ?? "")) : { first: "", middle: "", last: "" };
       nextNames[seatNo] = name;
       return { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType: types[i] ?? "Adult", idNo: "" };
     });
@@ -382,7 +386,13 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   /** Changes a passenger's type, keeping the counts in step 1 in line. Front rows stay senior or PWD. */
   function changeType(p: PassengerInput, f: FareType) {
     setCounts((c) => ({ ...c, [p.fareType]: Math.max(0, c[p.fareType] - 1), [f]: c[f] + 1 }));
-    edit(p.seatNo, { fareType: f, idNo: f === "Adult" ? "" : p.idNo });
+    edit(p.seatNo, { fareType: f, idNo: "" });
+    // The discounted passenger is the account owner, named as on the verified ID.
+    if (f !== "Adult" && owned) {
+      const name = splitName(owned.fullName);
+      setNames((n) => ({ ...n, [p.seatNo]: name }));
+      edit(p.seatNo, { passengerName: fullName(name) });
+    }
   }
 
   function edit(seatNo: number, changes: Partial<PassengerInput>) {
@@ -393,7 +403,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     for (const p of passengers) {
       const n = names[p.seatNo];
       if (!n?.first.trim() || !n?.last.trim()) return `Enter the first and last name of passenger ${passengers.indexOf(p) + 1}.`;
-      if (p.fareType !== "Adult" && !p.idNo.trim()) return `Enter the ${FARE_INFO[p.fareType].idLabel} of passenger ${passengers.indexOf(p) + 1}.`;
     }
     if (!/^9\d{9}$/.test(nationalMobile(contact.mobile))) return "Enter a mobile number like 917 123 4567, for trip updates.";
     if (contact.email && !/^\S+@\S+\.\S+$/.test(contact.email.trim())) return "That email address doesn't look right.";
@@ -660,8 +669,8 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   <p className="section-head normal-case">
                     Who&apos;s travelling?{" "}
                     <InfoTip
-                      label="Rows 1 and 2"
-                      note="The first two rows are for senior citizens and PWDs only. Bring the ID for every student, senior or PWD passenger: it is checked at boarding."
+                      label="Discounts"
+                      note="Online, only the account owner gets the discount, after PITX verifies their ID under Discount ID. Companions pay the regular fare. Anyone can get the discount at the ticket booth by showing their ID."
                     />
                   </p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -676,7 +685,9 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           </span>
                           <span className="min-w-0 leading-tight">
                             <span className="block text-sm font-semibold">{FARE_INFO[f].label}</span>
-                            <span className="block text-[11px] text-slate-500">{FARE_INFO[f].note}</span>
+                            <span className="block text-[11px] text-slate-500">
+                              {f === "Adult" ? FARE_INFO[f].note : canDiscount(f) ? "You only, ID verified" : owned ? "Not your verified ID" : "Verify your ID first"}
+                            </span>
                           </span>
                         </span>
                         <span className="flex items-center justify-between self-stretch rounded-lg border border-slate-300 bg-white">
@@ -695,7 +706,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           <button
                             type="button"
                             aria-label={`One ${FARE_INFO[f].label} passenger more`}
-                            disabled={count >= MAX_SEATS}
+                            disabled={count >= MAX_SEATS || !canDiscount(f) || (f !== "Adult" && counts[f] >= 1)}
                             onClick={() => setCounts((c) => ({ ...c, [f]: c[f] + 1 }))}
                             className="px-2 py-0.5 text-lg font-bold text-brand disabled:text-slate-300"
                           >
@@ -707,7 +718,12 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-slate-500">
-                      {count} passenger{count === 1 ? "" : "s"}, up to {MAX_SEATS} per booking.
+                      {count} passenger{count === 1 ? "" : "s"}, up to {MAX_SEATS} per booking.{" "}
+                      {!owned && (
+                        <Link href="/discount-id" className="font-semibold text-brand underline">
+                          Student, senior or PWD? Verify your ID
+                        </Link>
+                      )}
                     </p>
                     <button type="button" onClick={() => setPanel("")} className="rounded-lg border border-brand px-3 py-1 text-sm font-semibold text-brand">
                       Done
@@ -956,8 +972,9 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
             <section className="space-y-3">
               <TripSummary db={db} trip={trip} />
               <p className="rounded-lg bg-brand-tint px-3 py-2 text-sm text-brand">
-                Students, senior citizens and PWDs get a discounted fare. Bring the ID you enter here: it&apos;s checked at boarding,
-                and without it you pay the regular fare.
+                {owned
+                  ? `Your ${FARE_INFO[owned.fareType].label} ID is verified, so passenger 1 (you) can take the discounted fare. Companions pay the regular fare. Bring your ID: it's checked at boarding.`
+                  : "Online discounts are for account owners with a verified ID (see Discount ID). Companions pay the regular fare. Other students, seniors and PWDs get the discount at the ticket booth."}
               </p>
               {passengers
                 .slice()
@@ -994,6 +1011,8 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                               key={f}
                               type="button"
                               aria-pressed={p.fareType === f}
+                              disabled={f !== "Adult" && (index !== 0 || !canDiscount(f))}
+                              title={f !== "Adult" && (index !== 0 || !canDiscount(f)) ? "Online, only the account owner with a verified ID gets the discount" : undefined}
                               onClick={() => changeType(p, f)}
                               className={`rounded-lg border p-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${p.fareType === f ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-200 hover:border-brand"}`}
                             >
@@ -1012,12 +1031,10 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                         })}
                       </div>
                     </div>
-                    {p.fareType !== "Adult" && (
-                      <label>
-                        {FARE_INFO[p.fareType].idLabel}{" "}
-                        <span className="text-xs text-slate-500">({FARE_INFO[p.fareType].law})</span>
-                        <input value={p.idNo} onChange={(e) => edit(p.seatNo, { idNo: e.target.value })} />
-                      </label>
+                    {p.fareType !== "Adult" && owned && (
+                      <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+                        {FARE_INFO[p.fareType].note} ending {owned.idLast4}, verified by PITX ({FARE_INFO[p.fareType].law}). The name must match the ID.
+                      </p>
                     )}
                   </fieldset>
                 ))}
@@ -1113,7 +1130,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     <li>Your e-ticket&apos;s QR code is your boarding pass. No need to swap it at a ticket counter.</li>
                     <li>Check your bay on the e-ticket or the PITX departure screens. If the bay or time changes, an alert shows here on Book a Trip.</li>
                     {passengers.some((p) => p.fareType !== "Adult") && (
-                      <li>Bring the ID of every student, senior or PWD passenger. Without it, the regular fare applies.</li>
+                      <li>Bring your verified discount ID. It&apos;s checked at boarding, and without it you pay the difference at the booth.</li>
                     )}
                     <li>For refunds or changes, go to the operator&apos;s ticket counter at PITX with your e-ticket.</li>
                   </ul>

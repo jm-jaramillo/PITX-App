@@ -42,6 +42,8 @@ const NAV_ICONS: Record<string, IconName> = {
   "/": "overview",
   "/book": "bus",
   "/my-trips": "check",
+  "/discount-id": "user",
+  "/id-review": "users",
   "/pos": "bus",
   "/my-sales": "check",
   "/close": "check",
