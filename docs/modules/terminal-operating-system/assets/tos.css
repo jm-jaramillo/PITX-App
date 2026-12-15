@@ -767,8 +767,10 @@
 .rm-bar { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 10px; }
 .rm-bar .tos-mapfind { margin: 0; }
 .rm-bar #sample { margin-left: auto; }
-#rmap { background: var(--surface); border: 1px solid var(--border-card); border-radius: 12px; padding: 8px; overflow-x: auto; }
-.tos-rmap { display: block; width: 100%; min-width: 760px; height: auto; font-family: Inter, system-ui, sans-serif; }
+#rmap { background: var(--surface); border: 1px solid var(--border-card); border-radius: 12px; padding: 8px; }
+/* the whole drawing always fits: it shrinks to the page width, and is capped to the
+   screen height so it shows without scrolling down (centred when height-capped) */
+.tos-rmap { display: block; width: 100%; height: auto; max-height: calc(100vh - 40px); margin: 0 auto; font-family: Inter, system-ui, sans-serif; }
 .tos-rmap .rm-blvd { fill: #b9bec6; }
 .tos-rmap .rm-road { fill: #d6d9de; }
 .tos-rmap .rm-lane { fill: #c7ccd3; }
@@ -852,3 +854,9 @@
 .tos-gplan .gp-road { fill: #b9bec6; }
 .tos-gplan .gp-rt { fill: #2b3038; }
 /* ---- end Layout options ---- */
+
+/* Terminal & roads: the road map takes the full width and "Needs you" sits below it.
+   Comes after every .tos-split rule so it wins at all widths. */
+.tos-split.is-stacked { grid-template-columns: minmax(0, 1fr); }
+.tos-split.is-stacked > aside { position: static; max-height: none; overflow: visible; order: 0; }
+.tos-split.is-stacked .tos-queue { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
