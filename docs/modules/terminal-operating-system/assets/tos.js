@@ -15,11 +15,11 @@ export * from "../../../shared/platform.js";
 
 // Six menu items. An item that covers several pages shows them as tabs at the
 // top of each of those pages; the menu item stays highlighted on all of them.
-// The first page of an item is where its menu link goes. Layout is the admin's
+// The first page of an item is where its menu link goes. Operations is the admin's
 // control screen; the screens passengers see are under Passenger displays.
 const SCREEN_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M7 8h6M7 11.5h10M9 20h6M12 16v4"/></svg>';
 const GROUPS = [
-  { label: "Layout", icon: ICONS.bus, pages: [
+  { label: "Operations", icon: ICONS.bus, pages: [
     ["gates.html", "Terminal & roads"],
     ["bay-display.html", "Gates & bays"],
   ] },
