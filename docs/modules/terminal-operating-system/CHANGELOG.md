@@ -1327,3 +1327,13 @@ The menu had ten items. It now has five, and no page or feature was removed:
   and **a different bus** (plate does not match the bus booked for the bay: red cross, flagged). While
   sample data is on, the static sample buses on the roads are not drawn; the bays still show their
   sample states. Drawing only: nothing is saved and no alert is really raised. No asset change.
+
+## Moving bus demo: road traffic and a refused wrong plate (15 Dec 2026)
+
+- `gates.html` (sample data only): commuter buses (purple, labelled in the caption) now keep moving on the
+  roads around the terminal; they don't go through the TOS barrier
+  (Macapagal, access and top roads, east road, road to CAVITEX, west road). The entrance barrier is drawn
+  across the bay lane: red when closed, green when it lifts. Case 2 is now **a wrong plate**: the IN camera
+  does not find the plate on today's trips, the barrier stays closed, and the bus is turned back out by the
+  road to CAVITEX (flagged in Needs you). Case 1 (the right bus) is unchanged apart from the barrier opening
+  for it. Drawing only; nothing is saved. No asset change.

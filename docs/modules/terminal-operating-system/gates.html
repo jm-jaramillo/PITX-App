@@ -410,18 +410,26 @@
         markFound();
       }
       /*
-       * Sample data only: a made-up bus drives in on the roads, past the IN camera,
-       * into a bay, then out past the OUT camera. It plays two cases in turn:
-       * the right bus (the bay camera's plate matches the bus booked for the bay)
-       * and a different bus (the plate does not match: flagged). Drawing only.
+       * Sample data only (drawing, nothing saved). Commuter buses (purple) keep moving
+       * on the roads around the terminal; they do not use the TOS barrier. One TOS bus plays two cases in turn:
+       * 1. the right bus: the IN camera finds its plate on today's trips, the
+       *    entrance barrier opens, it parks in its bay (bay camera plate matches:
+       *    green tick) and leaves past the OUT camera;
+       * 2. a wrong plate: the IN camera does not find the plate, the entrance
+       *    barrier stays closed and the bus is sent back out to the road.
        */
       const RM_CASES = [
-        { plate: "NKC1637", ok: true, title: "Case 1 of 2 · the right bus",
-          bay: (b) => `Bay camera at ${b} reads NKC1637: matches the booked trip S201. Boarding can start.`, out: "OUT camera reads NKC1637: trip departed." },
-        { plate: "RTX5521", ok: false, title: "Case 2 of 2 · a different bus",
-          bay: (b) => `Bay camera at ${b} reads RTX5521, but the bay is booked for NKC1637: wrong bus, flagged in Needs you.`, out: "OUT camera reads RTX5521: bus left the terminal." },
+        { plate: "NKC1637", ok: true, title: "Case 1 of 2 · the right bus" },
+        { plate: "RTX5521", ok: false, title: "Case 2 of 2 · a wrong plate" },
       ];
       const RM_T = { inn: 6, up: 7, dwell: 11.5, down: 12.5, out: 16.5, end: 17.5 }; // seconds into each case
+      const RM_STOP = [962, 336]; // where a refused bus waits, just before the entrance barrier
+      // Commuter buses on the roads (they don't go through the TOS barrier): [route, seconds per trip, number of buses, plates]
+      const RM_TRAFFIC = [
+        [[[1000, 26], [530, 26], [530, 104], [972, 104], [972, 424], [28, 424], [28, 26], [0, 26]], 34, 4, ["CMT1204", "CMT2318", "CMT3407", "CMT4115"]],
+        [[[0, 9], [1000, 9]], 14, 2, ["CMT5126", "CMT6233"]],
+        [[[530, 122], [46, 122], [46, 9], [0, 9]], 16, 1, ["CMT7342"]],
+      ];
       function rmAnimFrame(ms) {
         requestAnimationFrame(rmAnimFrame);
         const g = document.getElementById("rm-anim");
@@ -432,50 +440,82 @@
         const sec = (ms / 1000) % (RM_T.end * RM_CASES.length);
         const c = RM_CASES[Math.floor(sec / RM_T.end)], t = sec % RM_T.end;
         const bx = bay.x + bay.w / 2 + rmGeo.LEAN / 2, LANE = 375, TOP = 300;
-        const inPts = [...RM_IN, [bx, LANE]], outPts = [[bx, LANE], ...RM_OUT];
         const ease = (f) => (f < 0 ? 0 : f > 1 ? 1 : f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f));
-        let pos = null, inBay = false, step = 0;
-        if (t < RM_T.inn) pos = along(inPts, ease(t / RM_T.inn) * pathLen(inPts));
-        else if (t < RM_T.down) {
-          inBay = true;
-          const f = t < RM_T.up ? (t - RM_T.inn) / (RM_T.up - RM_T.inn) : t < RM_T.dwell ? 1 : 1 - (t - RM_T.dwell) / (RM_T.down - RM_T.dwell);
-          pos = [bx, LANE - (LANE - TOP - 22) * ease(f)];
-          step = t < RM_T.up - 0.3 ? 1 : t < RM_T.dwell + 0.3 ? 2 : 2.5;
-        } else if (t < RM_T.out) pos = along(outPts, ease((t - RM_T.down) / (RM_T.out - RM_T.down)) * pathLen(outPts));
-        if (!inBay && pos) step = t < RM_T.inn ? (pos[1] === LANE && pos[0] < 960 ? 1 : 0) : pos[0] < 140 || pos[1] < LANE ? 3 : 2.5;
-        const ink = c.ok ? "#15803d" : "#b91c1c";
-        const line = {
-          0: "A sample bus drives in from Macapagal Boulevard…",
-          1: `IN camera reads ${c.plate}: on today's trips, barrier opens.`,
-          2: c.bay(bay.name),
-          2.5: "The bus pulls out of the bay and heads for the exit…",
-          3: c.out,
-        }[step] ?? "";
-        const hot = step === 2;
+        const busTag = (x, y, plate, fill, wd = 64) =>
+          `<g transform="translate(${Math.round(x - wd / 2)} ${Math.round(y - 10)})"><rect width="${wd}" height="20" rx="5" fill="${fill}" stroke="#fff" stroke-width="1.5"/><text x="${wd / 2}" y="14" text-anchor="middle" font-size="${wd < 64 ? 9 : 10}" font-weight="800" fill="#fff">${plate}</text></g>`;
         let s = "";
+        // Commuter buses moving on the roads (they don't use the TOS barrier).
+        RM_TRAFFIC.forEach(([pts, secs, n, plates]) => {
+          const L = pathLen(pts);
+          for (let i = 0; i < n; i++) {
+            const [x, y] = along(pts, (((ms / 1000 / secs + i / n) % 1) * L));
+            s += busTag(x, y, plates[i], "#7c3aed", 56);
+          }
+        });
+        let pos = null, inBay = false, step = 0, barrierOpen = false, refused = false;
+        if (c.ok) {
+          const inPts = [...RM_IN, [bx, LANE]], outPts = [[bx, LANE], ...RM_OUT];
+          if (t < RM_T.inn) pos = along(inPts, ease(t / RM_T.inn) * pathLen(inPts));
+          else if (t < RM_T.down) {
+            inBay = true;
+            const f = t < RM_T.up ? (t - RM_T.inn) / (RM_T.up - RM_T.inn) : t < RM_T.dwell ? 1 : 1 - (t - RM_T.dwell) / (RM_T.down - RM_T.dwell);
+            pos = [bx, LANE - (LANE - TOP - 22) * ease(f)];
+            step = t < RM_T.up - 0.3 ? 1 : t < RM_T.dwell + 0.3 ? 2 : 2.5;
+          } else if (t < RM_T.out) pos = along(outPts, ease((t - RM_T.down) / (RM_T.out - RM_T.down)) * pathLen(outPts));
+          if (!inBay && pos) step = t < RM_T.inn ? (pos[1] >= RM_STOP[1] - 30 && pos[0] > 860 ? 1 : pos[1] === LANE ? 1 : 0) : pos[0] < 140 || pos[1] < LANE ? 3 : 2.5;
+          barrierOpen = step === 1 && !inBay && pos[1] >= RM_STOP[1] - 30 && pos[0] > 900;
+        } else {
+          // Refused: drive to the barrier, wait while it stays closed, then go back out by the CAVITEX road.
+          const inPts = [...RM_IN.slice(0, 4), [962, RM_STOP[1]]];
+          const awayPts = [[962, RM_STOP[1]], [962, 415], [38, 415], [38, 17], [0, 17]];
+          if (t < 5) pos = along(inPts, ease(t / 5) * pathLen(inPts));
+          else if (t < 9.5) (pos = RM_STOP), (step = 1), (refused = true);
+          else if (t < 16.5) (pos = along(awayPts, ((t - 9.5) / 7) * pathLen(awayPts))), (step = 3);
+          if (t < 5 && t > 4) step = 1;
+        }
+        const ink = c.ok ? "#15803d" : "#b91c1c";
+        const line = c.ok
+          ? {
+              0: "A sample bus drives in from Macapagal Boulevard…",
+              1: `IN camera reads ${c.plate}: on today's trips. The entrance barrier opens.`,
+              2: `Bay camera at ${bay.name} reads ${c.plate}: matches the booked trip S201. Boarding can start.`,
+              2.5: "The bus pulls out of the bay and heads for the exit…",
+              3: `OUT camera reads ${c.plate}: trip departed.`,
+            }[step]
+          : {
+              0: "A sample bus drives in from Macapagal Boulevard…",
+              1: `IN camera reads ${c.plate}: not on today's trips. The entrance barrier stays closed; the bus can't enter.`,
+              3: `${c.plate} is turned away and goes back out to the road. Flagged in Needs you.`,
+            }[step];
+        const hot = (c.ok && step === 2) || refused;
+        const hotInk = refused ? "#b91c1c" : ink;
         // Caption, in the empty space top left (wraps to two lines when long).
-        const words = line.split(" "), rows = [""];
-        words.forEach((w) => (rows[rows.length - 1].length + w.length > 78 && rows.length < 2 ? rows.push(w) : (rows[rows.length - 1] += (rows[rows.length - 1] ? " " : "") + w)));
-        s += `<g><rect x="62" y="38" width="454" height="${rows.length > 1 ? 56 : 46}" rx="6" fill="#fff" stroke="${hot ? ink : "#9ca3af"}" stroke-width="${hot ? 2 : 1}"/>`;
+        const rows = [""];
+        (line ?? "").split(" ").forEach((w) => (rows[rows.length - 1].length + w.length > 78 && rows.length < 2 ? rows.push(w) : (rows[rows.length - 1] += (rows[rows.length - 1] ? " " : "") + w)));
+        s += `<g><rect x="62" y="38" width="454" height="${rows.length > 1 ? 56 : 46}" rx="6" fill="#fff" stroke="${hot ? hotInk : "#9ca3af"}" stroke-width="${hot ? 2 : 1}"/>`;
         s += `<text x="74" y="55" font-size="11" font-weight="800" fill="#111827">Demo · ${escapeHtml(c.title)}</text>`;
-        rows.forEach((r, i) => (s += `<text x="74" y="${72 + i * 13}" font-size="10" fill="${hot ? ink : "#374151"}" font-weight="${hot ? 700 : 400}">${escapeHtml(r)}</text>`));
+        s += `<text x="506" y="55" text-anchor="end" font-size="9" font-weight="700" fill="#7c3aed">Purple: commuter buses, no TOS barrier</text>`;
+        rows.forEach((r, i) => (s += `<text x="74" y="${72 + i * 13}" font-size="10" fill="${hot ? hotInk : "#374151"}" font-weight="${hot ? 700 : 400}">${escapeHtml(r)}</text>`));
         s += `</g>`;
-        // Camera flashes: IN as the bus reaches the barrier, OUT as it leaves; the bay when the bay camera reads it.
+        // Entrance barrier across the bay lane: red bar when closed, lifted (green) when open.
+        s += barrierOpen
+          ? `<line x1="944" y1="392" x2="976" y2="392" stroke="#15803d" stroke-width="4" stroke-linecap="round"/>`
+          : `<line x1="944" y1="392" x2="944" y2="360" stroke="#b91c1c" stroke-width="4" stroke-linecap="round"/>`;
+        // Camera flashes: IN when it reads the plate, OUT as the bus leaves; the bay when the bay camera reads it.
         const flash = (x, y, col) => `<circle cx="${x}" cy="${y}" r="18" fill="none" stroke="${col}" stroke-width="3" opacity=".85"/>`;
-        if (step === 1 && !inBay && pos[0] > 860) s += flash(906, 375, "#15803d");
-        if (step === 3 && pos[1] === LANE) s += flash(120, 375, "#15803d");
+        if (c.ok && step === 1 && !inBay && pos && pos[0] > 860) s += flash(906, 375, "#15803d");
+        if (refused) s += flash(906, 375, "#b91c1c") + `<text x="${RM_STOP[0] - 26}" y="${RM_STOP[1] + 4}" text-anchor="end" font-size="14" font-weight="900" fill="#b91c1c">✕</text>`;
+        if (c.ok && step === 3 && pos && pos[1] === LANE) s += flash(120, 375, "#15803d");
         if (inBay && step === 2) {
           s += `<polygon points="${bay.x + rmGeo.LEAN - 2},290 ${bay.x + bay.w + rmGeo.LEAN + 2},290 ${bay.x + bay.w + 2},354 ${bay.x - 2},354" fill="${ink}" fill-opacity=".18" stroke="${ink}" stroke-width="2.5"/>`;
-          s += `<text x="${bx}" y="286" text-anchor="middle" font-size="13" font-weight="900" fill="${ink}">${c.ok ? "✓" : "✕"}</text>`;
+          s += `<text x="${bx}" y="286" text-anchor="middle" font-size="13" font-weight="900" fill="${ink}">✓</text>`;
         }
         if (pos) {
           const [x, y] = pos;
           if (inBay) {
             const bw = Math.max(8, Math.min(bay.w - 3, 16));
             s += `<rect x="${x - bw / 2}" y="${y - 22}" width="${bw}" height="44" rx="3" fill="#1e3a8a" stroke="#fff" stroke-width="1.5"/>`;
-          } else {
-            s += `<g transform="translate(${Math.round(x - 32)} ${Math.round(y - 10)})"><rect width="64" height="20" rx="5" fill="#1e3a8a" stroke="#fff" stroke-width="1.5"/><text x="32" y="14" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${c.plate}</text></g>`;
-          }
+          } else s += busTag(x, y, c.plate, refused || (!c.ok && step === 3) ? "#b91c1c" : "#1e3a8a");
         }
         g.innerHTML = s;
       }
