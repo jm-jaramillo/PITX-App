@@ -1293,3 +1293,13 @@ The menu had ten items. It now has five, and no page or feature was removed:
   **commuter lane** with its CE / CX cameras; both are gone from the colour key too. The road to CAVITEX
   moves back up under the bay lane. Commuter plate logging on Commuter dispatch is unchanged.
 - Assets `?v=20261209-27`.
+
+## Commuter jeepney bays shown as commuter (15 Dec 2026)
+
+- Bug: bays set on Devices & rules as **Commuter** with bay type **Modern jeepney** (GF 14-22, Gates 7
+  and 8) were drawn like provincial bays (green Free, waiting for bookings), because only commuter
+  *boarding* bays were treated as commuter. Now every commuter bay except arrival bays is utilization
+  only on both Operations tabs: the bay camera's plate when it reports, otherwise the Commuter board
+  figures (Gates & bays) or grey until the camera reports (Terminal & roads).
+- The strip over those bays reads **Jeepney (commuter)**.
+- `gates.html` and `bay-display.html` only; no asset change, still `?v=20261209-27`.

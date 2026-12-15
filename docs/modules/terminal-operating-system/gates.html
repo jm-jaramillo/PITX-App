@@ -211,7 +211,7 @@
         P.forEach((p) => p !== "VLC8801" && (vehicles[p] = { plate: p, operator_name: "SAMPLE" }));
         // Commuter bays: a made-up bay camera read each (every other one has a bus in).
         const sensors = { ...R.sensors }, live = new Set();
-        R.bays.filter((b) => b.floor && b.service === "commuter" && b.kind === "boarding").forEach((b) => {
+        R.bays.filter((b) => b.floor && b.service === "commuter" && b.kind !== "arrival").forEach((b) => {
           live.add(b.id);
           sensors[b.id] = { device: { status: "online" }, real: { occupied: b.pos % 2 === 1, plate: b.pos % 2 === 1 ? `CMT${100 + b.pos}` : null, since: now - 5 }, test: null };
         });
@@ -240,8 +240,8 @@
 
       // What a bay shows: a bus in it, a bus due or on its way, free, or not booked.
       function rmBayState(D, b, now, placed) {
-        // Commuter bay: no bookings and no clearance; the bay camera reads which bus is in it (utilization).
-        if (b.service === "commuter" && b.kind === "boarding") {
+        // Commuter bay (boarding or modern jeepney): no bookings and no clearance; the bay camera reads which bus is in it (utilization).
+        if (b.service === "commuter" && b.kind !== "arrival") {
           if (!D.sensorLive(b.id)) return { k: "idle", t: null, com: true };
           const r = D.sensors[b.id]?.real;
           return { k: r?.occupied ? "occ" : "free", t: r?.occupied ? { plate: r.plate } : null, com: true };
@@ -315,7 +315,8 @@
           zones[zones.length - 1].bays.push(b);
         });
         zones.forEach(({ z, from, to, bays: zb }) => {
-          const [name, bg, ink] = ZONES[z];
+          const [base, bg, ink] = ZONES[z];
+          const name = z === "jeep" && zb.every((b) => b.service === "commuter") ? "Jeepney (commuter)" : base;
           const x = X0 + from * p, w = (to - from + 1) * p - 2 + LEAN;
           const nums = zb.map((b) => b.pos);
           const routes = [...new Set(zb.map((b) => b.route_label).filter(Boolean))];
@@ -341,7 +342,7 @@
           const st = rmBayState(D, b, now, placed);
           const t = st.t;
           const title = st.com
-            ? `${b.name} · Commuter · ${b.route_label || "no routes set"} · ${{ occ: `Bus in bay: ${t?.plate ?? "plate not read"}`, free: "Free", idle: "Bay camera not reporting yet" }[st.k]}`
+            ? `${b.name} · Commuter${b.kind === "jeepney" ? " jeepney" : ""} · ${b.route_label || "no routes set"} · ${{ occ: `Bus in bay: ${t?.plate ?? "plate not read"}`, free: "Free", idle: "Bay camera not reporting yet" }[st.k]}`
             : `${b.name}${b.route_label ? " · " + b.route_label : ""} · ${{ occ: "Bus in bay", soon: "Bus due", free: "Free", idle: "Not booked" }[st.k]}${t ? ` · ${t.plate || "no plate"} ${t.route} ${fmt(st.k === "occ" ? t.dep : t.slot)}` : ""}`;
           // Inside the bay, written upwards: the plate of the bus in it, or the time the next bus is due.
           const det = st.k === "occ" ? (t?.plate || "") : st.k === "soon" && t?.slot != null ? fmt(t.slot) : "";

@@ -327,7 +327,8 @@
       loadCommuter();
 
       const normR = (s) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-      const isCommuterBay = (b) => svcOf(b) === "commuter" && b.kind === "boarding";
+      // Every commuter bay (boarding or modern jeepney) is utilization only, never provincial clearance.
+      const isCommuterBay = (b) => svcOf(b) === "commuter" && b.kind !== "arrival";
       // The routes set for a bay on Devices & rules › Bays, e.g. "Alabang / NNSOC" → ["Alabang", "NNSOC"].
       const comRoutes = (b) => String(b.route_label ?? "").split(/\s*[\/,;]\s*/).map((x) => x.trim()).filter(Boolean);
       function commuterRoute(b) {
