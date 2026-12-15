@@ -441,36 +441,46 @@
         const c = RM_CASES[Math.floor(sec / RM_T.end)], t = sec % RM_T.end;
         const bx = bay.x + bay.w / 2 + rmGeo.LEAN / 2, LANE = 375, TOP = 300;
         const ease = (f) => (f < 0 ? 0 : f > 1 ? 1 : f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f));
-        const busTag = (x, y, plate, fill, wd = 64) =>
-          `<g transform="translate(${Math.round(x - wd / 2)} ${Math.round(y - 10)})"><rect width="${wd}" height="20" rx="5" fill="${fill}" stroke="#fff" stroke-width="1.5"/><text x="${wd / 2}" y="14" text-anchor="middle" font-size="${wd < 64 ? 9 : 10}" font-weight="800" fill="#fff">${plate}</text></g>`;
+        // A bus drawn along the road it is on: turned to the way it is heading (eased round corners), text kept readable.
+        const headAt = (pts, d) => {
+          const L = pathLen(pts), a = along(pts, Math.max(0, d - 14)), b = along(pts, Math.min(L, d + 14));
+          let deg = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+          if (deg > 90) deg -= 180;
+          else if (deg <= -90) deg += 180;
+          return deg;
+        };
+        let ang = 0;
+        const go = (pts, d) => ((ang = headAt(pts, d)), along(pts, d));
+        const busTag = (x, y, plate, fill, wd = 64, deg = 0) =>
+          `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)})"><rect x="${-wd / 2}" y="-10" width="${wd}" height="20" rx="5" fill="${fill}" stroke="#fff" stroke-width="1.5"/><text x="0" y="4" text-anchor="middle" font-size="${wd < 64 ? 9 : 10}" font-weight="800" fill="#fff">${plate}</text></g>`;
         let s = "";
         // Commuter buses moving on the roads (they don't use the TOS barrier).
         RM_TRAFFIC.forEach(([pts, secs, n, plates]) => {
           const L = pathLen(pts);
           for (let i = 0; i < n; i++) {
-            const [x, y] = along(pts, (((ms / 1000 / secs + i / n) % 1) * L));
-            s += busTag(x, y, plates[i], "#7c3aed", 56);
+            const [x, y] = go(pts, ((ms / 1000 / secs + i / n) % 1) * L);
+            s += busTag(x, y, plates[i], "#7c3aed", 56, ang);
           }
         });
         let pos = null, inBay = false, step = 0, barrierOpen = false, refused = false;
         if (c.ok) {
           const inPts = [...RM_IN, [bx, LANE]], outPts = [[bx, LANE], ...RM_OUT];
-          if (t < RM_T.inn) pos = along(inPts, ease(t / RM_T.inn) * pathLen(inPts));
+          if (t < RM_T.inn) pos = go(inPts, ease(t / RM_T.inn) * pathLen(inPts));
           else if (t < RM_T.down) {
             inBay = true;
             const f = t < RM_T.up ? (t - RM_T.inn) / (RM_T.up - RM_T.inn) : t < RM_T.dwell ? 1 : 1 - (t - RM_T.dwell) / (RM_T.down - RM_T.dwell);
             pos = [bx, LANE - (LANE - TOP - 22) * ease(f)];
             step = t < RM_T.up - 0.3 ? 1 : t < RM_T.dwell + 0.3 ? 2 : 2.5;
-          } else if (t < RM_T.out) pos = along(outPts, ease((t - RM_T.down) / (RM_T.out - RM_T.down)) * pathLen(outPts));
+          } else if (t < RM_T.out) pos = go(outPts, ease((t - RM_T.down) / (RM_T.out - RM_T.down)) * pathLen(outPts));
           if (!inBay && pos) step = t < RM_T.inn ? (pos[1] >= RM_STOP[1] - 30 && pos[0] > 860 ? 1 : pos[1] === LANE ? 1 : 0) : pos[0] < 140 || pos[1] < LANE ? 3 : 2.5;
           barrierOpen = step === 1 && !inBay && pos[1] >= RM_STOP[1] - 30 && pos[0] > 900;
         } else {
           // Refused: drive to the barrier, wait while it stays closed, then go back out by the CAVITEX road.
           const inPts = [...RM_IN.slice(0, 4), [962, RM_STOP[1]]];
           const awayPts = [[962, RM_STOP[1]], [962, 415], [38, 415], [38, 17], [0, 17]];
-          if (t < 5) pos = along(inPts, ease(t / 5) * pathLen(inPts));
-          else if (t < 9.5) (pos = RM_STOP), (step = 1), (refused = true);
-          else if (t < 16.5) (pos = along(awayPts, ((t - 9.5) / 7) * pathLen(awayPts))), (step = 3);
+          if (t < 5) pos = go(inPts, ease(t / 5) * pathLen(inPts));
+          else if (t < 9.5) (pos = RM_STOP), (ang = 90), (step = 1), (refused = true);
+          else if (t < 16.5) (pos = go(awayPts, ((t - 9.5) / 7) * pathLen(awayPts))), (step = 3);
           if (t < 5 && t > 4) step = 1;
         }
         const ink = c.ok ? "#15803d" : "#b91c1c";
@@ -515,7 +525,7 @@
           if (inBay) {
             const bw = Math.max(8, Math.min(bay.w - 3, 16));
             s += `<rect x="${x - bw / 2}" y="${y - 22}" width="${bw}" height="44" rx="3" fill="#1e3a8a" stroke="#fff" stroke-width="1.5"/>`;
-          } else s += busTag(x, y, c.plate, refused || (!c.ok && step === 3) ? "#b91c1c" : "#1e3a8a");
+          } else s += busTag(x, y, c.plate, refused || (!c.ok && step === 3) ? "#b91c1c" : "#1e3a8a", 64, ang);
         }
         g.innerHTML = s;
       }

@@ -1337,3 +1337,9 @@ The menu had ten items. It now has five, and no page or feature was removed:
   does not find the plate on today's trips, the barrier stays closed, and the bus is turned back out by the
   road to CAVITEX (flagged in Needs you). Case 1 (the right bus) is unchanged apart from the barrier opening
   for it. Drawing only; nothing is saved. No asset change.
+
+## Moving bus demo: buses turn with the road (15 Dec 2026)
+
+- `gates.html` (sample data only): the moving buses are now turned to the way they are heading, so they run
+  upright on the east and west roads and swing round the corners, instead of always lying flat. Plates stay
+  readable. Drawing only. No asset change.
