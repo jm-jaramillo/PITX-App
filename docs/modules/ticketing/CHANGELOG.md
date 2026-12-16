@@ -28,7 +28,7 @@ newest first. Migrations are listed with the entry that added them.
 | Ticket status | Reserved (paid), Boarded, Voided. Picked but unpaid seats are held, not sold (entry 18) |
 | Seat layouts | The 8 diagrams in "PTX. OPS. Seat Configuration" (2026-10-27), the same ones Trip Scheduling uses |
 | Seat selection | None (entry 115). Free seating, sold by count: 36 seats until the plate is set, then the bus's own seat count |
-| Online discounts | Account owner only, after PITX verifies their ID (entry 117). Companions pay regular. Booth still honors any valid ID |
+| Online discounts | Account owner only, after PITX staff check their ID on site, no ID stored (entries 117, 118). Companions pay regular. Booth still honors any valid ID |
 | Database | The shared PITX project, `ticketing` schema linked to JM's `core` layer (entry 9, replacing entry 6's separate project). See [database/](database/) |
 | Source of truth for operators, plates, destinations | `core`. Ticketing keeps only ticket code, PTU/TIN, bus type and fares |
 | Demo data | Dev only, and hidden everywhere unless `settings.demo_mode` is on |
@@ -38,6 +38,29 @@ Still to agree with the other owners: the trip feed functions, the new `teller` 
 sections 2 and 3).
 
 ---
+
+## 118 · Discount ID checked on site, nothing stored (16 Dec)
+
+Asked: "id review shall be done on-site. no id needed to store."
+
+| Where | Entry 117 | Now |
+|---|---|---|
+| **Discount ID** (Passenger) | Upload ID photo, type ID no. and valid-until | Pick the type, enter the name as on the ID, tap **Get my code**. Shows a code (e.g. **DID-3336**) to show with the ID at the terminal |
+| **Discount ID Check** (was Review) | PITX Admin, from the uploaded photo | **On site**, PITX Admin or **PITX Cashier**. Search by code or name, check the original ID in person, type the ID's **valid-until** date, then **ID checked, verify** or **Reject** (reason) |
+| What's stored | Type, last 4 of the ID, valid-until; photo until decided | Type, name, code, valid-until, who checked. **No ID number, no photo** |
+| Ticket | `****` + last 4 | No ID no. on online tickets |
+| Gate scan | "check the ID ending 2345" | "Student fare: check the ID." |
+
+Unchanged from 117: online, only the account owner gets the discount (1 seat per booking, name as on the ID); companions pay regular; the booth still honors any valid ID; the gate checks the ID at boarding.
+
+**Checks**
+- Typecheck and lint pass.
+- Browser test on localhost: passenger got code DID-3336 (Senior). PITX Cashier found it by typing "did-3336". Verifying without the date was refused. With the date, it saved as Verified with no ID number or photo.
+- Booking with the verified ID not re-run (same rule as 117, now also needs the valid-until date).
+
+**Open**
+- Where on site: which desk does the check (Customer Service desk or the booth area), and its hours.
+- Failed ID at the gate: who collects the fare difference. To confirm with Terminal Ops.
 
 ## 117 · Online discounts: verified ID, account owner only (15 Dec)
 

@@ -1065,7 +1065,7 @@ export function bookOnline(input: OnlineInput, today: string): { tickets?: Ticke
     fareType: p.fareType,
     fare: computeFare(route, p.fareType),
     insurance: current.settings.insurancePrice || undefined,
-    idNo: discountIdNo(current, p) || undefined,
+    idNo: undefined, // No ID number online (entry 118): the gate sees the ID
     paymentMethod: input.paymentMethod,
     paymentRef: input.paymentRef.trim(),
     issuedAt,
@@ -1252,7 +1252,7 @@ export function reserveOnline(
     id,
     ref,
     tripId: trip.id,
-    passengers: input.passengers.map((p) => ({ ...p, passengerName: p.passengerName.trim(), idNo: discountIdNo(current, p) })),
+    passengers: input.passengers.map((p) => ({ ...p, passengerName: p.passengerName.trim(), idNo: "" })),
     bookedBy: session.name,
     createdAt: new Date(now).toISOString(),
     payBy,
@@ -2357,12 +2357,16 @@ export function companyShifts(data: Db, companyId: string, from: string, to: str
 }
 
 // ---------------------------------------------------------------------------
-// Discount IDs (entry 117). A passenger applies once with a photo of their ID. PITX checks
-// it, and only then can the account owner book their own seat at the discounted fare.
-// Companions in the same booking pay the regular fare. The booth still gives discounts on
-// showing the ID (RA 11314, RA 9994, RA 10754), and the gate checks the ID at boarding.
+// Discount IDs (entries 117, 118). A passenger asks for the discount in the app, then shows
+// their ID to PITX staff on site. Staff check it in person and set the valid-until date. Only
+// then can the account owner book their own seat at the discounted fare online. Companions pay
+// the regular fare. No ID number or photo is stored. The booth still gives discounts on showing
+// the ID (RA 11314, RA 9994, RA 10754), and the gate checks the ID at boarding.
 
-/** The signed-in passenger's latest application, if any. */
+/** Who checks discount IDs on site: PITX staff. */
+const checksIds = (role?: string) => role === "PITX Admin" || role === "PITX Cashier";
+
+/** The signed-in passenger's latest request, if any. */
 export function myDiscountId(data: Db): DiscountApplication | undefined {
   const account = data.session?.role === "Passenger" ? data.session.name : undefined;
   if (!account) return undefined;
@@ -2372,7 +2376,7 @@ export function myDiscountId(data: Db): DiscountApplication | undefined {
 /** The discount the signed-in passenger may use on a trip on this date: verified and not expired. */
 export function verifiedDiscount(data: Db, onDate: string): DiscountApplication | undefined {
   const app = myDiscountId(data);
-  return app && app.status === "Verified" && app.expiry >= onDate ? app : undefined;
+  return app && app.status === "Verified" && !!app.expiry && app.expiry >= onDate ? app : undefined;
 }
 
 const sameName = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
@@ -2382,7 +2386,7 @@ function discountProblem(data: Db, passengers: PassengerInput[], tripDate: strin
   const discounted = passengers.filter((p) => p.fareType !== "Adult");
   if (discounted.length === 0) return null;
   const app = verifiedDiscount(data, tripDate);
-  if (!app) return "Online discounts need a verified discount ID. Apply under Discount ID, or get the discount at the ticket booth.";
+  if (!app) return "Online discounts need your ID checked by PITX on site first. Or get the discount at the ticket booth.";
   if (discounted.length > 1) return "Only the account owner gets the discount online. Companions pay the regular fare.";
   const p = discounted[0];
   if (p.fareType !== app.fareType) return `Your verified ID is for the ${app.fareType} fare.`;
@@ -2390,73 +2394,64 @@ function discountProblem(data: Db, passengers: PassengerInput[], tripDate: strin
   return null;
 }
 
-/** What the ticket keeps of the ID: the last 4 digits only. */
-function discountIdNo(data: Db, p: PassengerInput): string {
-  if (p.fareType === "Adult") return "";
-  const app = myDiscountId(data);
-  return app ? `****${app.idLast4}` : "";
-}
-
 export interface DiscountInput {
   fareType: DiscountType;
   fullName: string;
-  idNo: string;
-  expiry: string;
-  photo: string;
 }
 
-/** A passenger sends their discount ID for PITX to check. Replaces an earlier application. */
-export function applyDiscountId(input: DiscountInput, today: string): string | null {
+/** A passenger asks for the discount. Replaces an earlier request. Returns the code for staff. */
+export function requestDiscountId(input: DiscountInput): { code?: string; error?: string } {
   const current = load();
   const session = current.session;
-  if (session?.role !== "Passenger") return "Sign in as a passenger to apply.";
-  if (input.fullName.trim().split(/\s+/).length < 2) return "Enter your full name as on the ID.";
-  const digits = input.idNo.replace(/[^0-9A-Za-z]/g, "");
-  if (digits.length < 4) return "Enter the ID number.";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiry) || input.expiry < today) return "Enter a valid-until date that hasn't passed.";
-  if (!input.photo) return "Add a photo of the ID.";
+  if (session?.role !== "Passenger") return { error: "Sign in as a passenger to request." };
+  const fullName = input.fullName.replace(/\s+/g, " ").trim();
+  if (fullName.split(" ").length < 2) return { error: "Enter your full name as on the ID." };
+  const taken = new Set((current.discountIds ?? []).map((a) => a.code));
+  let code = "";
+  do code = `DID-${String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000))}`;
+  while (taken.has(code));
   const app: DiscountApplication = {
     id: crypto.randomUUID(),
     account: session.name,
     fareType: input.fareType,
-    fullName: input.fullName.replace(/\s+/g, " ").trim(),
-    idLast4: digits.slice(-4).toUpperCase(),
-    expiry: input.expiry,
-    photo: input.photo,
+    fullName,
+    code,
     submittedAt: new Date().toISOString(),
     status: "Pending",
   };
-  // The ID number itself is not kept: only its last 4 characters (entry 117).
   const others = (current.discountIds ?? []).filter((a) => a.account !== session.name);
   commit({
     ...current,
     discountIds: [...others, app],
-    audit: [...current.audit, entry(current, "Discount ID sent", `${app.fareType}, ID ending ${app.idLast4}`)],
+    audit: [...current.audit, entry(current, "Discount ID requested", `${app.fareType}, ${code}`)],
   });
-  return null;
+  return { code };
 }
 
-/** PITX approves or rejects an application. The photo is deleted either way. */
-export function decideDiscountId(id: string, approve: boolean, note = ""): string | null {
+/** PITX staff, with the passenger and their ID in front of them, verify or reject. */
+export function decideDiscountId(id: string, approve: boolean, input: { expiry?: string; note?: string }, today: string): string | null {
   const current = load();
-  if (current.session?.role !== "PITX Admin") return "Only PITX checks discount IDs.";
+  if (!checksIds(current.session?.role)) return "Only PITX staff check discount IDs.";
   const app = (current.discountIds ?? []).find((a) => a.id === id);
-  if (!app || app.status !== "Pending") return "This application was already decided.";
-  if (!approve && !note.trim()) return "Give the reason, so the passenger can fix it.";
+  if (!app || app.status !== "Pending") return "This request was already decided.";
+  const expiry = input.expiry ?? "";
+  const note = input.note?.trim() ?? "";
+  if (approve && (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || expiry < today)) return "Enter the valid-until date on the ID. It must not have passed.";
+  if (!approve && !note) return "Give the reason, so the passenger can fix it.";
   const decided: DiscountApplication = {
     ...app,
-    photo: undefined,
     status: approve ? "Verified" : "Rejected",
+    expiry: approve ? expiry : undefined,
     decidedAt: new Date().toISOString(),
-    decidedBy: current.session.name,
-    note: approve ? undefined : note.trim(),
+    decidedBy: current.session?.name,
+    note: approve ? undefined : note,
   };
   commit({
     ...current,
     discountIds: (current.discountIds ?? []).map((a) => (a.id === id ? decided : a)),
     audit: [
       ...current.audit,
-      entry(current, approve ? "Discount ID verified" : "Discount ID rejected", `${app.account}, ${app.fareType}, ID ending ${app.idLast4}${approve ? "" : `: ${note.trim()}`}`),
+      entry(current, approve ? "Discount ID verified" : "Discount ID rejected", `${app.code}, ${app.account}, ${app.fareType}${approve ? ` until ${expiry}` : `: ${note}`}`),
     ],
   });
   return null;

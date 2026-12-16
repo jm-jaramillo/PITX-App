@@ -478,9 +478,9 @@ export interface Reservation {
 }
 
 /**
- * A passenger's discount ID application (entry 117). Online discounts are for the verified
- * account owner only, one discounted seat per booking. PITX reviews the ID photo, then the
- * photo is deleted: only the ID type, last 4 digits and expiry stay (Data Privacy Act).
+ * A passenger's discount ID request (entries 117, 118). Online discounts are for the verified
+ * account owner only, one discounted seat per booking. PITX staff check the physical ID on site.
+ * No ID number or photo is stored: only the type, the name and the ID's valid-until date.
  */
 export type DiscountType = Exclude<FareType, "Adult">;
 export type DiscountStatus = "Pending" | "Verified" | "Rejected";
@@ -488,10 +488,9 @@ export interface DiscountApplication {
   id: string;
   account: string; // Passenger account (session name)
   fareType: DiscountType;
-  fullName: string; // As printed on the ID
-  idLast4: string;
-  expiry: string; // YYYY-MM-DD, the ID's validity (students: end of the school year)
-  photo?: string; // Small JPEG data URL, only until PITX decides
+  fullName: string; // As printed on the ID, confirmed by staff
+  code: string; // Shown to staff at the on-site check, e.g. DID-4821
+  expiry?: string; // YYYY-MM-DD, set by staff from the ID when verified (students: end of the school year)
   submittedAt: string;
   status: DiscountStatus;
   decidedAt?: string;

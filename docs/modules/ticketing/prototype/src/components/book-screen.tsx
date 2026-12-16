@@ -670,7 +670,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     Who&apos;s travelling?{" "}
                     <InfoTip
                       label="Discounts"
-                      note="Online, only the account owner gets the discount, after PITX verifies their ID under Discount ID. Companions pay the regular fare. Anyone can get the discount at the ticket booth by showing their ID."
+                      note="Online, only the account owner gets the discount, after PITX staff check their ID on site (see Discount ID). Companions pay the regular fare. Anyone can get the discount at the ticket booth by showing their ID."
                     />
                   </p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -974,7 +974,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
               <p className="rounded-lg bg-brand-tint px-3 py-2 text-sm text-brand">
                 {owned
                   ? `Your ${FARE_INFO[owned.fareType].label} ID is verified, so passenger 1 (you) can take the discounted fare. Companions pay the regular fare. Bring your ID: it's checked at boarding.`
-                  : "Online discounts are for account owners with a verified ID (see Discount ID). Companions pay the regular fare. Other students, seniors and PWDs get the discount at the ticket booth."}
+                  : "Online discounts are for account owners whose ID PITX staff checked on site (see Discount ID). Companions pay the regular fare. Other students, seniors and PWDs get the discount at the ticket booth."}
               </p>
               {passengers
                 .slice()
@@ -1033,7 +1033,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     </div>
                     {p.fareType !== "Adult" && owned && (
                       <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
-                        {FARE_INFO[p.fareType].note} ending {owned.idLast4}, verified by PITX ({FARE_INFO[p.fareType].law}). The name must match the ID.
+                        {FARE_INFO[p.fareType].note} checked by PITX, valid until {owned.expiry} ({FARE_INFO[p.fareType].law}). The name must match the ID.
                       </p>
                     )}
                   </fieldset>
