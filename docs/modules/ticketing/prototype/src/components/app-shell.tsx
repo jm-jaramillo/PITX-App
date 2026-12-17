@@ -13,6 +13,8 @@ import { asset } from "@/lib/paths";
 import { SAMPLE_OPERATORS } from "@/lib/operator-routes";
 import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } from "@/lib/portal";
 import { BoardSlicer } from "@/components/board-slicer";
+import { PassengerAccess } from "@/components/passenger-account";
+import { accountName, useAccounts } from "@/lib/accounts";
 import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
 import {
   applyCompanyLogos,
@@ -43,6 +45,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/book": "bus",
   "/my-trips": "check",
   "/discount-id": "user",
+  "/account": "user",
   "/id-review": "users",
   "/pos": "bus",
   "/my-sales": "check",
@@ -259,6 +262,27 @@ function SignIn() {
         <p className="text-lg font-semibold text-white">Centralized Ticketing System</p>
       </div>
       <div className="flex items-center justify-center p-6">
+        {/* Passengers create an account once, then sign in to book (entry 119). */}
+        {role === "Passenger" ? (
+          <div className="w-full max-w-2xl space-y-4">
+            <h1 className="text-2xl font-semibold">Passenger account</h1>
+            <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
+              Demo sign-in: no password yet, so this doesn&apos;t protect anything. Accounts are saved in this browser only.
+            </p>
+            <label className="block max-w-sm">
+              Role
+              <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                {ROLES.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <PassengerAccess
+              intro="Create your account once. Your details and emergency contact fill in every booking after that."
+              onReady={(a) => signIn({ name: accountName(a), role: "Passenger", passengerId: a.id })}
+            />
+          </div>
+        ) : (
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
           <h1 className="text-2xl font-semibold">Sign in</h1>
           <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
@@ -322,6 +346,7 @@ function SignIn() {
           )}
           <button className="w-full rounded bg-accent py-2.5 font-semibold text-white hover:bg-accent-dark">Sign in</button>
         </form>
+        )}
       </div>
     </div>
   );
@@ -332,6 +357,7 @@ function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const db = useDb();
   const session = db.session;
+  const accounts = useAccounts();
   const counter = db.counters.find((c) => c.id === session?.counterId);
   const company = db.companies.find((c) => c.id === session?.companyId);
   const onSite = onPortalSite();
@@ -428,6 +454,11 @@ function Shell({ children }: { children: ReactNode }) {
   }
 
   const avatar = initials(session.name);
+  // Passenger pages need an account (entry 119), except the Ticket Availability board.
+  const needsAccount =
+    session.role === "Passenger" &&
+    !accounts.some((a) => a.id === session.passengerId) &&
+    !pathname.startsWith("/availability");
   /** Live (Trip Scheduling) or demo data for this browser (entry 96). */
   function chooseData(choice: "pitx" | "sample") {
     setDataChoice(choice);
@@ -590,7 +621,17 @@ function Shell({ children }: { children: ReactNode }) {
               or clear this site&apos;s data in the browser settings.
             </div>
           )}
-          {session.role === "Teller" && !onShift ? (
+          {needsAccount ? (
+            // A Passenger books only with an account (entry 119). On the site, a portal user
+            // switching to Passenger lands here too. The availability board stays open.
+            <div className="mx-auto max-w-2xl space-y-4">
+              <h1 className="text-2xl font-semibold">Create your passenger account</h1>
+              <PassengerAccess
+                intro="Create your account once to book trips. Your details and emergency contact fill in every booking after that."
+                onReady={(a) => signIn({ ...session, name: accountName(a), passengerId: a.id })}
+              />
+            </div>
+          ) : session.role === "Teller" && !onShift ? (
             <ShiftGate db={db} />
           ) : locked ? (
             <ShiftLock db={db} onUnlock={unlock} />

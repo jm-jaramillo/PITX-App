@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { dismissAlert, seenAlerts, tripAlerts } from "@/lib/trip-alerts";
+import { accountById, showMobile, useAccounts } from "@/lib/accounts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, CompanyMark } from "@/components/company-logo";
 import { BusIcon, CalendarIcon, PassengerIcon, PASSENGER_TONE, PinIcon } from "@/components/icons";
@@ -142,8 +143,12 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   const [tripId, setTripId] = useState("");
   const [passengers, setPassengers] = useState<PassengerInput[]>([]);
   // Contact details from the passenger's last booking, like a saved profile.
+  // The passenger's account fills these in first (entry 119), then the last booking.
+  const account = useAccounts().find((a) => a.id === db.session?.passengerId);
   const [contact, setContact] = useState(() => {
     const last = db.tickets.filter((t) => t.bookedBy === db.session?.name && t.contactNo).at(-1);
+    const me = accountById(db.session?.passengerId);
+    if (me) return { mobile: me.mobile, email: me.email, address: last?.address ?? "" };
     const email = last?.email ?? "";
     // Shown after the +63 prefix (entry 54): "0917..." becomes "917...".
     return { mobile: nationalMobile(last?.contactNo ?? ""), email, address: last?.address ?? "" };
@@ -374,7 +379,9 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     const types = ORDER.flatMap((f) => Array.from({ length: counts[f] }, () => f));
     const nextNames: Record<number, Name> = {};
     const list = result.seatNos.map((seatNo, i) => {
-      const name = i === 0 ? splitName(types[0] !== "Adult" && owned ? owned.fullName : (db.session?.name ?? "")) : { first: "", middle: "", last: "" };
+      // Passenger 1 is the account owner: their account name, or the name on the verified ID.
+      const mine = account ? { first: account.first, middle: account.middle, last: account.last } : splitName(db.session?.name ?? "");
+      const name = i === 0 ? (types[0] !== "Adult" && owned ? splitName(owned.fullName) : mine) : { first: "", middle: "", last: "" };
       nextNames[seatNo] = name;
       return { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType: types[i] ?? "Adult", idNo: "" };
     });
@@ -1073,6 +1080,15 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   />
                 </label>
                 <p className="text-xs text-slate-500 sm:col-span-2">If your trip changes bay, time or is cancelled, you&apos;ll see an alert here on Book a Trip.</p>
+                {account && (
+                  <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm sm:col-span-2">
+                    <span className="font-semibold">Emergency contact:</span> {account.emergency.name} ({account.emergency.relationship}) ·{" "}
+                    {showMobile(account.emergency.mobile)}.{" "}
+                    <Link href="/account" className="text-brand underline">
+                      Change in My Account
+                    </Link>
+                  </p>
+                )}
               </fieldset>
             </section>
           )}

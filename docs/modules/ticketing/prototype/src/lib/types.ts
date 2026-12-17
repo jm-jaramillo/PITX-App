@@ -425,6 +425,7 @@ export interface Session {
   counterId?: string;
   companyId?: string; // Set for operator staff, who only see their own company
   account?: string; // The portal sign-in behind this session (entry 78), e.g. genesis.ops viewing as its teller
+  passengerId?: string; // Passenger account (accounts.ts, entry 119)
 }
 
 export interface AuditEntry {

@@ -29,6 +29,7 @@ newest first. Migrations are listed with the entry that added them.
 | Seat layouts | The 8 diagrams in "PTX. OPS. Seat Configuration" (2026-10-27), the same ones Trip Scheduling uses |
 | Seat selection | None (entry 115). Free seating, sold by count: 36 seats until the plate is set, then the bus's own seat count |
 | Online discounts | Account owner only, after PITX staff check their ID on site, no ID stored (entries 117, 118). Companions pay regular. Booth still honors any valid ID |
+| Passenger accounts | Passengers create an account (name as on the ID, mobile, optional email, emergency contact) and sign in to book. The account fills in every booking. Emergency contact is for the passenger only, never on tickets or manifests (entry 119) |
 | Database | The shared PITX project, `ticketing` schema linked to JM's `core` layer (entry 9, replacing entry 6's separate project). See [database/](database/) |
 | Source of truth for operators, plates, destinations | `core`. Ticketing keeps only ticket code, PTU/TIN, bus type and fares |
 | Demo data | Dev only, and hidden everywhere unless `settings.demo_mode` is on |
@@ -38,6 +39,45 @@ Still to agree with the other owners: the trip feed functions, the new `teller` 
 sections 2 and 3).
 
 ---
+
+## 119 · Passenger account with emergency contact (17 Dec)
+
+Asked: "in create account - passenger, add emergency contact" and "let's make a passenger create account. so they login to book tickets. then once they have, everything flows there."
+
+| Where | Before | Now |
+|---|---|---|
+| **Sign in** (Passenger) | Type any name, no account | **Create account** or **I have an account** (sign in with mobile or email). Demo: no password yet |
+| **Create account** (new) | None | First, middle (optional), last name as on the ID; mobile (+63); email (optional); **emergency contact**: full name, relationship, mobile. Data Privacy (RA 10173) consent box |
+| Passenger pages | Open to any Passenger session | Need an account. Without one (e.g. portal user on **View as Passenger**), the page shows Create account first. Ticket Availability stays open |
+| **My Account** (new, Passenger) | None | Shows the details. **Edit details** changes mobile, email and emergency contact. Name is fixed (bookings and Discount ID use it); corrections go through PITX Customer Service |
+| Book a Trip, Passengers | Passenger 1 from the session name; contact from the last booking | Passenger 1 = account name. Mobile and email from the account. Shows "Emergency contact: name (relationship) · mobile" with a link to My Account |
+| My Trips, Discount ID | Keyed on the typed name | Keyed on the account name, so they follow the account |
+
+**Rules**
+- Mobile and email are one account each. A second account with the same mobile or email is refused ("Sign in instead").
+- Emergency contact is required, and its mobile must differ from the passenger's own.
+- Accounts are saved in this browser under their own key, so Reset demo data and the live or sample data switch don't delete them.
+
+**Privacy (Data Privacy Act)**
+- The emergency contact is shown to the passenger only. It is **not** saved on tickets, so it never reaches boarding passes, e-tickets, manifests, reports or exports.
+- Database: kept in its own table, `ticketing.passenger_emergency_contacts`, readable by the passenger only. Ticketing staff (who can read `ticketing.passengers`) can't read it.
+
+**Database**
+- New migration `supabase/migrations/202612171000_ticketing_passenger_accounts.sql`: optional `email` on `ticketing.passengers`, the emergency contact table, a 6-argument `ticketing_register_passenger(name, contact_no, email, emergency_name, emergency_relationship, emergency_contact_no)` and `ticketing_my_account()`. **Not applied yet**: run it in the Supabase SQL editor. The 2-argument function stays. See [database/README.md](database/README.md).
+
+**Checks**
+- Lint passes. Typecheck passes except the existing `LayoutProps` (made by `next dev`).
+- Browser test on localhost (dummy account Juan Dela Cruz):
+  - No emergency contact: "Enter your emergency contact's name." Same mobile as own: refused. Mobile already used: "Sign in instead."
+  - Created the account and landed on Book a Trip with My Account in the menu.
+  - Booked Tabaco City 9:00 PM: passenger 1, mobile and email filled in; emergency contact line shown. E-ticket PX-338098 has no emergency contact; the ticket data in the browser has none either.
+  - Signed out, signed in by mobile (unknown mobile refused), edited relationship on My Account and saved. Name fields locked. My Trips shows the booking.
+  - Passenger session with no account: Book a Trip shows Create account; Ticket Availability still opens.
+
+**Open**
+- Which PITX staff may see a passenger's emergency contact, and when (e.g. Terminal Control Center during an incident). Today: nobody but the passenger.
+- Real sign-in with password or OTP through the PITX App's Auth, replacing the demo sign-in.
+- Should a one-time traveler still book without an account? Today: no, an account is needed online. The booth is unchanged.
 
 ## 118 · Discount ID checked on site, nothing stored (16 Dec)
 

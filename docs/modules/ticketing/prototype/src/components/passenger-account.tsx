@@ -1,0 +1,234 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import {
+  createAccount,
+  findAccount,
+  RELATIONSHIPS,
+  showMobile,
+  updateAccount,
+  type AccountInput,
+  type PassengerAccount,
+} from "@/lib/accounts";
+
+// Passenger Create Account and sign-in (entry 119). Used on the demo sign-in page, on the
+// site when a Passenger session has no account yet, and on My Account to edit.
+
+const BLANK: AccountInput = {
+  first: "",
+  middle: "",
+  last: "",
+  mobile: "",
+  email: "",
+  emergency: { name: "", relationship: "", mobile: "" },
+};
+
+function fromAccount(a: PassengerAccount): AccountInput {
+  return {
+    first: a.first,
+    middle: a.middle,
+    last: a.last,
+    mobile: a.mobile,
+    email: a.email,
+    emergency: { ...a.emergency },
+  };
+}
+
+function MobileInput({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  return (
+    <label>
+      {label} <span className="text-red-600">*</span>
+      <span className="mt-1 flex items-stretch overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+        <span className="flex items-center border-r border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-600">+63</span>
+        <input
+          inputMode="tel"
+          autoComplete="tel-national"
+          placeholder="917 123 4567"
+          className="!mt-0 !rounded-none !border-0 !shadow-none !ring-0"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </span>
+    </label>
+  );
+}
+
+/** Create (no account) or edit (account given) the passenger's details. */
+export function PassengerAccountForm({
+  account,
+  onSaved,
+  onCancel,
+}: {
+  account?: PassengerAccount;
+  onSaved: (account: PassengerAccount) => void;
+  onCancel?: () => void;
+}) {
+  const [form, setForm] = useState<AccountInput>(() => (account ? fromAccount(account) : BLANK));
+  const [agreed, setAgreed] = useState(!!account);
+  const [error, setError] = useState<string | null>(null);
+  const set = (part: Partial<AccountInput>) => setForm((f) => ({ ...f, ...part }));
+  const setEm = (part: Partial<AccountInput["emergency"]>) => setForm((f) => ({ ...f, emergency: { ...f.emergency, ...part } }));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!agreed) return setError("Please agree to the Data Privacy notice to create your account.");
+    const result = account ? updateAccount(account.id, { ...form, first: account.first, middle: account.middle, last: account.last }) : createAccount(form);
+    if (result.error || !result.account) return setError(result.error ?? "Could not save. Try again.");
+    setError(null);
+    onSaved(result.account);
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
+        <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">Your details</legend>
+        <label>
+          First name <span className="text-red-600">*</span>
+          <input disabled={!!account} autoComplete="given-name" value={form.first} onChange={(e) => set({ first: e.target.value })} />
+        </label>
+        <label>
+          Middle name <span className="text-xs text-slate-500">(optional)</span>
+          <input disabled={!!account} autoComplete="additional-name" value={form.middle} onChange={(e) => set({ middle: e.target.value })} />
+        </label>
+        <label>
+          Last name <span className="text-red-600">*</span>
+          <input disabled={!!account} autoComplete="family-name" value={form.last} onChange={(e) => set({ last: e.target.value })} />
+        </label>
+        <div className="sm:col-span-3 grid gap-3 sm:grid-cols-2">
+          <MobileInput label="Mobile number" value={form.mobile} onChange={(mobile) => set({ mobile })} />
+          <label>
+            Email <span className="text-xs text-slate-500">(optional, for e-tickets)</span>
+            <input type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={(e) => set({ email: e.target.value })} />
+          </label>
+        </div>
+        <p className="text-xs text-slate-500 sm:col-span-3">
+          {account
+            ? "Your name is fixed because your bookings and Discount ID use it. To correct it, ask PITX Customer Service."
+            : "Use your name as it appears on your ID. It goes on your tickets as passenger 1."}
+        </p>
+      </fieldset>
+
+      <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
+        <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">Emergency contact</legend>
+        <label>
+          Full name <span className="text-red-600">*</span>
+          <input value={form.emergency.name} onChange={(e) => setEm({ name: e.target.value })} />
+        </label>
+        <label>
+          Relationship <span className="text-red-600">*</span>
+          <select value={form.emergency.relationship} onChange={(e) => setEm({ relationship: e.target.value })}>
+            <option value="">Select one</option>
+            {RELATIONSHIPS.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+        </label>
+        <MobileInput label="Mobile number" value={form.emergency.mobile} onChange={(mobile) => setEm({ mobile })} />
+        <p className="text-xs text-slate-500 sm:col-span-3">
+          Someone PITX can call if something happens to you during your trip. It isn&apos;t printed on your ticket or shared with the bus company.
+        </p>
+      </fieldset>
+
+      {!account && (
+        <label className="flex items-start gap-2 !text-sm !font-normal !tracking-normal !normal-case !text-slate-800">
+          <input type="checkbox" className="mt-1 !w-auto" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>
+            I agree that PITX keeps these details to book my trips and to reach my emergency contact if needed, under the Data Privacy Act
+            (RA 10173). My emergency contact knows I&apos;m sharing their number.
+          </span>
+        </label>
+      )}
+
+      {error && (
+        <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button className="rounded bg-accent px-5 py-2.5 font-semibold text-white hover:bg-accent-dark">
+          {account ? "Save changes" : "Create account"}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-5 py-2.5 font-semibold text-slate-700 hover:bg-slate-50">
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** Sign in with the mobile number or email of an account (demo: no password yet). */
+export function PassengerSignInForm({ onSignedIn }: { onSignedIn: (account: PassengerAccount) => void }) {
+  const [id, setId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const account = findAccount(id);
+    if (!account) return setError("No account has that mobile number or email. Check it, or create an account.");
+    setError(null);
+    onSignedIn(account);
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3" noValidate>
+      <label>
+        Mobile number or email
+        <input autoComplete="username" placeholder="0917 123 4567 or you@example.com" value={id} onChange={(e) => setId(e.target.value)} />
+      </label>
+      {error && (
+        <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="w-full rounded bg-accent py-2.5 font-semibold text-white hover:bg-accent-dark">Sign in</button>
+    </form>
+  );
+}
+
+/** Create account or sign in, with a switch between the two. */
+export function PassengerAccess({ onReady, intro }: { onReady: (account: PassengerAccount) => void; intro?: string }) {
+  const [mode, setMode] = useState<"create" | "signin">("create");
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm font-semibold" role="tablist">
+        {(["create", "signin"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => setMode(m)}
+            className={`flex-1 rounded-md px-3 py-1.5 ${mode === m ? "bg-white text-brand shadow-sm" : "text-slate-600"}`}
+          >
+            {m === "create" ? "Create account" : "I have an account"}
+          </button>
+        ))}
+      </div>
+      {intro && mode === "create" && <p className="text-sm text-slate-600">{intro}</p>}
+      {mode === "create" ? <PassengerAccountForm onSaved={onReady} /> : <PassengerSignInForm onSignedIn={onReady} />}
+    </div>
+  );
+}
+
+/** Read-only summary of the account, for My Account. */
+export function AccountSummary({ account }: { account: PassengerAccount }) {
+  const rows: [string, string][] = [
+    ["Name", [account.first, account.middle, account.last].filter(Boolean).join(" ")],
+    ["Mobile", showMobile(account.mobile)],
+    ["Email", account.email || "Not set"],
+    ["Emergency contact", `${account.emergency.name} (${account.emergency.relationship})`],
+    ["Emergency mobile", showMobile(account.emergency.mobile)],
+  ];
+  return (
+    <dl className="grid gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm sm:grid-cols-[10rem_1fr]">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-slate-500">{k}</dt>
+          <dd className="font-medium">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

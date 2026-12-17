@@ -11,6 +11,7 @@ Ticketing runs on the **shared PITX project** (`nuezknlzwfkfxlicrgol`) in its ow
 | `supabase/migrations/202611041002_ticketing_passengers.sql` | Passenger accounts and online booking (holds paid at the counter) |
 | `supabase/migrations/202611061000_core_shared_master_data.sql` | JM's `core` layer; adds `operator_id`, `vehicle_id`, `destination_id` links (NOT VALID) |
 | `supabase/migrations/202611061100_ticketing_core_links.sql` | Ticketing on core: link review, plates and operators from core, booking links, seat sync with Trip Scheduling, demo mode |
+| `supabase/migrations/202612171000_ticketing_passenger_accounts.sql` | Passenger account (entry 119): optional email, emergency contact in its own owner-only table, 6-argument `ticketing_register_passenger`, `ticketing_my_account`. **Not applied yet** |
 | [demo_data.sql](demo_data.sql) | Prototype dummy data, every row `is_demo = true`. **Dev only, not a migration.** Turns on `demo_mode` |
 | [link_fix.sql](link_fix.sql) | Hand fixes for unlinked rows, then validating the foreign keys |
 | [for-trip-scheduling.sql](for-trip-scheduling.sql) | Proposal for JM: `request_seats()` and `get_trip_seats()` using links and Ticketing's seats |
@@ -101,13 +102,18 @@ Accounts with `profiles.role = 'ticketing'` (from 0051) are Ticketing Admins too
 
 Passengers are a separate kind of user. They sign up through Auth, register with
 `ticketing_register_passenger(name, contact_no)`, and are kept in `ticketing.passengers`,
-not `members`. They never read the tables; they only call:
+not `members`. From entry 119 they register with
+`ticketing_register_passenger(name, contact_no, email, emergency_name, emergency_relationship, emergency_contact_no)`.
+The emergency contact sits in `ticketing.passenger_emergency_contacts`, readable by the passenger only
+(not by Ticketing staff), and never goes on tickets, passes, manifests or reports. They never read the tables; they only call:
 
 | Function | Who | Does |
 |---|---|---|
 | `ticketing_online_trips(p_date)` | anyone, no sign-in | Bookable trips that day with fares and seats left |
 | `ticketing_trip_seats(p_trip)` | anyone, no sign-in | Seat layout and the seat numbers already taken (no names) |
 | `ticketing_register_passenger(name, contact_no)` | signed in | Creates or updates the passenger's details |
+| `ticketing_register_passenger(name, contact_no, email, emergency_name, emergency_relationship, emergency_contact_no)` | signed in | Same, with email and emergency contact (entry 119). Refuses an emergency number equal to the passenger's |
+| `ticketing_my_account()` | passenger | Own account with the emergency contact |
 | `ticketing_book(p_trip, p_seats)` | passenger | Holds up to `online_max_seats` seats; returns the booking ref, total and hold end |
 | `ticketing_my_bookings()` | passenger | Own bookings only |
 | `ticketing_cancel_booking(p_group)` | passenger | Cancels own unpaid holds |

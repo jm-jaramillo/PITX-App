@@ -20,6 +20,8 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/my-trips", label: "My Trips", roles: ["Passenger"] },
   // Discount ID: requested in the app, checked on site by PITX staff, then the owner books discounted online (entries 117, 118).
   { href: "/discount-id", label: "Discount ID", roles: ["Passenger"] },
+  // Name, mobile, email and emergency contact, filled in on every booking (entry 119).
+  { href: "/account", label: "My Account", roles: ["Passenger"] },
   { href: "/id-review", label: "Discount ID Check", roles: ["PITX Admin", "PITX Cashier"] },
   { href: "/pos", label: "Onsite Ticketing", roles: ["Teller"] },
   // The teller's own sold seats, to refund, reprint or move (entry 103).
