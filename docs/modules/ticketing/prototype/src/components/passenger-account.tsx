@@ -187,27 +187,48 @@ export function PassengerSignInForm({ onSignedIn }: { onSignedIn: (account: Pass
   );
 }
 
-/** Create account or sign in, with a switch between the two. */
-export function PassengerAccess({ onReady, intro }: { onReady: (account: PassengerAccount) => void; intro?: string }) {
-  const [mode, setMode] = useState<"create" | "signin">("create");
+/**
+ * The passenger's opening screen (entry 120): sign in first, then Create account and Continue
+ * as guest as buttons below it. Create account opens the entry 119 form.
+ */
+export function PassengerAccess({ onReady, onGuest }: { onReady: (account: PassengerAccount) => void; onGuest?: () => void }) {
+  const [mode, setMode] = useState<"signin" | "create">("signin");
+  if (mode === "create") {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold">Create your account</h2>
+          <p className="text-sm text-slate-600">Create it once. Your details and emergency contact fill in every booking after that.</p>
+        </div>
+        <PassengerAccountForm onSaved={onReady} onCancel={() => setMode("signin")} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm font-semibold" role="tablist">
-        {(["create", "signin"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="tab"
-            aria-selected={mode === m}
-            onClick={() => setMode(m)}
-            className={`flex-1 rounded-md px-3 py-1.5 ${mode === m ? "bg-white text-brand shadow-sm" : "text-slate-600"}`}
-          >
-            {m === "create" ? "Create account" : "I have an account"}
-          </button>
-        ))}
+      <div>
+        <h2 className="text-xl font-semibold">Sign in to book</h2>
+        <p className="text-sm text-slate-600">Use the mobile number or email of your PITX passenger account.</p>
       </div>
-      {intro && mode === "create" && <p className="text-sm text-slate-600">{intro}</p>}
-      {mode === "create" ? <PassengerAccountForm onSaved={onReady} /> : <PassengerSignInForm onSignedIn={onReady} />}
+      <PassengerSignInForm onSignedIn={onReady} />
+      <div className="flex items-center gap-3 text-xs text-slate-400" aria-hidden>
+        <span className="h-px flex-1 bg-slate-200" />
+        or
+        <span className="h-px flex-1 bg-slate-200" />
+      </div>
+      <button
+        type="button"
+        onClick={() => setMode("create")}
+        className="w-full rounded border-2 border-brand py-2.5 font-semibold text-brand hover:bg-brand-tint"
+      >
+        Create account
+      </button>
+      {onGuest && (
+        <button type="button" onClick={onGuest} className="w-full rounded border border-slate-300 bg-white px-3 py-2.5 text-left hover:bg-slate-50">
+          <span className="block text-center font-semibold text-slate-800">Continue as guest</span>
+          <span className="block text-center text-xs text-slate-500">Book without an account. Regular fares only, no discounts or saved details.</span>
+        </button>
+      )}
     </div>
   );
 }

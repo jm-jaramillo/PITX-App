@@ -407,8 +407,9 @@ export function unitChangeImpact(data: Db, trip: Trip, busId: string): { kept: n
 }
 
 /**
- * Seats are sold by count, not picked (entry 115). Until the plate is set a trip sells as the
- * smallest provincial bus; a bigger bus opens the extra seats once its plate is set.
+ * Until the plate is set a trip sells as the smallest provincial bus (entry 115); a bigger bus
+ * opens the extra seats once its plate is set. The counter sells by count; online passengers
+ * pick a seat on this 36-seat plan until the bus is set (entry 120).
  */
 export const BASE_SEATS = 36;
 
@@ -1058,6 +1059,7 @@ export function bookOnline(input: OnlineInput, today: string): { tickets?: Ticke
     bookedBy: session.name,
     tripId: trip.id,
     seatNo: p.seatNo,
+    seatPicked: true, // Picked on the seat map (entry 120)
     passengerName: p.passengerName.trim(),
     contactNo: p.contactNo.trim() || undefined,
     email: p.email.trim() || undefined,
@@ -1783,7 +1785,8 @@ export function moveTicket(id: string, tripId: string, seatNo: number, reason: s
   const detail = `${ticket.ticketNo}: ${fromTrip.tripNo} seat ${ticket.seatNo} to ${toTrip.tripNo} seat ${seatNo}. ${reason.trim()}`;
   commit({
     ...current,
-    tickets: current.tickets.map((t) => (t.id === id ? { ...t, tripId, seatNo } : t)),
+    // A moved passenger takes the number given here, not the seat they picked online (entry 120).
+    tickets: current.tickets.map((t) => (t.id === id ? { ...t, tripId, seatNo, seatPicked: false } : t)),
     audit: [...current.audit, entry(current, action, detail, { ticketId: id, tripId })],
   });
   return null;
@@ -1852,7 +1855,7 @@ export function validateTicket(code: string, today: string): ValidationResult {
   });
   // Discounted fares: the gate still sees the ID in person (RA 11314 Sec. 5, entry 117).
   const idCheck = boarded.fareType !== "Adult" ? ` ${boarded.fareType} fare: check the ID${boarded.idNo ? ` ending ${boarded.idNo.slice(-4)}` : ""}.` : "";
-  return { ok: true, message: `Valid. Pax No. ${boarded.seatNo}, boarding at bay ${trip.bay || "-"}.${idCheck}`, ticket: boarded };
+  return { ok: true, message: `Valid. ${boarded.seatPicked ? "Seat" : "Pax No."} ${boarded.seatNo}, boarding at bay ${trip.bay || "-"}.${idCheck}`, ticket: boarded };
 }
 
 export function setBoarded(id: string, boarded: boolean) {
@@ -2368,7 +2371,7 @@ const checksIds = (role?: string) => role === "PITX Admin" || role === "PITX Cas
 
 /** The signed-in passenger's latest request, if any. */
 export function myDiscountId(data: Db): DiscountApplication | undefined {
-  const account = data.session?.role === "Passenger" ? data.session.name : undefined;
+  const account = data.session?.role === "Passenger" && !data.session.guest ? data.session.name : undefined;
   if (!account) return undefined;
   return (data.discountIds ?? []).filter((a) => a.account === account).at(-1);
 }
@@ -2385,6 +2388,8 @@ const sameName = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLower
 function discountProblem(data: Db, passengers: PassengerInput[], tripDate: string): string | null {
   const discounted = passengers.filter((p) => p.fareType !== "Adult");
   if (discounted.length === 0) return null;
+  // Guests book regular fares only (entry 120).
+  if (data.session?.guest) return "Guests pay the regular fare. Create an account and verify your ID for discounts, or get the discount at the ticket booth.";
   const app = verifiedDiscount(data, tripDate);
   if (!app) return "Online discounts need your ID checked by PITX on site first. Or get the discount at the ticket booth.";
   if (discounted.length > 1) return "Only the account owner gets the discount online. Companions pay the regular fare.";
@@ -2404,6 +2409,7 @@ export function requestDiscountId(input: DiscountInput): { code?: string; error?
   const current = load();
   const session = current.session;
   if (session?.role !== "Passenger") return { error: "Sign in as a passenger to request." };
+  if (session.guest) return { error: "Create an account first. Guests can't get online discounts." };
   const fullName = input.fullName.replace(/\s+/g, " ").trim();
   if (fullName.split(" ").length < 2) return { error: "Enter your full name as on the ID." };
   const taken = new Set((current.discountIds ?? []).map((a) => a.code));

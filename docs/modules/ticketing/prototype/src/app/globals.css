@@ -110,6 +110,12 @@
   body {
     background: #fff;
   }
+  /* Boarding pass on paper: 95 mm wide, 2.17 times as tall (206 mm), one per page (entry 120). */
+  .boarding-pass {
+    width: 95mm !important;
+    margin: 0 auto;
+    break-inside: avoid;
+  }
 }
 
 /* Page titles stay under the top bar while the page scrolls (entry 52). The band reaches the

@@ -112,7 +112,7 @@ export default function ManifestPage() {
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Pax No.</th>
+                  <th className="px-3 py-2">Seat / Pax No.</th>
                   <th className="px-3 py-2">Passenger</th>
                   <th className="px-3 py-2">Ticket No.</th>
                   <th className="px-3 py-2">Passenger type</th>
@@ -124,7 +124,7 @@ export default function ManifestPage() {
               <tbody>
                 {tickets.map((t) => (
                   <tr key={t.id} className="border-t border-slate-100">
-                    <td className="px-3 py-2">{t.seatNo}</td>
+                    <td className="px-3 py-2">{t.seatPicked ? `Seat ${t.seatNo}` : t.seatNo}</td>
                     <td className="px-3 py-2">{t.passengerName}</td>
                     <td className="px-3 py-2 font-mono text-xs">
                       <Link className="text-brand underline" href={ticketHref(t.id)}>

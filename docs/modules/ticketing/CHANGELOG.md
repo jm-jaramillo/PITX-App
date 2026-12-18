@@ -27,9 +27,12 @@ newest first. Migrations are listed with the entry that added them.
 | Users | PITX Admin, PITX Cashier, Operator Admin, Teller, Passenger (9 Nov review, entry 18) |
 | Ticket status | Reserved (paid), Boarded, Voided. Picked but unpaid seats are held, not sold (entry 18) |
 | Seat layouts | The 8 diagrams in "PTX. OPS. Seat Configuration" (2026-10-27), the same ones Trip Scheduling uses |
-| Seat selection | None (entry 115). Free seating, sold by count: 36 seats until the plate is set, then the bus's own seat count |
+| Seat selection | Online: the passenger picks seats on the seat map (entry 120, reversing 115 online). Counter: sold by count (entry 115). 36 seats until the plate is set, then the bus's own seat count |
 | Online discounts | Account owner only, after PITX staff check their ID on site, no ID stored (entries 117, 118). Companions pay regular. Booth still honors any valid ID |
 | Passenger accounts | Passengers create an account (name as on the ID, mobile, optional email, emergency contact) and sign in to book. The account fills in every booking. Emergency contact is for the passenger only, never on tickets or manifests (entry 119) |
+| Opening screen and guests | Passenger sign-in first, with Create account and Continue as guest below. Guests book regular fares only, no Discount ID or My Account (entry 120) |
+| Who's travelling | The account holder picks Including me (passenger 1, own name locked, own discount can apply) or Others only (not on the booking, no owner discount). No default (entry 120) |
+| Boarding pass shape | Portrait, 2.17 tall for 1 wide, name in proper case; the invoice sits in its own card under it (entry 120) |
 | Database | The shared PITX project, `ticketing` schema linked to JM's `core` layer (entry 9, replacing entry 6's separate project). See [database/](database/) |
 | Source of truth for operators, plates, destinations | `core`. Ticketing keeps only ticket code, PTU/TIN, bus type and fares |
 | Demo data | Dev only, and hidden everywhere unless `settings.demo_mode` is on |
@@ -39,6 +42,63 @@ Still to agree with the other owners: the trip feed functions, the new `teller` 
 sections 2 and 3).
 
 ---
+
+## 120 · Sign-in first, guest booking, seat selection back, who's travelling, 2.17 boarding pass (18 Dec)
+
+Asked: "i need the default screen is sign in, w option to continue as guest but they wont get discount et al. dont capslock name in boarding pass. make its ratio 2.17:1 (2.17 vertical), make the opening screen login already, then the signup is a button below. bring back the seat selection, maybe me is not default booker (acct holder), w options to select including myself or others. if myself, fix my name, if others exclude me."
+
+| Where | Before | Now |
+|---|---|---|
+| Opening screen | Staff sign-in with a role picker. Passenger showed Create account and sign-in tabs | **Sign in to book** (mobile or email). Below it: **Create account** (opens the entry 119 form) and **Continue as guest**. Staff use the small **PITX or bus company staff** link |
+| On the site (View as Passenger) | Create your passenger account | The same sign-in screen, with the guest option |
+| Guest | Not possible | Books at the regular fare. **Discount ID** and **My Account** are hidden from the menu. opening them asks to sign in or create an account |
+| Book a Trip, step 1 (account holder) | Passenger 1 was always the holder | **Who's travelling: Including me / Others only**, no default. Picking a destination before choosing asks for it first |
+| Seats | No seat map (entry 115): seats held by count, free seating | **Seat map is back online** (step 3). Pick one seat per passenger, held with the seat-hold timer. Trips without a plate show the 36-seat plan with a "Bus to follow" note |
+| Passengers step | Names typed per passenger | **Including me:** passenger 1 is the holder's account name, locked. the verified discount can apply to them only. **Others only:** every name typed, no discounts, and the holder's own name is refused |
+| Boarding pass | Name in all caps. about 9 by 20 with the invoice inside | **Name as typed, proper case.** Pass is **2.17 tall for 1 wide** (screen and print). The invoice moved to its own card under the pass |
+| Pass, manifest, scan, reports | Pax No. | **Seat** for a seat picked online, **Pax No.** for a counter sale. Manifest and report column: Seat / Pax No. |
+
+### What this reverses from entry 115
+
+| Entry 115 | Now |
+|---|---|
+| No seat map online | Seat map back online |
+| Online bar was Route, Trip, Passengers, Payment | Route, Trip, **Seats**, Passengers, Payment |
+| Online: seats held by count, "free seating" | Online: seats picked and held one by one |
+| Kept from 115 | Counter (POS) still sells by count. 36 seats until the plate is set. Smaller bus renumbers. Transfer trip gives the next open number. Seniors and PWDs rows 1 and 2 stay dropped |
+
+### Rules
+- **Guest:** regular fares only (also checked when paying). Contact and an **emergency contact** are typed at booking. The emergency contact must differ from the guest's own mobile.
+- **Guest trips** stay in this browser. **My Trips** has a Find trip box: booking ref plus the mobile used. A new guest starts with no trips shown.
+- **Others only:** the holder still books, pays and is the contact. They are not a passenger and get no owner discount.
+- **Seat on a no-plate trip:** the number stays when the bus is set. On a bigger bus its spot on the plan may differ. A transferred ticket goes back to a Pax No.
+- **Boarding pass size:** exactly 2.17 from 350 px wide (desktop, tablets, most phones) and in print (95 mm by 206 mm). On a phone narrower than that the pass grows a little taller so the text stays readable. The QR shrinks with the card (164 px max) and stays well above scanning size.
+
+### Privacy
+- A guest's emergency contact is kept by booking ref under its own browser key, never on the tickets, so it can't reach passes, manifests, reports or exports. Same rule as entry 119.
+
+### Checks
+Checked in the browser (demo data, localhost):
+
+| Check | Result |
+|---|---|
+| Opening screen | Sign in, Create account, Continue as guest, staff link |
+| Guest menu and discounts | Discount ID and My Account hidden. Student, Senior, PWD locked ("Account only"). /discount-id asks to sign in |
+| Guest booking, 2 passengers, Bicol Isarog 6:00 PM | Seats 6 and 9 picked with the timer. emergency mobile same as own refused. paid with the demo e-wallet, PX-113523 |
+| Pass | "Ana Santos", "Ben dela Cruz" as typed. Seat 6 and 9. ratio 2.170 at 350 px |
+| Guest emergency contact | Stored under the guest key by PX-113523. not on the tickets |
+| Guest My Trips | New guest sees 0. wrong mobile refused. ref plus right mobile shows both tickets |
+| Holder, no choice yet | Picking a destination asks Including me or Others only |
+| Others only, 1 passenger, no-plate trip | 36-seat plan with Bus to follow. own name refused. "Maria Dela Cruz" booked, Seat 6 |
+| Including me, 2 passengers | Passenger 1 "Juan Dela Cruz" locked, Seat 7 · You. Back reopens the seat map with seats still held |
+
+- Typecheck (only Next's own LayoutProps note) and lint pass. Database tests not rerun (no SQL change).
+
+### Open
+- **Real sign-in: SMS OTP.** The demo has no password or code because we don't fake auth. The real sign-in should be passwordless SMS OTP on the mobile, checked at signup and at each sign-in, using Supabase Auth (phone) with an SMS provider. Cost per SMS to confirm.
+- **Priority rows** (seniors and PWDs in rows 1 and 2) were not brought back with the seat map. Bring back?
+- **Counter seat map:** the counter still sells by count. Seat picking at the booth too?
+- **Guests in the database:** guest bookings need a place in `ticketing` (no `auth.uid()`), and where their emergency contact is kept. Not in a migration yet.
 
 ## 119 · Passenger account with emergency contact (17 Dec)
 

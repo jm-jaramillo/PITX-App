@@ -14,7 +14,7 @@ import { SAMPLE_OPERATORS } from "@/lib/operator-routes";
 import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } from "@/lib/portal";
 import { BoardSlicer } from "@/components/board-slicer";
 import { PassengerAccess } from "@/components/passenger-account";
-import { accountName, useAccounts } from "@/lib/accounts";
+import { accountName, clearGuestRefs, useAccounts } from "@/lib/accounts";
 import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
 import {
   applyCompanyLogos,
@@ -40,6 +40,9 @@ import PITX_ICONS from "@/lib/pitx-icons.json";
 
 // Same sidebar icons as Trip Scheduling and TOS (docs/shared/platform.js ICONS).
 type IconName = keyof typeof PITX_ICONS;
+/** Pages a guest passenger doesn't get (entry 120): no account, so no discount ID or saved details. */
+const GUEST_HIDDEN = ["/discount-id", "/account"];
+
 const NAV_ICONS: Record<string, IconName> = {
   "/": "overview",
   "/book": "bus",
@@ -231,8 +234,16 @@ function ViewAs({ db, session, user }: { db: Db; session: Session; user: PortalU
   );
 }
 
+/** A passenger without an account (entry 120): regular fares, nothing saved but this browser's trips. */
+function guestSession(base?: Session): Session {
+  clearGuestRefs();
+  return { ...base, name: "Guest", role: "Passenger", passengerId: undefined, guest: true };
+}
+
 function SignIn() {
   const db = useDb();
+  // The opening screen is the passenger sign-in (entry 120). Staff open their sign-in from the link below it.
+  const [staff, setStaff] = useState(false);
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role>("Teller");
   const needsCounter = sells(role);
@@ -262,29 +273,25 @@ function SignIn() {
         <p className="text-lg font-semibold text-white">Centralized Ticketing System</p>
       </div>
       <div className="flex items-center justify-center p-6">
-        {/* Passengers create an account once, then sign in to book (entry 119). */}
-        {role === "Passenger" ? (
+        {/* Passengers sign in first; Create account and Continue as guest sit below (entries 119 and 120). */}
+        {!staff ? (
           <div className="w-full max-w-2xl space-y-4">
-            <h1 className="text-2xl font-semibold">Passenger account</h1>
             <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
-              Demo sign-in: no password yet, so this doesn&apos;t protect anything. Accounts are saved in this browser only.
+              Demo sign-in: no password or SMS code yet, so this doesn&apos;t protect anything. Accounts are saved in this browser only.
             </p>
-            <label className="block max-w-sm">
-              Role
-              <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                {ROLES.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </label>
             <PassengerAccess
-              intro="Create your account once. Your details and emergency contact fill in every booking after that."
               onReady={(a) => signIn({ name: accountName(a), role: "Passenger", passengerId: a.id })}
+              onGuest={() => signIn(guestSession())}
             />
+            <p className="border-t border-slate-200 pt-3 text-center text-sm">
+              <button type="button" className="text-slate-500 underline hover:text-brand" onClick={() => setStaff(true)}>
+                PITX or bus company staff
+              </button>
+            </p>
           </div>
         ) : (
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
-          <h1 className="text-2xl font-semibold">Sign in</h1>
+          <h1 className="text-2xl font-semibold">Staff sign in</h1>
           <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
             Demo sign-in: no password yet, so this doesn&apos;t protect anything.
           </p>
@@ -297,7 +304,7 @@ function SignIn() {
           <label>
             Role
             <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              {ROLES.map((r) => (
+              {ROLES.filter((r) => r !== "Passenger").map((r) => (
                 <option key={r}>{r}</option>
               ))}
             </select>
@@ -345,6 +352,11 @@ function SignIn() {
             </label>
           )}
           <button className="w-full rounded bg-accent py-2.5 font-semibold text-white hover:bg-accent-dark">Sign in</button>
+          <p className="text-center text-sm">
+            <button type="button" className="text-slate-500 underline hover:text-brand" onClick={() => setStaff(false)}>
+              Passenger sign in
+            </button>
+          </p>
         </form>
         )}
       </div>
@@ -455,10 +467,13 @@ function Shell({ children }: { children: ReactNode }) {
 
   const avatar = initials(session.name);
   // Passenger pages need an account (entry 119), except the Ticket Availability board.
+  // A guest (entry 120) books without one, but has no Discount ID or My Account.
   const needsAccount =
     session.role === "Passenger" &&
+    !session.guest &&
     !accounts.some((a) => a.id === session.passengerId) &&
     !pathname.startsWith("/availability");
+  const guestBlocked = !!session.guest && (pathname.startsWith("/discount-id") || pathname.startsWith("/account"));
   /** Live (Trip Scheduling) or demo data for this browser (entry 96). */
   function chooseData(choice: "pitx" | "sample") {
     setDataChoice(choice);
@@ -514,7 +529,7 @@ function Shell({ children }: { children: ReactNode }) {
               All modules
             </a>
           )}
-          {NAV.filter((item) => item.roles.includes(session.role)).map((item) => {
+          {NAV.filter((item) => item.roles.includes(session.role) && !(session.guest && GUEST_HIDDEN.includes(item.href))).map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return (
               <Fragment key={item.href}>
@@ -622,14 +637,28 @@ function Shell({ children }: { children: ReactNode }) {
             </div>
           )}
           {needsAccount ? (
-            // A Passenger books only with an account (entry 119). On the site, a portal user
-            // switching to Passenger lands here too. The availability board stays open.
+            // The passenger sign-in (entry 120): on the site, View as Passenger lands here too.
+            // The availability board stays open.
             <div className="mx-auto max-w-2xl space-y-4">
-              <h1 className="text-2xl font-semibold">Create your passenger account</h1>
               <PassengerAccess
-                intro="Create your account once to book trips. Your details and emergency contact fill in every booking after that."
-                onReady={(a) => signIn({ ...session, name: accountName(a), passengerId: a.id })}
+                onReady={(a) => signIn({ ...session, name: accountName(a), passengerId: a.id, guest: undefined })}
+                onGuest={() => signIn(guestSession(session))}
               />
+            </div>
+          ) : guestBlocked ? (
+            <div className="mx-auto max-w-xl space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+              <h1 className="text-xl font-semibold">Create an account for this</h1>
+              <p className="text-sm text-slate-600">
+                Guests book at the regular fare, and nothing is saved for next time. Create an account to verify a student, senior or PWD ID
+                for online discounts, and to keep your details.
+              </p>
+              <button
+                type="button"
+                className="rounded bg-accent px-5 py-2.5 font-semibold text-white hover:bg-accent-dark"
+                onClick={() => signIn({ ...session, name: "Passenger", guest: undefined })}
+              >
+                Sign in or create account
+              </button>
             </div>
           ) : session.role === "Teller" && !onShift ? (
             <ShiftGate db={db} />

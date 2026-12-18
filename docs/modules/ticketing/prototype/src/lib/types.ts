@@ -209,6 +209,7 @@ export interface Ticket {
   staffIdNo?: string; // The person on shift at that teller (entry 99)
   staffName?: string;
   seatNo: number;
+  seatPicked?: boolean; // Seat picked on the seat map online (entry 120). Else a passenger number (Pax No.)
   passengerName: string;
   // Personal details: keep these and idNo off printed passes, manifests and exports.
   contactNo?: string;
@@ -426,6 +427,7 @@ export interface Session {
   companyId?: string; // Set for operator staff, who only see their own company
   account?: string; // The portal sign-in behind this session (entry 78), e.g. genesis.ops viewing as its teller
   passengerId?: string; // Passenger account (accounts.ts, entry 119)
+  guest?: boolean; // Passenger booking without an account (entry 120): regular fares only
 }
 
 export interface AuditEntry {

@@ -149,3 +149,53 @@ export function findAccount(mobileOrEmail: string): PassengerAccount | undefined
   const mobile = nationalMobile(text);
   return read().find((a) => a.mobile === mobile);
 }
+
+// Guest bookings (entry 120): no account, so the emergency contact is typed at booking and kept
+// by booking ref, under its own key, never on the tickets. Same privacy rule as accounts.
+const GUEST_KEY = "pitx-ticketing-guest-emergency";
+// Booking refs this guest found or made, this browser tab only.
+const GUEST_REFS = "pitx-ticketing-guest-refs";
+
+/** What's wrong with a guest's emergency contact, or null. */
+export function emergencyProblem(e: EmergencyContact, ownMobile: string): string | null {
+  const name = e.name.trim();
+  const mobile = nationalMobile(e.mobile);
+  if (!name) return "Enter your emergency contact's name.";
+  if (!e.relationship) return "Pick how your emergency contact is related to you.";
+  if (!MOBILE.test(mobile)) return "Enter your emergency contact's mobile number like 917 123 4567.";
+  if (mobile === nationalMobile(ownMobile)) return "Your emergency contact needs a different mobile number from yours.";
+  return null;
+}
+
+export function saveGuestEmergency(bookingRef: string, e: EmergencyContact) {
+  try {
+    const all = JSON.parse(localStorage.getItem(GUEST_KEY) ?? "{}") as Record<string, EmergencyContact>;
+    all[bookingRef] = { name: e.name.trim(), relationship: e.relationship, mobile: nationalMobile(e.mobile) };
+    localStorage.setItem(GUEST_KEY, JSON.stringify(all));
+  } catch {
+    // Storage full or blocked: the booking still goes through.
+  }
+}
+
+export function guestRefs(): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(GUEST_REFS) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+export function addGuestRef(ref: string): string[] {
+  const next = [...new Set([...guestRefs(), ref])];
+  try {
+    sessionStorage.setItem(GUEST_REFS, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+/** A new guest starts with no found bookings. */
+export function clearGuestRefs() {
+  try {
+    sessionStorage.removeItem(GUEST_REFS);
+  } catch {}
+}

@@ -4,13 +4,26 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { dismissAlert, seenAlerts, tripAlerts } from "@/lib/trip-alerts";
-import { accountById, showMobile, useAccounts } from "@/lib/accounts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  accountById,
+  accountName,
+  addGuestRef,
+  emergencyProblem,
+  guestRefs,
+  RELATIONSHIPS,
+  saveGuestEmergency,
+  showMobile,
+  useAccounts,
+  type EmergencyContact,
+} from "@/lib/accounts";
+import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
+import { getLayout } from "@/lib/seat-layouts";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CompanyLogo, CompanyMark } from "@/components/company-logo";
 import { BusIcon, CalendarIcon, PassengerIcon, PASSENGER_TONE, PinIcon } from "@/components/icons";
 import { PageTitle } from "@/components/page-title";
 import { InfoTip } from "@/components/info-tip";
-import { peso, properCase, todayManila } from "@/lib/format";
+import { peso, properCase, seatLabel, todayManila } from "@/lib/format";
 import { groupHref, ticketHref } from "@/lib/paths";
 import { provinceOf, regionOf, REGIONS, type Region } from "@/lib/places";
 import { boothServes, floorShort } from "@/lib/booths";
@@ -23,13 +36,16 @@ import {
   reserveOnline,
   reservePayBy,
   computeFare,
-  holdSeats,
+  BASE_SEATS,
+  heldByOthers,
+  holdSeat,
   myHolds,
   passengerCancelPlan,
   releaseSeats,
   sellingBlock,
   sellingClosed,
   seatCapacity,
+  takenSeats,
   ticketAvailability,
   tripCompanyId,
   tripSeating,
@@ -51,8 +67,8 @@ import { FARE_TYPES, type Db, type FareType, type Reservation, type Trip } from 
 // seat hold minutes), so nobody else can take them meanwhile.
 
 const STEPS = ["Route", "Trip", "Seats", "Passengers", "Payment"] as const;
-/** Steps shown in the bar. Seats (2) is skipped: no seat picking since entry 115. */
-const SHOWN_STEPS = [0, 1, 3, 4];
+/** Steps shown in the bar. Seats is back online (entry 120); it was skipped in entry 115. */
+const SHOWN_STEPS = [0, 1, 2, 3, 4];
 const DAYS_AHEAD = 31; // book up to a month ahead
 // How many seats one booking can take (demo cap, like the bus lines' online booking limits).
 const MAX_SEATS = 10;
@@ -137,15 +153,24 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   // Passenger types first (entry 43), so seats in rows 1 and 2 go to seniors and PWDs.
   const [counts, setCounts] = useState<Record<FareType, number>>({ Adult: 1, Student: 0, Senior: 0, PWD: 0 });
   const count = FARE_TYPES.reduce((sum, f) => sum + counts[f], 0);
-  // Online discounts: the verified account owner only, one seat (entry 117).
-  const owned = verifiedDiscount(db, date);
-  const canDiscount = (f: FareType) => f === "Adult" || owned?.fareType === f;
+  // A guest (entry 120) books without an account: regular fares only, details typed each time.
+  const guest = !!db.session?.guest;
+  // Who's travelling (entry 120): the account holder picks "me" (passenger 1, their own name)
+  // or "others" (not on the booking, no owner discount). No default.
+  const [travel, setTravel] = useState<"" | "me" | "others">("");
+  // Online discounts: the verified account owner only, one seat (entry 117), and only when travelling.
+  const owned = guest ? undefined : verifiedDiscount(db, date);
+  const canDiscount = (f: FareType) => f === "Adult" || (travel !== "others" && owned?.fareType === f);
   const [tripId, setTripId] = useState("");
+  // Seats picked on the seat map, in the order picked (entry 120). Passenger 1 gets the first.
+  const [picked, setPicked] = useState<number[]>([]);
   const [passengers, setPassengers] = useState<PassengerInput[]>([]);
   // Contact details from the passenger's last booking, like a saved profile.
   // The passenger's account fills these in first (entry 119), then the last booking.
   const account = useAccounts().find((a) => a.id === db.session?.passengerId);
   const [contact, setContact] = useState(() => {
+    // A guest starts blank: other guests on this browser share the "Guest" name (entry 120).
+    if (db.session?.guest) return { mobile: "", email: "", address: "" };
     const last = db.tickets.filter((t) => t.bookedBy === db.session?.name && t.contactNo).at(-1);
     const me = accountById(db.session?.passengerId);
     if (me) return { mobile: me.mobile, email: me.email, address: last?.address ?? "" };
@@ -153,6 +178,10 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     // Shown after the +63 prefix (entry 54): "0917..." becomes "917...".
     return { mobile: nationalMobile(last?.contactNo ?? ""), email, address: last?.address ?? "" };
   });
+  // A guest types the emergency contact at booking (entry 120). Kept off the tickets.
+  const [guestEm, setGuestEm] = useState<EmergencyContact>({ name: "", relationship: "", mobile: "" });
+  // Booking refs a guest made or found in this tab (entry 120), for My Trips.
+  const [foundRefs, setFoundRefs] = useState<string[]>(() => (typeof window !== "undefined" && db.session?.guest ? guestRefs() : []));
   // Names split like an ID (entry 54): first, middle, last per seat.
   const [names, setNames] = useState<Record<number, Name>>({});
   // Search bar pickers (entry 54): the calendar or the passenger counts, opened under the bar.
@@ -266,7 +295,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   const recent = [
     ...new Set(
       db.tickets
-        .filter((t) => t.bookedBy === db.session?.name && t.source === "Online")
+        .filter((t) => !guest && t.bookedBy === db.session?.name && t.source === "Online")
         .reverse()
         .map((t) => placeOf(routeOf(db.trips.find((x) => x.id === t.tripId)?.routeId ?? "")?.description)),
     ),
@@ -301,7 +330,13 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   const reserveProblem = trip ? reserveBlock(db, trip, now) : null;
   const payByText = trip ? clockText(reservePayBy(db, trip, now)) : "";
   const secondsLeft = holdUntil ? Math.max(0, Math.floor((Date.parse(holdUntil) - now) / 1000)) : 0;
-  const holdExpired = passengers.length > 0 && step >= 2 && !holdUntil;
+  const holdExpired = picked.length > 0 && step >= 2 && !holdUntil;
+  // The seat map: the bus's own, or the 36-seat plan until the plate is set (entries 115 and 120).
+  const seating = trip ? tripSeating(db, trip) : null;
+  const seatPlan = seating?.layout ?? getLayout(String(BASE_SEATS));
+  const seatList = picked.slice().sort((a, b) => a - b);
+  // The holder picked who's travelling (entry 120). Guests and staff don't have to.
+  const needsTravel = !guest && !!account && !travel;
 
   const insurance = db.settings.insurancePrice;
   const regular = route ? computeFare(route, "Adult") : 0;
@@ -319,6 +354,12 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   }
 
   function pickPlace(place: string) {
+    if (needsTravel) {
+      setPanel("pax");
+      setSearchNote("First choose who's travelling: Including me, or Others only.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     setDestination(place);
     setWhen("Any time");
     // The bus company filter carries over; the passenger can still pick All operators.
@@ -359,29 +400,59 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   function changeTrip(next: string) {
     if (tripId) releaseSeats(tripId);
     setTripId(next);
+    setPicked([]);
     setPassengers([]);
     setError(null);
   }
 
-  /**
-   * Choosing a trip holds as many seats as passengers (entry 115: no seat map), so nobody
-   * else can take them until paid or the hold runs out, then goes straight to Passengers.
-   */
+  /** Closes the seat pop-up and lets go of the seats picked in it. */
+  function closeSeats() {
+    changeTrip("");
+    setStep(1);
+  }
+
+  /** Choosing a trip opens its seat map (entry 120, back from entry 115). */
   function chooseTrip(id: string) {
     if (tripId && tripId !== id) releaseSeats(tripId);
     setTripId(id);
+    setPicked([]);
+    setPassengers([]);
+    go(2);
+  }
+
+  /** Picking a seat holds it (seat hold minutes); tapping it again lets it go. */
+  function toggleSeat(seatNo: number) {
     setError(null);
-    const result = holdSeats(id, count);
-    if (result.error || !result.seatNos) {
-      setPassengers([]);
-      return setError(result.error ?? "Could not hold the seats. Try again.");
+    if (picked.includes(seatNo)) {
+      releaseSeats(tripId, [seatNo]);
+      setPicked((current) => current.filter((n) => n !== seatNo));
+      return;
     }
+    if (picked.length >= count) {
+      return setError(`You're booking for ${count} passenger${count === 1 ? "" : "s"}. Tap a picked seat to let it go, or go back to Route to add a passenger.`);
+    }
+    const problem = holdSeat(tripId, seatNo);
+    if (problem) return setError(problem);
+    setPicked((current) => [...current, seatNo]);
+  }
+
+  /** The holder's own name, as on their account (entry 120). */
+  const myName = (): Name => (account ? { first: account.first, middle: account.middle, last: account.last } : splitName(db.session?.name ?? ""));
+
+  /**
+   * Seats picked: one passenger per seat, in the order picked. With "Including me" passenger 1
+   * is the holder, named as on the account and locked (entry 120).
+   */
+  function confirmSeats() {
     const types = ORDER.flatMap((f) => Array.from({ length: counts[f] }, () => f));
+    const blank = { first: "", middle: "", last: "" };
     const nextNames: Record<number, Name> = {};
-    const list = result.seatNos.map((seatNo, i) => {
-      // Passenger 1 is the account owner: their account name, or the name on the verified ID.
-      const mine = account ? { first: account.first, middle: account.middle, last: account.last } : splitName(db.session?.name ?? "");
-      const name = i === 0 ? (types[0] !== "Adult" && owned ? splitName(owned.fullName) : mine) : { first: "", middle: "", last: "" };
+    const list = picked.map((seatNo, i) => {
+      const me = i === 0 && travel === "me";
+      const kept = names[seatNo];
+      // A name typed before stays, except the holder's own name on a seat that isn't passenger 1.
+      const keep = kept && !(account && !me && fullName(kept) === accountName(account)) ? kept : blank;
+      const name = me ? myName() : keep;
       nextNames[seatNo] = name;
       return { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType: types[i] ?? "Adult", idNo: "" };
     });
@@ -390,16 +461,17 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     go(3);
   }
 
-  /** Changes a passenger's type, keeping the counts in step 1 in line. Front rows stay senior or PWD. */
+  /** Changes a passenger's type, keeping the counts in step 1 in line. */
   function changeType(p: PassengerInput, f: FareType) {
     setCounts((c) => ({ ...c, [p.fareType]: Math.max(0, c[p.fareType] - 1), [f]: c[f] + 1 }));
     edit(p.seatNo, { fareType: f, idNo: "" });
-    // The discounted passenger is the account owner, named as on the verified ID.
-    if (f !== "Adult" && owned) {
-      const name = splitName(owned.fullName);
-      setNames((n) => ({ ...n, [p.seatNo]: name }));
-      edit(p.seatNo, { passengerName: fullName(name) });
-    }
+  }
+
+  /** Who's travelling (entry 120). Others only: no owner discount, so every seat is regular. */
+  function chooseTravel(next: "me" | "others") {
+    setTravel(next);
+    setSearchNote("");
+    if (next === "others") setCounts({ Adult: count, Student: 0, Senior: 0, PWD: 0 });
   }
 
   function edit(seatNo: number, changes: Partial<PassengerInput>) {
@@ -410,9 +482,14 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     for (const p of passengers) {
       const n = names[p.seatNo];
       if (!n?.first.trim() || !n?.last.trim()) return `Enter the first and last name of passenger ${passengers.indexOf(p) + 1}.`;
+      // Others only: the holder isn't on this booking (entry 120).
+      if (travel === "others" && account && sameName(fullName(n), accountName(account))) {
+        return `You picked Others only, so you're not on this booking. Change passenger ${passengers.indexOf(p) + 1}, or go back and pick Including me.`;
+      }
     }
     if (!/^9\d{9}$/.test(nationalMobile(contact.mobile))) return "Enter a mobile number like 917 123 4567, for trip updates.";
     if (contact.email && !/^\S+@\S+\.\S+$/.test(contact.email.trim())) return "That email address doesn't look right.";
+    if (guest) return emergencyProblem(guestEm, contact.mobile);
     return null;
   }
 
@@ -439,6 +516,12 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
       setPaying(false);
       if (result.error) return setError(result.error);
       heldTrip.current = "";
+      // A guest's emergency contact is kept by booking ref, off the tickets (entry 120).
+      const bookingRef = result.tickets![0].bookingRef!;
+      if (guest) {
+        saveGuestEmergency(bookingRef, guestEm);
+        addGuestRef(bookingRef);
+      }
       router.push(groupHref(result.tickets![0].groupId!));
     }, 1200);
   }
@@ -470,17 +553,19 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   }
 
   // Own bookings: online, and reservations paid at the booth (entry 45).
+  // A guest sees only the bookings made or found by ref and mobile in this tab (entry 120).
   const mine = db.tickets
-    .filter((t) => t.bookedBy === db.session?.name)
+    .filter((t) => t.bookedBy === db.session?.name && (!guest || foundRefs.includes(t.bookingRef ?? "")))
     .map((t) => ({ ticket: t, trip: db.trips.find((x) => x.id === t.tripId) }))
     .sort((a, b) => `${a.trip?.date}${a.trip?.time}`.localeCompare(`${b.trip?.date}${b.trip?.time}`));
   const upcoming = mine.filter((m) => m.ticket.status === "Ticketed" && m.trip && m.trip.status !== "Departed" && m.trip.status !== "Cancelled");
   const past = mine.filter((m) => !upcoming.includes(m)).reverse();
   const myReservations = (db.reservations ?? [])
-    .filter((r) => r.bookedBy === db.session?.name && reservationState(r, now) !== "Paid")
+    .filter((r) => !guest && r.bookedBy === db.session?.name && reservationState(r, now) !== "Paid")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const openReservations = myReservations.filter((r) => reservationState(r, now) === "Open");
-  const alerts = tripAlerts(db, now).filter((a) => !seen.has(a.id));
+  const myTripIds = new Set(mine.map((m) => m.ticket.tripId));
+  const alerts = tripAlerts(db, now).filter((a) => !seen.has(a.id) && (!guest || myTripIds.has(a.tripId)));
 
   return (
     <div className="min-w-0 space-y-4">
@@ -489,7 +574,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
           My Trips ({upcoming.length + openReservations.length})
         </PageTitle>
       ) : (
-        <PageTitle sub="Pick where you're going, choose your departure and seats, then pay online. Your e-ticket's QR code is your boarding pass.">
+        <PageTitle sub={guest ? "Booking as a guest: regular fares only, and nothing is saved for next time. Pick where you're going, your departure and seats, then pay online." : "Pick where you're going, choose your departure and seats, then pay online. Your e-ticket's QR code is your boarding pass."}>
           Book a Trip
         </PageTitle>
       )}
@@ -547,6 +632,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
               </div>
             ) : null;
           })()}
+          {guest && <GuestLookup db={db} onFound={(ref) => setFoundRefs(addGuestRef(ref))} />}
           <MyTrips db={db} upcoming={upcoming} past={past} reservations={myReservations} now={now} onBook={() => router.push("/book")} />
         </>
       ) : (
@@ -642,6 +728,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                       <PassengerIcon type="Adult" className="h-4 w-4 shrink-0 text-brand" />
                       <span className="truncate">
                         {count} passenger{count === 1 ? "" : "s"}
+                        {account && !guest ? (travel === "me" ? ", incl. you" : travel === "others" ? ", not you" : ", who?") : ""}
                       </span>
                     </button>
                   </label>
@@ -673,8 +760,29 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 )}
                 {panel === "pax" && (
                 <div className="space-y-2 border-t border-slate-100 p-4">
+                  {/* The holder isn't always a passenger (entry 120). No default: they pick one. */}
+                  {account && !guest && (
+                    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Are you travelling?">
+                      {([
+                        ["me", "Including me", `You (${accountName(account)}) are passenger 1. Your discount can apply.`],
+                        ["others", "Others only", "You book and pay, but don't travel. Every name is typed, regular fares."],
+                      ] as const).map(([v, label, note]) => (
+                        <button
+                          key={v}
+                          type="button"
+                          role="radio"
+                          aria-checked={travel === v}
+                          onClick={() => chooseTravel(v)}
+                          className={`rounded-xl border p-3 text-left ${travel === v ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-300 bg-white hover:border-brand"}`}
+                        >
+                          <span className="block font-semibold">{label}</span>
+                          <span className="block text-xs text-slate-600">{note}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <p className="section-head normal-case">
-                    Who&apos;s travelling?{" "}
+                    How many?{" "}
                     <InfoTip
                       label="Discounts"
                       note="Online, only the account owner gets the discount, after PITX staff check their ID on site (see Discount ID). Companions pay the regular fare. Anyone can get the discount at the ticket booth by showing their ID."
@@ -693,7 +801,17 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           <span className="min-w-0 leading-tight">
                             <span className="block text-sm font-semibold">{FARE_INFO[f].label}</span>
                             <span className="block text-[11px] text-slate-500">
-                              {f === "Adult" ? FARE_INFO[f].note : canDiscount(f) ? "You only, ID verified" : owned ? "Not your verified ID" : "Verify your ID first"}
+                              {f === "Adult"
+                                ? FARE_INFO[f].note
+                                : guest
+                                  ? "Account only"
+                                  : travel === "others"
+                                    ? "Not when you don't travel"
+                                    : canDiscount(f)
+                                      ? "You only, ID verified"
+                                      : owned
+                                        ? "Not your verified ID"
+                                        : "Verify your ID first"}
                             </span>
                           </span>
                         </span>
@@ -726,10 +844,14 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-slate-500">
                       {count} passenger{count === 1 ? "" : "s"}, up to {MAX_SEATS} per booking.{" "}
-                      {!owned && (
-                        <Link href="/discount-id" className="font-semibold text-brand underline">
-                          Student, senior or PWD? Verify your ID
-                        </Link>
+                      {guest ? (
+                        <span>Guests pay the regular fare. Discounts at the ticket booth with your ID.</span>
+                      ) : (
+                        !owned && (
+                          <Link href="/discount-id" className="font-semibold text-brand underline">
+                            Student, senior or PWD? Verify your ID
+                          </Link>
+                        )
                       )}
                     </p>
                     <button type="button" onClick={() => setPanel("")} className="rounded-lg border border-brand px-3 py-1 text-sm font-semibold text-brand">
@@ -972,6 +1094,107 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
             </section>
           )}
 
+          {/* Step 3: seats, in a pop-up over the trip list (entry 54; back in entry 120) */}
+          {step === 2 && trip && (
+            <div
+              className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pick seats"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeSeats();
+              }}
+            >
+              <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
+                <div className="flex items-start gap-3 bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
+                  <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-white p-1">
+                    <CompanyLogo company={companyOf(trip)} className="h-full w-full text-xs font-bold text-brand" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      PITX <span aria-hidden>→</span> {placeOf(route?.description)} · {time12(trip.time)}
+                    </p>
+                    <p className="truncate text-xs opacity-80">
+                      {dayLabel(trip.date, { weekday: "short", month: "short", day: "numeric" })} · {properCase(companyOf(trip)?.name)} ·{" "}
+                      {classOf(trip)} · {trip.bay || "Bay to follow"}
+                    </p>
+                  </div>
+                  {/* The hold timer sits in the header so the seat map never jumps (entry 105). */}
+                  {holdUntil && picked.length > 0 && <HoldPill seconds={secondsLeft} />}
+                  <button type="button" aria-label="Close" onClick={closeSeats} className="px-1 text-2xl leading-none text-white/80 hover:text-white">
+                    ×
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <p className="mb-1 text-center text-sm font-semibold">
+                    <span className={picked.length === count ? "text-green-700" : "text-slate-700"}>
+                      {picked.length} / {count} seat{count === 1 ? "" : "s"} picked
+                    </span>
+                  </p>
+                  <p className="mb-3 text-center text-xs text-slate-500">
+                    Tap a seat to pick it, tap again to let it go.{" "}
+                    {travel === "me" ? "Your first pick is your seat (passenger 1)." : "Seats go to passengers in the order you pick them."}
+                  </p>
+                  {!trip.busId && (
+                    <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-900">
+                      Bus to follow: this is the {BASE_SEATS}-seat plan. Your seat number stays when the bus is set, but its spot may differ on a bigger bus.
+                    </p>
+                  )}
+                  {block && <p className="mb-3 text-center text-sm text-red-700">{block}</p>}
+                  {error && (
+                    <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                      {error}
+                    </p>
+                  )}
+                  {seatPlan ? (
+                    <BusSeatPlan
+                      layout={seatPlan}
+                      taken={takenSeats(db, trip.id)}
+                      blocked={seating?.blocked ?? new Set<number>()}
+                      held={heldByOthers(db, trip)}
+                      selected={picked}
+                      onSelect={toggleSeat}
+                    />
+                  ) : (
+                    <p className="text-sm text-slate-500">This bus&apos;s seat plan isn&apos;t set up yet.</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    {seatList.length ? (
+                      seatList.map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-label={`Let go of seat ${n}`}
+                          onClick={() => toggleSeat(n)}
+                          className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-dark"
+                        >
+                          Seat {n} <span aria-hidden>×</span>
+                        </button>
+                      ))
+                    ) : (
+                      <span className="text-xs text-slate-500">No seats picked yet</span>
+                    )}
+                  </div>
+                  <button type="button" onClick={closeSeats} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={picked.length < count || Boolean(block)}
+                    onClick={confirmSeats}
+                    className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
+                  >
+                    {picked.length < count
+                      ? `Pick ${count - picked.length} more seat${count - picked.length === 1 ? "" : "s"}`
+                      : "Confirm seats →"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Step 4: passengers and discounts */}
           {step >= 3 && holdUntil && passengers.length > 0 && <HoldBanner seconds={secondsLeft} rounded />}
 
@@ -979,7 +1202,11 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
             <section className="space-y-3">
               <TripSummary db={db} trip={trip} />
               <p className="rounded-lg bg-brand-tint px-3 py-2 text-sm text-brand">
-                {owned
+                {guest
+                  ? "Guest booking: every passenger pays the regular fare. Students, seniors and PWDs get the discount at the ticket booth with their ID."
+                  : travel === "others"
+                    ? "Others only: you book and pay but aren't on this booking. Everyone pays the regular fare online; discounts at the ticket booth."
+                    : owned
                   ? `Your ${FARE_INFO[owned.fareType].label} ID is verified, so passenger 1 (you) can take the discounted fare. Companions pay the regular fare. Bring your ID: it's checked at boarding.`
                   : "Online discounts are for account owners whose ID PITX staff checked on site (see Discount ID). Companions pay the regular fare. Other students, seniors and PWDs get the discount at the ticket booth."}
               </p>
@@ -989,23 +1216,28 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 .map((p, index) => (
                   <fieldset key={p.seatNo} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                     <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">
-                      Passenger {index + 1}
-                      {index === 0 ? " · Primary booker" : ""}
+                      Passenger {index + 1} · Seat {p.seatNo}
+                      {seatSide(seatPlan, p.seatNo) ? ` (${seatSide(seatPlan, p.seatNo)})` : ""}
+                      {index === 0 && travel === "me" ? " · You" : ""}
                     </legend>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <label>
                         First name <span className="text-red-600">*</span>
-                        <input value={names[p.seatNo]?.first ?? ""} onChange={(e) => setName(p.seatNo, "first", e.target.value)} />
+                        <input disabled={index === 0 && travel === "me"} value={names[p.seatNo]?.first ?? ""} onChange={(e) => setName(p.seatNo, "first", e.target.value)} />
                       </label>
                       <label>
                         Middle name <span className="text-xs text-slate-500">(optional)</span>
-                        <input value={names[p.seatNo]?.middle ?? ""} onChange={(e) => setName(p.seatNo, "middle", e.target.value)} />
+                        <input disabled={index === 0 && travel === "me"} value={names[p.seatNo]?.middle ?? ""} onChange={(e) => setName(p.seatNo, "middle", e.target.value)} />
                       </label>
                       <label>
                         Last name <span className="text-red-600">*</span>
-                        <input value={names[p.seatNo]?.last ?? ""} onChange={(e) => setName(p.seatNo, "last", e.target.value)} />
+                        <input disabled={index === 0 && travel === "me"} value={names[p.seatNo]?.last ?? ""} onChange={(e) => setName(p.seatNo, "last", e.target.value)} />
                       </label>
-                      <p className="-mt-1 text-xs text-slate-500 sm:col-span-3">As on the ID. It prints on the ticket and the manifest.</p>
+                      <p className="-mt-1 text-xs text-slate-500 sm:col-span-3">
+                        {index === 0 && travel === "me"
+                          ? "Your name as on your account. It can't be changed here."
+                          : "As on the ID. It prints on the ticket and the manifest."}
+                      </p>
                     </div>
                     <div>
                       <p className="mb-1.5 text-sm">Fare</p>
@@ -1018,8 +1250,14 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                               key={f}
                               type="button"
                               aria-pressed={p.fareType === f}
-                              disabled={f !== "Adult" && (index !== 0 || !canDiscount(f))}
-                              title={f !== "Adult" && (index !== 0 || !canDiscount(f)) ? "Online, only the account owner with a verified ID gets the discount" : undefined}
+                              disabled={f !== "Adult" && (index !== 0 || travel !== "me" || !canDiscount(f))}
+                              title={
+                                f !== "Adult" && (index !== 0 || travel !== "me" || !canDiscount(f))
+                                  ? guest
+                                    ? "Guests pay the regular fare"
+                                    : "Online, only the account owner travelling with a verified ID gets the discount"
+                                  : undefined
+                              }
                               onClick={() => changeType(p, f)}
                               className={`rounded-lg border p-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${p.fareType === f ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-200 hover:border-brand"}`}
                             >
@@ -1046,7 +1284,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   </fieldset>
                 ))}
               <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
-                <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">Primary booker contact</legend>
+                <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">{guest ? "Your contact" : "Booker contact (you)"}</legend>
                 <label>
                   Mobile number <span className="text-red-600">*</span>
                   <span className="mt-1 flex items-stretch overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
@@ -1080,6 +1318,31 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   />
                 </label>
                 <p className="text-xs text-slate-500 sm:col-span-2">If your trip changes bay, time or is cancelled, you&apos;ll see an alert here on Book a Trip.</p>
+                {guest && (
+                  <div className="grid gap-3 rounded-lg bg-slate-50 p-3 sm:col-span-2 sm:grid-cols-3">
+                    <p className="text-sm font-semibold sm:col-span-3">Emergency contact <span className="text-red-600">*</span></p>
+                    <label>
+                      Full name
+                      <input value={guestEm.name} onChange={(e) => setGuestEm((g) => ({ ...g, name: e.target.value }))} />
+                    </label>
+                    <label>
+                      Relationship
+                      <select value={guestEm.relationship} onChange={(e) => setGuestEm((g) => ({ ...g, relationship: e.target.value }))}>
+                        <option value="">Select one</option>
+                        {RELATIONSHIPS.map((r) => (
+                          <option key={r}>{r}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Mobile number
+                      <input inputMode="tel" placeholder="917 123 4567" value={guestEm.mobile} onChange={(e) => setGuestEm((g) => ({ ...g, mobile: e.target.value }))} />
+                    </label>
+                    <p className="text-xs text-slate-500 sm:col-span-3">
+                      Someone PITX can call if something happens during your trip. It isn&apos;t printed on the ticket or shared with the bus company.
+                    </p>
+                  </div>
+                )}
                 {account && (
                   <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm sm:col-span-2">
                     <span className="font-semibold">Emergency contact:</span> {account.emergency.name} ({account.emergency.relationship}) ·{" "}
@@ -1178,9 +1441,13 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
               <button
                 type="button"
                 className="font-semibold underline"
-                onClick={() => chooseTrip(tripId)}
+                onClick={() => {
+                  setPicked([]);
+                  setPassengers([]);
+                  go(2);
+                }}
               >
-                Hold seats again
+                Pick seats again
               </button>
             </div>
           )}
@@ -1192,7 +1459,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 <div className="min-w-0 basis-full text-sm sm:basis-auto sm:flex-1">
                   <p className="flex justify-between gap-2 font-semibold">
                     <span className="truncate">
-                      {passengers.length === 0 ? "No seats held" : `${passengers.length} seat${passengers.length === 1 ? "" : "s"}, free seating`}
+                      {passengers.length === 0 ? "No seats picked yet" : `Seat${seatList.length === 1 ? "" : "s"} ${seatList.join(", ")}`}
                     </span>
                     {passengers.length > 0 && (
                       <span className="shrink-0">
@@ -1217,11 +1484,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 <button
                   type="button"
                   onClick={() => {
-                    // No seat step (entry 115): back from Passengers lets go of the seats.
-                    if (step === 3) {
-                      changeTrip("");
-                      return go(1);
-                    }
+                    // Back from Passengers opens the seat map again, seats still held (entry 120).
                     go(step - 1);
                   }}
                   className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">
@@ -1332,6 +1595,8 @@ function PlaceGrid({ places, showProvince = false, onPick }: { places: PlaceCard
 
 type Name = { first: string; middle: string; last: string };
 
+const sameName = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+
 const fullName = (n: Name) => [n.first, n.middle, n.last].map((x) => x.trim()).filter(Boolean).join(" ");
 
 /** "Juan dela Cruz" -> first "Juan", last "dela Cruz" is too clever: last word is the last name. */
@@ -1369,6 +1634,65 @@ function HoldBanner({ seconds, rounded = false }: { seconds: number; rounded?: b
         . Finish your booking before time runs out.
       </span>
     </div>
+  );
+}
+
+/** Compact seats-held timer for the seat picker header (entry 105). Red in the last 2 minutes. */
+function HoldPill({ seconds }: { seconds: number }) {
+  const low = seconds < 120;
+  return (
+    <span
+      role="timer"
+      aria-label={`Seats held for ${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`}
+      title="Your seats are held. Finish your booking before time runs out."
+      className={`flex shrink-0 items-center gap-1.5 self-center rounded-full px-2.5 py-1 text-sm font-bold tabular-nums text-white ${low ? "bg-red-600" : "bg-green-600"}`}
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+        <circle cx="12" cy="13" r="8" />
+        <path d="M12 9v4l2.5 2M9.5 2.5h5" />
+      </svg>
+      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+    </span>
+  );
+}
+
+/** A guest finds a booking by its ref and the mobile used (entry 120). This browser only. */
+function GuestLookup({ db, onFound }: { db: Db; onFound: (ref: string) => void }) {
+  const [ref, setRef] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  function find(e: FormEvent) {
+    e.preventDefault();
+    const want = ref.trim().toUpperCase();
+    const hit = db.tickets.find(
+      (t) => t.source === "Online" && t.bookedBy === "Guest" && t.bookingRef === want && nationalMobile(t.contactNo ?? "") === nationalMobile(mobile),
+    );
+    if (!hit) return setNote("No guest booking matches that ref and mobile number on this browser.");
+    setNote(null);
+    setRef("");
+    setMobile("");
+    onFound(want);
+  }
+  return (
+    <form onSubmit={find} noValidate className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <p className="text-sm text-slate-600 sm:col-span-3">
+        Booked as a guest? Find your trip with the booking ref on your e-ticket and the mobile number you used. Guest trips stay on this browser only.
+      </p>
+      <label>
+        Booking ref
+        <input placeholder="PX-123456" value={ref} onChange={(e) => setRef(e.target.value)} />
+      </label>
+      <label>
+        Mobile number
+        <input inputMode="tel" placeholder="0917 123 4567" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+      </label>
+      <button className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">Find trip</button>
+      {note && (
+        <p role="alert" className="text-sm text-red-700 sm:col-span-3">
+          {note}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -1501,7 +1825,7 @@ function OrderSummary({
             <li key={p.seatNo} className="py-2">
               <div className="flex justify-between">
                 <span className="font-semibold">
-                  {p.passengerName || "No name yet"}
+                  Seat {p.seatNo} · {p.passengerName || "No name yet"}
                 </span>
                 <span>{peso(regular)}</span>
               </div>
@@ -1521,8 +1845,13 @@ function OrderSummary({
           ))}
       </ul>
       <div className="flex justify-between text-xs text-slate-500">
-        <span>Seating</span>
-        <span className="font-semibold text-green-700">Free seating</span>
+        <span>Seats</span>
+        <span className="font-semibold text-slate-700">
+          {passengers
+            .map((p) => p.seatNo)
+            .sort((a, b) => a - b)
+            .join(", ")}
+        </span>
       </div>
       {savings > 0 && (
         <div className="flex justify-between text-sm font-semibold text-green-700">
@@ -1703,7 +2032,7 @@ function MyTrips({
                         <span className={`shrink-0 rounded px-1.5 text-[11px] font-semibold ${tone}`}>{ticket.status === "Voided" ? "Refunded" : ticket.status}</span>
                       </span>
                       <span className="block truncate text-xs text-slate-600">
-                        {properCase(company?.name)} · Pax No. {ticket.seatNo} · {ticket.passengerName}
+                        {properCase(company?.name)} · {seatLabel(ticket)} {ticket.seatNo} · {ticket.passengerName}
                       </span>
                       <span className="block text-xs text-slate-500">
                         {ticket.bookingRef ?? ticket.ticketNo} · {trip?.bay || "Bay to follow"} · {peso(ticket.fare)}{" "}

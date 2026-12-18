@@ -34,3 +34,6 @@ export function properCase(text: string | undefined): string {
       return small ? word : word.charAt(0).toUpperCase() + word.slice(1);
     });
 }
+
+/** "Seat" for a seat picked online, else "Pax No." for a counter passenger number (entry 120). */
+export const seatLabel = (t: { seatPicked?: boolean }) => (t.seatPicked ? "Seat" : "Pax No.");
