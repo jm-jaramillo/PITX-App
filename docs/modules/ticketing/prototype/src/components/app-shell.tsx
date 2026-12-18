@@ -14,7 +14,7 @@ import { SAMPLE_OPERATORS } from "@/lib/operator-routes";
 import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } from "@/lib/portal";
 import { BoardSlicer } from "@/components/board-slicer";
 import { PassengerAccess } from "@/components/passenger-account";
-import { accountName, clearGuestRefs, useAccounts } from "@/lib/accounts";
+import { accountName, forgetGuestData, useAccounts } from "@/lib/accounts";
 import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
 import {
   applyCompanyLogos,
@@ -40,8 +40,8 @@ import PITX_ICONS from "@/lib/pitx-icons.json";
 
 // Same sidebar icons as Trip Scheduling and TOS (docs/shared/platform.js ICONS).
 type IconName = keyof typeof PITX_ICONS;
-/** Pages a guest passenger doesn't get (entry 120): no account, so no discount ID or saved details. */
-const GUEST_HIDDEN = ["/discount-id", "/account"];
+/** Pages a guest passenger doesn't get: no discount ID or saved details (entry 120), no trip history (entry 121). */
+const GUEST_HIDDEN = ["/discount-id", "/account", "/my-trips"];
 
 const NAV_ICONS: Record<string, IconName> = {
   "/": "overview",
@@ -234,9 +234,9 @@ function ViewAs({ db, session, user }: { db: Db; session: Session; user: PortalU
   );
 }
 
-/** A passenger without an account (entry 120): regular fares, nothing saved but this browser's trips. */
+/** A passenger without an account (entry 120): regular fares, and no history kept (entry 121). */
 function guestSession(base?: Session): Session {
-  clearGuestRefs();
+  forgetGuestData();
   return { ...base, name: "Guest", role: "Passenger", passengerId: undefined, guest: true };
 }
 
@@ -277,7 +277,7 @@ function SignIn() {
         {!staff ? (
           <div className="w-full max-w-2xl space-y-4">
             <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
-              Demo sign-in: no password or SMS code yet, so this doesn&apos;t protect anything. Accounts are saved in this browser only.
+              Demo sign-in: accounts and their password (as a salted hash) are saved in this browser only. No SMS code yet. The real sign-in will be the PITX App&apos;s.
             </p>
             <PassengerAccess
               onReady={(a) => signIn({ name: accountName(a), role: "Passenger", passengerId: a.id })}
@@ -473,7 +473,7 @@ function Shell({ children }: { children: ReactNode }) {
     !session.guest &&
     !accounts.some((a) => a.id === session.passengerId) &&
     !pathname.startsWith("/availability");
-  const guestBlocked = !!session.guest && (pathname.startsWith("/discount-id") || pathname.startsWith("/account"));
+  const guestBlocked = !!session.guest && GUEST_HIDDEN.some((p) => pathname.startsWith(p));
   /** Live (Trip Scheduling) or demo data for this browser (entry 96). */
   function chooseData(choice: "pitx" | "sample") {
     setDataChoice(choice);
@@ -649,8 +649,8 @@ function Shell({ children }: { children: ReactNode }) {
             <div className="mx-auto max-w-xl space-y-3 rounded-xl border border-slate-200 bg-white p-5">
               <h1 className="text-xl font-semibold">Create an account for this</h1>
               <p className="text-sm text-slate-600">
-                Guests book at the regular fare, and nothing is saved for next time. Create an account to verify a student, senior or PWD ID
-                for online discounts, and to keep your details.
+                Guests book at the regular fare, and nothing is saved: no trip history, no details for next time. Create an account to see
+                your trips, get trip alerts, verify a student, senior or PWD ID for online discounts, and keep your details.
               </p>
               <button
                 type="button"

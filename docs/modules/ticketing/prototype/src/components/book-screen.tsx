@@ -7,20 +7,16 @@ import { dismissAlert, seenAlerts, tripAlerts } from "@/lib/trip-alerts";
 import {
   accountById,
   accountName,
-  addGuestRef,
-  emergencyProblem,
-  guestRefs,
-  RELATIONSHIPS,
-  saveGuestEmergency,
+  GUEST_PASS,
   showMobile,
   useAccounts,
-  type EmergencyContact,
 } from "@/lib/accounts";
 import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
+import { GUEST_NOTICE } from "@/components/passenger-account";
 import { getLayout } from "@/lib/seat-layouts";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, CompanyMark } from "@/components/company-logo";
-import { BusIcon, CalendarIcon, PassengerIcon, PASSENGER_TONE, PinIcon } from "@/components/icons";
+import { BusIcon, CalendarIcon, PassengerIcon, PinIcon } from "@/components/icons";
 import { PageTitle } from "@/components/page-title";
 import { InfoTip } from "@/components/info-tip";
 import { peso, properCase, seatLabel, todayManila } from "@/lib/format";
@@ -53,12 +49,12 @@ import {
   verifiedDiscount,
   type PassengerInput,
 } from "@/lib/store";
-import { FARE_TYPES, type Db, type FareType, type Reservation, type Trip } from "@/lib/types";
+import { paymentLabel, type Db, type FareType, type Reservation, type Trip } from "@/lib/types";
 
 // The passenger's own booking, laid out like buying a cinema ticket:
 //   1 Route: where to and when      2 Trip: the departure (like a screening time)
 //   3 Seats: on the bus seat plan   4 Passengers: names and discounts
-//   5 Payment: GCash, Maya or card, then the e-ticket. No cash online (entry 81): a passenger
+//   5 Payment: QR Ph (entry 121, card by EMV coming soon), then the e-ticket. No cash online (entry 81): a passenger
 //     who wants to pay cash buys at the booth. Cash reservations made before still show.
 // Entry 43: a month calendar for the date, passenger types picked first (rows 1 and 2 are
 // for senior citizens and PWDs only), no "from" prices or cheapest sort (fares are the same
@@ -75,11 +71,12 @@ const MAX_SEATS = 10;
 const SORTS = ["Earliest", "Most seats"] as const;
 type Sort = (typeof SORTS)[number];
 
-type Wallet = "GCash" | "Maya" | "Card" | "Cash";
-const WALLETS: { id: Wallet; label: string; note: string }[] = [
-  { id: "GCash", label: "GCash", note: "E-wallet" },
-  { id: "Maya", label: "Maya", note: "E-wallet" },
-  { id: "Card", label: "Credit or debit card", note: "Visa, Mastercard" },
+// Online payment (entry 121): one generic QR Ph, no named e-wallets. Cards (EMV) come later.
+// QR Ph is stored as "E-Wallet" so older demo tickets and reports still add up. Shown as "QR Ph".
+type Wallet = "QRPh" | "Card" | "Cash";
+const WALLETS: { id: Wallet; label: string; note: string; soon?: boolean }[] = [
+  { id: "QRPh", label: "QR Ph", note: "Scan with any bank or e-wallet app that supports QR Ph" },
+  { id: "Card", label: "Debit or credit card (EMV)", note: "Coming soon", soon: true },
 ];
 
 const FARE_INFO: Record<FareType, { label: string; note: string; idLabel?: string; law?: string }> = {
@@ -98,8 +95,6 @@ const timeOfDay = (time: string): TimeOfDay => {
 
 const placeOf = (description = "") => properCase(description.replace(/^PITX to /, ""));
 
-/** Order passengers are listed by type. The discounted account owner comes first (entry 117). */
-const ORDER: FareType[] = ["Student", "Senior", "PWD", "Adult"];
 
 function addDays(date: string, days: number) {
   const d = new Date(`${date}T12:00:00+08:00`);
@@ -150,9 +145,8 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   const [operator, setOperator] = useState("");
   const [busClass, setBusClass] = useState("");
   const [sort, setSort] = useState<Sort>("Earliest");
-  // Passenger types first (entry 43), so seats in rows 1 and 2 go to seniors and PWDs.
-  const [counts, setCounts] = useState<Record<FareType, number>>({ Adult: 1, Student: 0, Senior: 0, PWD: 0 });
-  const count = FARE_TYPES.reduce((sum, f) => sum + counts[f], 0);
+  // One passenger count (entry 121). The discount comes from the verified Discount ID only.
+  const [count, setCount] = useState(1);
   // A guest (entry 120) books without an account: regular fares only, details typed each time.
   const guest = !!db.session?.guest;
   // Who's travelling (entry 120): the account holder picks "me" (passenger 1, their own name)
@@ -160,7 +154,8 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   const [travel, setTravel] = useState<"" | "me" | "others">("");
   // Online discounts: the verified account owner only, one seat (entry 117), and only when travelling.
   const owned = guest ? undefined : verifiedDiscount(db, date);
-  const canDiscount = (f: FareType) => f === "Adult" || (travel !== "others" && owned?.fareType === f);
+  // Passenger 1's fare when the verified holder travels (entry 121). Everyone else pays regular.
+  const myFare: FareType = travel === "me" && owned ? owned.fareType : "Adult";
   const [tripId, setTripId] = useState("");
   // Seats picked on the seat map, in the order picked (entry 120). Passenger 1 gets the first.
   const [picked, setPicked] = useState<number[]>([]);
@@ -178,10 +173,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     // Shown after the +63 prefix (entry 54): "0917..." becomes "917...".
     return { mobile: nationalMobile(last?.contactNo ?? ""), email, address: last?.address ?? "" };
   });
-  // A guest types the emergency contact at booking (entry 120). Kept off the tickets.
-  const [guestEm, setGuestEm] = useState<EmergencyContact>({ name: "", relationship: "", mobile: "" });
-  // Booking refs a guest made or found in this tab (entry 120), for My Trips.
-  const [foundRefs, setFoundRefs] = useState<string[]>(() => (typeof window !== "undefined" && db.session?.guest ? guestRefs() : []));
   // Names split like an ID (entry 54): first, middle, last per seat.
   const [names, setNames] = useState<Record<number, Name>>({});
   // Search bar pickers (entry 54): the calendar or the passenger counts, opened under the bar.
@@ -198,7 +189,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   });
   // Dismissed trip alerts, this browser only (entry 57). No localStorage on the server.
   const [seen, setSeen] = useState<Set<string>>(() => (typeof window === "undefined" ? new Set() : seenAlerts()));
-  const [wallet, setWallet] = useState<Wallet>("GCash");
+  const [wallet, setWallet] = useState<Wallet>("QRPh");
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -444,7 +435,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
    * is the holder, named as on the account and locked (entry 120).
    */
   function confirmSeats() {
-    const types = ORDER.flatMap((f) => Array.from({ length: counts[f] }, () => f));
     const blank = { first: "", middle: "", last: "" };
     const nextNames: Record<number, Name> = {};
     const list = picked.map((seatNo, i) => {
@@ -454,24 +444,17 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
       const keep = kept && !(account && !me && fullName(kept) === accountName(account)) ? kept : blank;
       const name = me ? myName() : keep;
       nextNames[seatNo] = name;
-      return { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType: types[i] ?? "Adult", idNo: "" };
+      return { seatNo, passengerName: fullName(name), contactNo: "", email: "", fareType: me ? myFare : ("Adult" as FareType), idNo: "" };
     });
     setNames(nextNames);
     setPassengers(list);
     go(3);
   }
 
-  /** Changes a passenger's type, keeping the counts in step 1 in line. */
-  function changeType(p: PassengerInput, f: FareType) {
-    setCounts((c) => ({ ...c, [p.fareType]: Math.max(0, c[p.fareType] - 1), [f]: c[f] + 1 }));
-    edit(p.seatNo, { fareType: f, idNo: "" });
-  }
-
   /** Who's travelling (entry 120). Others only: no owner discount, so every seat is regular. */
   function chooseTravel(next: "me" | "others") {
     setTravel(next);
     setSearchNote("");
-    if (next === "others") setCounts({ Adult: count, Student: 0, Senior: 0, PWD: 0 });
   }
 
   function edit(seatNo: number, changes: Partial<PassengerInput>) {
@@ -487,9 +470,10 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
         return `You picked Others only, so you're not on this booking. Change passenger ${passengers.indexOf(p) + 1}, or go back and pick Including me.`;
       }
     }
+    // A guest gives no contact details (entry 121): the ticket and the booth don't need them.
+    if (guest) return null;
     if (!/^9\d{9}$/.test(nationalMobile(contact.mobile))) return "Enter a mobile number like 917 123 4567, for trip updates.";
     if (contact.email && !/^\S+@\S+\.\S+$/.test(contact.email.trim())) return "That email address doesn't look right.";
-    if (guest) return emergencyProblem(guestEm, contact.mobile);
     return null;
   }
 
@@ -498,7 +482,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     if (problem) return setError(problem);
     setPaying(true);
     setError(null);
-    // Demo: stands in for the GCash, Maya or card page. No real money moves.
+    // Demo: stands in for the QR Ph payment page. No real money moves.
     setTimeout(() => {
       const ref = `DEMO-${wallet.toUpperCase()}-${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
       const result = bookOnline(
@@ -507,7 +491,11 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
           passengers: passengers
             .slice()
             .sort((a, b) => a.seatNo - b.seatNo)
-            .map((p) => ({ ...p, contactNo: `0${nationalMobile(contact.mobile)}`, email: contact.email.trim(), address: contact.address.trim() })),
+            .map((p) =>
+              guest
+                ? { ...p, contactNo: "", email: "", address: "" }
+                : { ...p, contactNo: `0${nationalMobile(contact.mobile)}`, email: contact.email.trim(), address: contact.address.trim() },
+            ),
           paymentMethod: wallet === "Card" ? "Card" : wallet === "Cash" ? "Cash" : "E-Wallet",
           paymentRef: ref,
         },
@@ -516,11 +504,11 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
       setPaying(false);
       if (result.error) return setError(result.error);
       heldTrip.current = "";
-      // A guest's emergency contact is kept by booking ref, off the tickets (entry 120).
-      const bookingRef = result.tickets![0].bookingRef!;
+      // A guest sees the pass once, on the confirmation screen, this tab only (entry 121).
       if (guest) {
-        saveGuestEmergency(bookingRef, guestEm);
-        addGuestRef(bookingRef);
+        try {
+          sessionStorage.setItem(GUEST_PASS, result.tickets![0].groupId!);
+        } catch {}
       }
       router.push(groupHref(result.tickets![0].groupId!));
     }, 1200);
@@ -553,9 +541,9 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   }
 
   // Own bookings: online, and reservations paid at the booth (entry 45).
-  // A guest sees only the bookings made or found by ref and mobile in this tab (entry 120).
+  // A guest keeps no trips (entry 121).
   const mine = db.tickets
-    .filter((t) => t.bookedBy === db.session?.name && (!guest || foundRefs.includes(t.bookingRef ?? "")))
+    .filter((t) => !guest && t.bookedBy === db.session?.name)
     .map((t) => ({ ticket: t, trip: db.trips.find((x) => x.id === t.tripId) }))
     .sort((a, b) => `${a.trip?.date}${a.trip?.time}`.localeCompare(`${b.trip?.date}${b.trip?.time}`));
   const upcoming = mine.filter((m) => m.ticket.status === "Ticketed" && m.trip && m.trip.status !== "Departed" && m.trip.status !== "Cancelled");
@@ -632,7 +620,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
               </div>
             ) : null;
           })()}
-          {guest && <GuestLookup db={db} onFound={(ref) => setFoundRefs(addGuestRef(ref))} />}
           <MyTrips db={db} upcoming={upcoming} past={past} reservations={myReservations} now={now} onBook={() => router.push("/book")} />
         </>
       ) : (
@@ -764,7 +751,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   {account && !guest && (
                     <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Are you travelling?">
                       {([
-                        ["me", "Including me", `You (${accountName(account)}) are passenger 1. Your discount can apply.`],
+                        ["me", "Including me", `You (${accountName(account)}) are passenger 1. A verified Discount ID applies to you.`],
                         ["others", "Others only", "You book and pay, but don't travel. Every name is typed, regular fares."],
                       ] as const).map(([v, label, note]) => (
                         <button
@@ -781,77 +768,41 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                       ))}
                     </div>
                   )}
-                  <p className="section-head normal-case">
-                    How many?{" "}
-                    <InfoTip
-                      label="Discounts"
-                      note="Online, only the account owner gets the discount, after PITX staff check their ID on site (see Discount ID). Companions pay the regular fare. Anyone can get the discount at the ticket booth by showing their ID."
-                    />
-                  </p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {FARE_TYPES.map((f) => (
-                      <div
-                        key={f}
-                        className={`flex flex-col gap-2 rounded-xl border p-3 ${counts[f] > 0 ? PASSENGER_TONE[f].tile : "border-slate-200 bg-white"}`}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      <span className="block text-sm font-semibold">How many passengers?</span>
+                      <span className="block text-xs text-slate-500">Up to {MAX_SEATS} per booking.</span>
+                    </span>
+                    <span className="flex items-center rounded-lg border border-slate-300 bg-white">
+                      <button
+                        type="button"
+                        aria-label="One passenger less"
+                        disabled={count <= 1}
+                        onClick={() => setCount((c) => Math.max(1, c - 1))}
+                        className="px-3 py-1 text-lg font-bold text-brand disabled:text-slate-300"
                       >
-                        <span className="flex items-center gap-2">
-                          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${PASSENGER_TONE[f].icon}`}>
-                            <PassengerIcon type={f} />
-                          </span>
-                          <span className="min-w-0 leading-tight">
-                            <span className="block text-sm font-semibold">{FARE_INFO[f].label}</span>
-                            <span className="block text-[11px] text-slate-500">
-                              {f === "Adult"
-                                ? FARE_INFO[f].note
-                                : guest
-                                  ? "Account only"
-                                  : travel === "others"
-                                    ? "Not when you don't travel"
-                                    : canDiscount(f)
-                                      ? "You only, ID verified"
-                                      : owned
-                                        ? "Not your verified ID"
-                                        : "Verify your ID first"}
-                            </span>
-                          </span>
-                        </span>
-                        <span className="flex items-center justify-between self-stretch rounded-lg border border-slate-300 bg-white">
-                          <button
-                            type="button"
-                            aria-label={`One ${FARE_INFO[f].label} passenger less`}
-                            disabled={counts[f] <= 0 || count <= 1}
-                            onClick={() => setCounts((c) => ({ ...c, [f]: c[f] - 1 }))}
-                            className="px-2 py-0.5 text-lg font-bold text-brand disabled:text-slate-300"
-                          >
-                            −
-                          </button>
-                          <span className="w-6 text-center font-bold" aria-live="polite">
-                            {counts[f]}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`One ${FARE_INFO[f].label} passenger more`}
-                            disabled={count >= MAX_SEATS || !canDiscount(f) || (f !== "Adult" && counts[f] >= 1)}
-                            onClick={() => setCounts((c) => ({ ...c, [f]: c[f] + 1 }))}
-                            className="px-2 py-0.5 text-lg font-bold text-brand disabled:text-slate-300"
-                          >
-                            +
-                          </button>
-                        </span>
-                      </div>
-                    ))}
+                        −
+                      </button>
+                      <span className="w-8 text-center font-bold" aria-live="polite">
+                        {count}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="One passenger more"
+                        disabled={count >= MAX_SEATS}
+                        onClick={() => setCount((c) => Math.min(MAX_SEATS, c + 1))}
+                        className="px-3 py-1 text-lg font-bold text-brand disabled:text-slate-300"
+                      >
+                        +
+                      </button>
+                    </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-slate-500">
-                      {count} passenger{count === 1 ? "" : "s"}, up to {MAX_SEATS} per booking.{" "}
-                      {guest ? (
-                        <span>Guests pay the regular fare. Discounts at the ticket booth with your ID.</span>
-                      ) : (
-                        !owned && (
-                          <Link href="/discount-id" className="font-semibold text-brand underline">
-                            Student, senior or PWD? Verify your ID
-                          </Link>
-                        )
+                      {!guest && !owned && (
+                        <Link href="/discount-id" className="text-brand underline">
+                          Student, senior or PWD? Discount ID
+                        </Link>
                       )}
                     </p>
                     <button type="button" onClick={() => setPanel("")} className="rounded-lg border border-brand px-3 py-1 text-sm font-semibold text-brand">
@@ -1202,18 +1153,12 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
             <section className="space-y-3">
               <TripSummary db={db} trip={trip} />
               <p className="rounded-lg bg-brand-tint px-3 py-2 text-sm text-brand">
-                {guest
-                  ? "Guest booking: every passenger pays the regular fare. Students, seniors and PWDs get the discount at the ticket booth with their ID."
-                  : travel === "others"
-                    ? "Others only: you book and pay but aren't on this booking. Everyone pays the regular fare online; discounts at the ticket booth."
-                    : owned
-                  ? `Your ${FARE_INFO[owned.fareType].label} ID is verified, so passenger 1 (you) can take the discounted fare. Companions pay the regular fare. Bring your ID: it's checked at boarding.`
-                  : "Online discounts are for account owners whose ID PITX staff checked on site (see Discount ID). Companions pay the regular fare. Other students, seniors and PWDs get the discount at the ticket booth."}
+                {myFare !== "Adult"
+                  ? `Your ${FARE_INFO[myFare].label} fare is applied to you, passenger 1, from your verified Discount ID. Companions pay the regular fare.`
+                  : "Everyone on this booking pays the regular fare online. Students, seniors and PWDs without a verified Discount ID get the discount at the ticket booth with their ID."}
               </p>
-              {passengers
-                .slice()
-                .sort((a, b) => a.seatNo - b.seatNo)
-                .map((p, index) => (
+              {/* In the order picked, so passenger 1 is the holder under "Including me" (entry 121 fix). */}
+              {passengers.map((p, index) => (
                   <fieldset key={p.seatNo} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                     <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">
                       Passenger {index + 1} · Seat {p.seatNo}
@@ -1239,52 +1184,21 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           : "As on the ID. It prints on the ticket and the manifest."}
                       </p>
                     </div>
-                    <div>
-                      <p className="mb-1.5 text-sm">Fare</p>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        {FARE_TYPES.map((f) => {
-                          const amount = computeFare(route, f);
-                          const off = regular - amount;
-                          return (
-                            <button
-                              key={f}
-                              type="button"
-                              aria-pressed={p.fareType === f}
-                              disabled={f !== "Adult" && (index !== 0 || travel !== "me" || !canDiscount(f))}
-                              title={
-                                f !== "Adult" && (index !== 0 || travel !== "me" || !canDiscount(f))
-                                  ? guest
-                                    ? "Guests pay the regular fare"
-                                    : "Online, only the account owner travelling with a verified ID gets the discount"
-                                  : undefined
-                              }
-                              onClick={() => changeType(p, f)}
-                              className={`rounded-lg border p-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${p.fareType === f ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-200 hover:border-brand"}`}
-                            >
-                              <span className="flex items-center gap-1.5 text-sm font-semibold">
-                                <span className={`flex h-6 w-6 items-center justify-center rounded-full ${PASSENGER_TONE[f].icon}`}>
-                                  <PassengerIcon type={f} className="h-4 w-4" />
-                                </span>
-                                {FARE_INFO[f].label}
-                              </span>
-                              <span className="mt-1 block text-sm">{peso(amount)}</span>
-                              <span className={`block text-[11px] ${off > 0 ? "font-semibold text-green-700" : "text-slate-500"}`}>
-                                {off > 0 ? `Save ${peso(off)}` : "Full fare"}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    {p.fareType !== "Adult" && owned && (
+                    {p.fareType !== "Adult" && owned ? (
                       <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
-                        {FARE_INFO[p.fareType].note} checked by PITX, valid until {owned.expiry} ({FARE_INFO[p.fareType].law}). The name must match the ID.
+                        <span className="font-semibold">{FARE_INFO[p.fareType].label} fare applied (ID verified by PITX)</span> · {peso(computeFare(route, p.fareType))}, valid until{" "}
+                        {owned.expiry} ({FARE_INFO[p.fareType].law}). Bring your ID: it&apos;s checked at boarding.
                       </p>
+                    ) : (
+                      <p className="text-sm text-slate-600">Regular fare · {peso(regular)}</p>
                     )}
                   </fieldset>
                 ))}
+              {guest ? (
+                <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">{GUEST_NOTICE}</p>
+              ) : (
               <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
-                <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">{guest ? "Your contact" : "Booker contact (you)"}</legend>
+                <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">Booker contact (you)</legend>
                 <label>
                   Mobile number <span className="text-red-600">*</span>
                   <span className="mt-1 flex items-stretch overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
@@ -1318,31 +1232,6 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   />
                 </label>
                 <p className="text-xs text-slate-500 sm:col-span-2">If your trip changes bay, time or is cancelled, you&apos;ll see an alert here on Book a Trip.</p>
-                {guest && (
-                  <div className="grid gap-3 rounded-lg bg-slate-50 p-3 sm:col-span-2 sm:grid-cols-3">
-                    <p className="text-sm font-semibold sm:col-span-3">Emergency contact <span className="text-red-600">*</span></p>
-                    <label>
-                      Full name
-                      <input value={guestEm.name} onChange={(e) => setGuestEm((g) => ({ ...g, name: e.target.value }))} />
-                    </label>
-                    <label>
-                      Relationship
-                      <select value={guestEm.relationship} onChange={(e) => setGuestEm((g) => ({ ...g, relationship: e.target.value }))}>
-                        <option value="">Select one</option>
-                        {RELATIONSHIPS.map((r) => (
-                          <option key={r}>{r}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Mobile number
-                      <input inputMode="tel" placeholder="917 123 4567" value={guestEm.mobile} onChange={(e) => setGuestEm((g) => ({ ...g, mobile: e.target.value }))} />
-                    </label>
-                    <p className="text-xs text-slate-500 sm:col-span-3">
-                      Someone PITX can call if something happens during your trip. It isn&apos;t printed on the ticket or shared with the bus company.
-                    </p>
-                  </div>
-                )}
                 {account && (
                   <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm sm:col-span-2">
                     <span className="font-semibold">Emergency contact:</span> {account.emergency.name} ({account.emergency.relationship}) ·{" "}
@@ -1353,6 +1242,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   </p>
                 )}
               </fieldset>
+              )}
             </section>
           )}
 
@@ -1362,14 +1252,15 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
               <div className="space-y-3">
                 <div className="rounded-xl border border-slate-200 bg-white p-4">
                   <p className="section-head normal-case mb-3">Pay with</p>
-                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {WALLETS.map((w) => (
                       <button
                         key={w.id}
                         type="button"
                         aria-pressed={wallet === w.id}
+                        disabled={w.soon}
                         onClick={() => setWallet(w.id)}
-                        className={`rounded-lg border p-3 text-left ${wallet === w.id ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-200 hover:border-brand"}`}
+                        className={`rounded-lg border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${wallet === w.id ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-200 hover:border-brand"}`}
                       >
                         <span className="block font-semibold">{w.label}</span>
                         <span className="block text-xs text-slate-500">{w.note}</span>
@@ -1397,7 +1288,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     <InfoTip
                       label="Demo payment"
                       note={
-                        `Demo: no real payment. In the live system you are sent to ${wallet === "Card" ? "your bank's secure page" : wallet} to approve ${peso(total)}, then come back here for your e-ticket.`
+                        `Demo: no real payment. In the live system you scan a QR Ph code for ${peso(total)} with your bank or e-wallet app, then come back here for your e-ticket.`
                       }
                     />
                   </p>
@@ -1522,7 +1413,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     onClick={pay}
                     className="flex-1 rounded-lg bg-brand px-5 py-2.5 sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
                   >
-                    {paying ? `Paying with ${wallet}…` : `Pay ${peso(total)}`}
+                    {paying ? "Paying with QR Ph…" : `Pay ${peso(total)}`}
                   </button>
                   )
                 )}
@@ -1653,46 +1544,6 @@ function HoldPill({ seconds }: { seconds: number }) {
       </svg>
       {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
     </span>
-  );
-}
-
-/** A guest finds a booking by its ref and the mobile used (entry 120). This browser only. */
-function GuestLookup({ db, onFound }: { db: Db; onFound: (ref: string) => void }) {
-  const [ref, setRef] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [note, setNote] = useState<string | null>(null);
-  function find(e: FormEvent) {
-    e.preventDefault();
-    const want = ref.trim().toUpperCase();
-    const hit = db.tickets.find(
-      (t) => t.source === "Online" && t.bookedBy === "Guest" && t.bookingRef === want && nationalMobile(t.contactNo ?? "") === nationalMobile(mobile),
-    );
-    if (!hit) return setNote("No guest booking matches that ref and mobile number on this browser.");
-    setNote(null);
-    setRef("");
-    setMobile("");
-    onFound(want);
-  }
-  return (
-    <form onSubmit={find} noValidate className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-      <p className="text-sm text-slate-600 sm:col-span-3">
-        Booked as a guest? Find your trip with the booking ref on your e-ticket and the mobile number you used. Guest trips stay on this browser only.
-      </p>
-      <label>
-        Booking ref
-        <input placeholder="PX-123456" value={ref} onChange={(e) => setRef(e.target.value)} />
-      </label>
-      <label>
-        Mobile number
-        <input inputMode="tel" placeholder="0917 123 4567" value={mobile} onChange={(e) => setMobile(e.target.value)} />
-      </label>
-      <button className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">Find trip</button>
-      {note && (
-        <p role="alert" className="text-sm text-red-700 sm:col-span-3">
-          {note}
-        </p>
-      )}
-    </form>
   );
 }
 
@@ -1831,7 +1682,7 @@ function OrderSummary({
               </div>
               {fareOf(p) < regular && (
                 <div className="flex justify-between text-xs text-green-700">
-                  <span>{FARE_INFO[p.fareType].label} discount</span>
+                  <span>{FARE_INFO[p.fareType].label} fare applied (ID verified by PITX)</span>
                   <span>−{peso(regular - fareOf(p))}</span>
                 </div>
               )}
@@ -2041,7 +1892,7 @@ function MyTrips({
                       {ticket.status === "Voided" && (
                         <span className="block text-xs text-red-700">
                           {ticket.refundCategory ?? "Refunded"}: {peso(ticket.refundAmount ?? ticket.fare)} back to your{" "}
-                          {ticket.refundMethod ?? ticket.paymentMethod}
+                          {paymentLabel(ticket.refundMethod ?? ticket.paymentMethod)}
                         </span>
                       )}
                       <span className="mt-1 block text-xs font-semibold text-brand">View e-ticket</span>
@@ -2054,7 +1905,7 @@ function MyTrips({
                       ) : (
                         <>
                           <span className="text-slate-600">
-                            {ticket.paymentMethod === "Cash" ? `Refund ${peso(cancel.amount)} in cash at the booth` : `Refund ${peso(cancel.amount)} to your ${ticket.paymentMethod}`}
+                            {ticket.paymentMethod === "Cash" ? `Refund ${peso(cancel.amount)} in cash at the booth` : `Refund ${peso(cancel.amount)} to your ${paymentLabel(ticket.paymentMethod)}`}
                           </span>
                           <button
                             type="button"

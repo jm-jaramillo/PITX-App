@@ -1,6 +1,6 @@
 import { properCase } from "./format";
 import { routeGroupOf } from "./places";
-import type { Db, Ticket } from "./types";
+import { paymentLabel, type Db, type Ticket } from "./types";
 
 export interface ShiftRemittance {
   key: string;
@@ -148,7 +148,7 @@ export async function downloadTicketingReport(db: Db, options: ExportOptions, pi
       ticket.passengerName,
       ticket.fareType,
       ticket.fare,
-      ticket.paymentMethod,
+      paymentLabel(ticket.paymentMethod),
       ticket.status,
       ticket.soldBy ?? ticket.bookedBy,
       db.counters.find((c) => c.id === ticket.counterId)?.code,
@@ -164,7 +164,7 @@ export async function downloadTicketingReport(db: Db, options: ExportOptions, pi
   });
 
   const remit = workbook.addWorksheet("Shift Remittance");
-  const remitHeader = remit.addRow(["Teller", "Counter", "Tickets", "Voided", "Refunds", "Reprint fees", "Cash to remit", "Card", "E-Wallet"]);
+  const remitHeader = remit.addRow(["Teller", "Counter", "Tickets", "Voided", "Refunds", "Reprint fees", "Cash to remit", "Card", "QR Ph"]);
   remitHeader.font = { bold: true, color: { argb: "FFFFFFFF" } };
   remitHeader.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B2A5B" } };
   for (const r of shiftRemittance(db, options.from, options.to, options.companyId)) {

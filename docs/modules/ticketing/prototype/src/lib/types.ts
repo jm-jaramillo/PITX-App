@@ -190,6 +190,11 @@ export const fareLabel = (fare: FareType | string): string => (fare === "Adult" 
 
 export const PAYMENT_METHODS = ["Cash", "Card", "E-Wallet"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/**
+ * What people see (entry 121): "E-Wallet" is stored, "QR Ph" is shown, since online and booth
+ * e-wallet and bank QR payments all go through QR Ph. Old demo tickets read the same way.
+ */
+export const paymentLabel = (method: PaymentMethod | string | undefined): string => (method === "E-Wallet" ? "QR Ph" : method ?? "");
 
 // Ticketed = paid, at the counter or online, so the seat is the passenger's. Booked and
 // Issued were merged into it at the 9 Nov review (called Reserved until entry 35). Picked

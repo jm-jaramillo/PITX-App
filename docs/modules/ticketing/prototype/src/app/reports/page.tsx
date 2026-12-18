@@ -20,7 +20,7 @@ import {
 import { routeDemand, scopedTickets, scopedTrips, tellerShort, tripCompanyId, useDb } from "@/lib/store";
 import { CompanyRouteReport } from "@/components/company-report";
 import { MonthRace } from "@/components/month-race";
-import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip, fareLabel } from "@/lib/types";
+import { FARE_TYPES, PAYMENT_METHODS, type Ticket, type Trip, fareLabel, paymentLabel } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { RouteDemandTable } from "@/components/route-demand";
 import { TripList } from "@/components/trip-list";
@@ -304,7 +304,9 @@ export default function ReportsPage() {
             </label>
             <Pick label="Mode of payment" value={f.payment} onChange={set("payment")}>
               {PAYMENT_METHODS.map((m) => (
-                <option key={m}>{m}</option>
+                <option key={m} value={m}>
+                  {paymentLabel(m)}
+                </option>
               ))}
             </Pick>
             <Pick label="Passenger type" value={f.fareType} onChange={set("fareType")}>
@@ -362,7 +364,9 @@ export default function ReportsPage() {
           <div className="flex flex-wrap gap-3">
             <Pick label="Mode of payment" value={f.payment} onChange={set("payment")}>
               {PAYMENT_METHODS.map((m) => (
-                <option key={m}>{m}</option>
+                <option key={m} value={m}>
+                  {paymentLabel(m)}
+                </option>
               ))}
             </Pick>
             <Pick label="Passenger type" value={f.fareType} onChange={set("fareType")}>
@@ -487,7 +491,7 @@ export default function ReportsPage() {
                       <td className={th}>{t.seatNo}</td>
                       <td className={th}>{fareLabel(t.fareType)}</td>
                       <td className={`${th} text-right tabular-nums`}>{peso(t.fare)}</td>
-                      <td className={th}>{t.paymentMethod}</td>
+                      <td className={th}>{paymentLabel(t.paymentMethod)}</td>
                       <td className={th}>{sourceLabel(t)}</td>
                       <td className={th}>{db.counters.find((c) => c.id === t.counterId)?.code ?? "-"}</td>
                       <td className={th}>
@@ -563,7 +567,7 @@ export default function ReportsPage() {
             />
           )}
           <Breakdown title="Route" tickets={sold} groupBy={(t) => nameOf(tripOf(t))} money={money} />
-          <Breakdown title="Mode of payment" tickets={sold} groupBy={(t) => t.paymentMethod} money={money} />
+          <Breakdown title="Mode of payment" tickets={sold} groupBy={(t) => paymentLabel(t.paymentMethod)} money={money} />
           <Breakdown title="Passenger type" tickets={sold} groupBy={(t) => fareLabel(t.fareType)} money={money} />
           <Breakdown title="Source" tickets={sold} groupBy={sourceLabel} money={money} />
           <Breakdown title="Counter" tickets={sold} groupBy={(t) => db.counters.find((c) => c.id === t.counterId)?.code ?? "Online"} money={money} />
@@ -611,7 +615,7 @@ function BoothReports({ from, to, companyId, target }: { from: string; to: strin
                 <th className={thr}>Counted at close</th>
                 <th className={thr}>Over / short</th>
                 <th className={thr}>Card</th>
-                <th className={thr}>E-Wallet</th>
+                <th className={thr}>QR Ph</th>
               </tr>
             </thead>
             <tbody>

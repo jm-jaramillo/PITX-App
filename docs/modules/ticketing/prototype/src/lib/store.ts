@@ -1009,7 +1009,7 @@ export function issueTickets(input: IssueInput, today: string): { tickets?: Tick
 export interface OnlineInput {
   tripId: string;
   passengers: PassengerInput[];
-  /** Online is GCash, Maya or card. Cash is paid to the teller at the booth (entry 44). */
+  /** Online is QR Ph, stored as "E-Wallet" (entry 121). Cash is paid to the teller at the booth (entry 44). */
   paymentMethod: PaymentMethod;
   paymentRef: string;
 }

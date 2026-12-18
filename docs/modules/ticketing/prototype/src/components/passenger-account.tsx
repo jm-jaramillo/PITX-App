@@ -2,14 +2,63 @@
 
 import { useState, type FormEvent } from "react";
 import {
+  changePassword,
   createAccount,
-  findAccount,
   RELATIONSHIPS,
+  setFirstPassword,
   showMobile,
+  signInAccount,
   updateAccount,
   type AccountInput,
   type PassengerAccount,
 } from "@/lib/accounts";
+
+/** Password box with Show / Hide (entry 121). */
+function PasswordInput({
+  label,
+  value,
+  onChange,
+  autoComplete,
+  hint,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  autoComplete: "new-password" | "current-password";
+  hint?: string;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <label>
+      {label} <span className="text-red-600">*</span>
+      <span className="mt-1 flex items-stretch overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+        <input
+          type={shown ? "text" : "password"}
+          autoComplete={autoComplete}
+          className="!mt-0 !rounded-none !border-0 !shadow-none !ring-0"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button
+          type="button"
+          onClick={() => setShown((s) => !s)}
+          aria-label={shown ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          className="border-l border-slate-200 bg-slate-50 px-3 text-xs font-semibold normal-case tracking-normal text-slate-600 hover:text-brand"
+        >
+          {shown ? "Hide" : "Show"}
+        </button>
+      </span>
+      {hint && <span className="mt-1 block text-xs font-normal normal-case tracking-normal text-slate-500">{hint}</span>}
+    </label>
+  );
+}
+
+/** Shown on the guest choice and on the guest's confirmation (entry 121). */
+export const GUEST_NOTICE =
+  "Guest bookings aren't saved. Print or screenshot your boarding pass. For changes, refunds or trip alerts, create an account.";
+
+const PASSWORD_HINT = "At least 8 characters, with a letter and a number.";
+const DEMO_NOTE = "Demo: your password is kept in this browser as a salted hash, never as typed. The real sign-in will be the PITX App's (Supabase Auth).";
 
 // Passenger Create Account and sign-in (entry 119). Used on the demo sign-in page, on the
 // site when a Passenger session has no account yet, and on My Account to edit.
@@ -65,14 +114,21 @@ export function PassengerAccountForm({
 }) {
   const [form, setForm] = useState<AccountInput>(() => (account ? fromAccount(account) : BLANK));
   const [agreed, setAgreed] = useState(!!account);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (part: Partial<AccountInput>) => setForm((f) => ({ ...f, ...part }));
   const setEm = (part: Partial<AccountInput["emergency"]>) => setForm((f) => ({ ...f, emergency: { ...f.emergency, ...part } }));
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (!agreed) return setError("Please agree to the Data Privacy notice to create your account.");
-    const result = account ? updateAccount(account.id, { ...form, first: account.first, middle: account.middle, last: account.last }) : createAccount(form);
+    setBusy(true);
+    const result = account
+      ? updateAccount(account.id, { ...form, first: account.first, middle: account.middle, last: account.last })
+      : await createAccount(form, password, confirm);
+    setBusy(false);
     if (result.error || !result.account) return setError(result.error ?? "Could not save. Try again.");
     setError(null);
     onSaved(result.account);
@@ -130,6 +186,15 @@ export function PassengerAccountForm({
       </fieldset>
 
       {!account && (
+        <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
+          <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">Password</legend>
+          <PasswordInput label="Password" autoComplete="new-password" value={password} onChange={setPassword} hint={PASSWORD_HINT} />
+          <PasswordInput label="Confirm password" autoComplete="new-password" value={confirm} onChange={setConfirm} />
+          <p className="text-xs text-slate-500 sm:col-span-2">{DEMO_NOTE}</p>
+        </fieldset>
+      )}
+
+      {!account && (
         <label className="flex items-start gap-2 !text-sm !font-normal !tracking-normal !normal-case !text-slate-800">
           <input type="checkbox" className="mt-1 !w-auto" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
           <span>
@@ -145,8 +210,8 @@ export function PassengerAccountForm({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button className="rounded bg-accent px-5 py-2.5 font-semibold text-white hover:bg-accent-dark">
-          {account ? "Save changes" : "Create account"}
+        <button disabled={busy} className="rounded bg-accent px-5 py-2.5 font-semibold text-white hover:bg-accent-dark disabled:opacity-50">
+          {account ? "Save changes" : busy ? "Creating…" : "Create account"}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className="rounded border border-slate-300 px-5 py-2.5 font-semibold text-slate-700 hover:bg-slate-50">
@@ -158,31 +223,114 @@ export function PassengerAccountForm({
   );
 }
 
-/** Sign in with the mobile number or email of an account (demo: no password yet). */
+/** Sign in with mobile or email and password (entry 121). Accounts from before 121 set one first. */
 export function PassengerSignInForm({ onSignedIn }: { onSignedIn: (account: PassengerAccount) => void }) {
   const [id, setId] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [legacy, setLegacy] = useState<PassengerAccount | null>(null);
+  const [forgot, setForgot] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    const account = findAccount(id);
-    if (!account) return setError("No account has that mobile number or email. Check it, or create an account.");
+    setBusy(true);
+    const result: { account?: PassengerAccount; setPassword?: PassengerAccount; error?: string } = legacy
+      ? await setFirstPassword(legacy.id, password, confirm)
+      : await signInAccount(id, password);
+    setBusy(false);
+    if (result.setPassword) {
+      setLegacy(result.setPassword);
+      setPassword("");
+      return setError(null);
+    }
+    if (result.error || !result.account) return setError(result.error ?? "Could not sign in. Try again.");
     setError(null);
-    onSignedIn(account);
+    onSignedIn(result.account);
   }
 
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
-      <label>
-        Mobile number or email
-        <input autoComplete="username" placeholder="0917 123 4567 or you@example.com" value={id} onChange={(e) => setId(e.target.value)} />
-      </label>
+      {legacy ? (
+        <>
+          <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Your account was made before passwords were added. Set a password to continue. You&apos;ll use it every time you sign in.
+          </p>
+          <PasswordInput label="New password" autoComplete="new-password" value={password} onChange={setPassword} hint={PASSWORD_HINT} />
+          <PasswordInput label="Confirm password" autoComplete="new-password" value={confirm} onChange={setConfirm} />
+        </>
+      ) : (
+        <>
+          <label>
+            Mobile number or email
+            <input autoComplete="username" placeholder="0917 123 4567 or you@example.com" value={id} onChange={(e) => setId(e.target.value)} />
+          </label>
+          <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
+        </>
+      )}
       {error && (
         <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
           {error}
         </p>
       )}
-      <button className="w-full rounded bg-accent py-2.5 font-semibold text-white hover:bg-accent-dark">Sign in</button>
+      <button disabled={busy} className="w-full rounded bg-accent py-2.5 font-semibold text-white hover:bg-accent-dark disabled:opacity-50">
+        {busy ? "Checking…" : legacy ? "Set password and sign in" : "Sign in"}
+      </button>
+      {legacy ? (
+        <button type="button" className="text-sm text-slate-500 underline" onClick={() => { setLegacy(null); setPassword(""); setConfirm(""); setError(null); }}>
+          Back to sign in
+        </button>
+      ) : (
+        <p className="text-sm">
+          <button type="button" className="text-brand underline" onClick={() => setForgot((f) => !f)}>
+            Forgot password?
+          </button>
+          {forgot && <span className="ml-1 text-slate-600">Ask PITX Customer Service at the terminal to help you get back into your account.</span>}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** Change password on My Account (entry 121): the current password first. */
+export function ChangePasswordForm({ account, onDone }: { account: PassengerAccount; onDone: (changed: boolean) => void }) {
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const problem = await changePassword(account.id, current, password, confirm);
+    setBusy(false);
+    if (problem) return setError(problem);
+    onDone(true);
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <h2 className="font-semibold">Change password</h2>
+      <PasswordInput label="Current password" autoComplete="current-password" value={current} onChange={setCurrent} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <PasswordInput label="New password" autoComplete="new-password" value={password} onChange={setPassword} hint={PASSWORD_HINT} />
+        <PasswordInput label="Confirm new password" autoComplete="new-password" value={confirm} onChange={setConfirm} />
+      </div>
+      {error && (
+        <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button disabled={busy} className="rounded bg-accent px-5 py-2.5 font-semibold text-white hover:bg-accent-dark disabled:opacity-50">
+          {busy ? "Saving…" : "Change password"}
+        </button>
+        <button type="button" onClick={() => onDone(false)} className="rounded border border-slate-300 px-5 py-2.5 font-semibold text-slate-700 hover:bg-slate-50">
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }
@@ -208,7 +356,7 @@ export function PassengerAccess({ onReady, onGuest }: { onReady: (account: Passe
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold">Sign in to book</h2>
-        <p className="text-sm text-slate-600">Use the mobile number or email of your PITX passenger account.</p>
+        <p className="text-sm text-slate-600">Use your mobile number or email and your password.</p>
       </div>
       <PassengerSignInForm onSignedIn={onReady} />
       <div className="flex items-center gap-3 text-xs text-slate-400" aria-hidden>
@@ -227,6 +375,7 @@ export function PassengerAccess({ onReady, onGuest }: { onReady: (account: Passe
         <button type="button" onClick={onGuest} className="w-full rounded border border-slate-300 bg-white px-3 py-2.5 text-left hover:bg-slate-50">
           <span className="block text-center font-semibold text-slate-800">Continue as guest</span>
           <span className="block text-center text-xs text-slate-500">Book without an account. Regular fares only, no discounts or saved details.</span>
+          <span className="mt-1 block text-center text-xs text-amber-800">{GUEST_NOTICE}</span>
         </button>
       )}
     </div>

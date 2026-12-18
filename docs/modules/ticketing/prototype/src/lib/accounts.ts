@@ -7,6 +7,8 @@ import { useSyncExternalStore } from "react";
 // PITX App's own (Supabase Auth), see migration 202612171000_ticketing_passenger_accounts.sql.
 // Privacy: the emergency contact is shown to the passenger only. It never goes on a boarding
 // pass, manifest, report or export.
+// Passwords (entry 121): demo only. Never kept as typed: a PBKDF2-SHA256 hash with a random salt
+// (WebCrypto). The real sign-in is Supabase Auth, which keeps the password, not our tables.
 
 const KEY = "pitx-ticketing-passenger-accounts";
 
@@ -26,9 +28,12 @@ export interface PassengerAccount {
   emergency: EmergencyContact;
   createdAt: string; // ISO
   updatedAt?: string;
+  // Entry 121. Accounts made before have none and set one at their next sign-in.
+  passwordHash?: string; // base64 PBKDF2-SHA256
+  passwordSalt?: string; // base64, 16 random bytes
 }
 
-export type AccountInput = Omit<PassengerAccount, "id" | "createdAt" | "updatedAt">;
+export type AccountInput = Omit<PassengerAccount, "id" | "createdAt" | "updatedAt" | "passwordHash" | "passwordSalt">;
 
 export const RELATIONSHIPS = ["Parent", "Spouse or partner", "Child", "Sibling", "Relative", "Friend", "Guardian", "Other"];
 
@@ -121,13 +126,82 @@ function problem(a: AccountInput, selfId?: string): string | null {
   return null;
 }
 
-export function createAccount(input: AccountInput): { account?: PassengerAccount; error?: string } {
+const PBKDF2_ROUNDS = 150_000;
+const b64 = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const unb64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+async function hashPassword(password: string, salt: Uint8Array): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations: PBKDF2_ROUNDS }, key, 256);
+  return b64(bits);
+}
+
+async function newHash(password: string): Promise<{ passwordHash: string; passwordSalt: string }> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return { passwordHash: await hashPassword(password, salt), passwordSalt: b64(salt) };
+}
+
+async function passwordMatches(a: PassengerAccount, password: string): Promise<boolean> {
+  if (!a.passwordHash || !a.passwordSalt) return false;
+  const hash = await hashPassword(password, unb64(a.passwordSalt));
+  // Same length always (base64 of 32 bytes); compare every character.
+  let diff = hash.length ^ a.passwordHash.length;
+  for (let i = 0; i < hash.length; i++) diff |= hash.charCodeAt(i) ^ a.passwordHash.charCodeAt(i);
+  return diff === 0;
+}
+
+/** What's wrong with a new password, or null: 8 or more characters, a letter and a number. */
+export function passwordProblem(password: string, confirm: string): string | null {
+  if (password.length < 8) return "Use at least 8 characters for your password.";
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Your password needs at least one letter and one number.";
+  if (password !== confirm) return "The two passwords don't match.";
+  return null;
+}
+
+export async function createAccount(input: AccountInput, password: string, confirm: string): Promise<{ account?: PassengerAccount; error?: string }> {
   const a = clean(input);
-  const error = problem(a);
+  const error = problem(a) ?? passwordProblem(password, confirm);
   if (error) return { error };
-  const account: PassengerAccount = { ...a, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+  const account: PassengerAccount = { ...a, ...(await newHash(password)), id: crypto.randomUUID(), createdAt: new Date().toISOString() };
   write([...read(), account]);
   return { account };
+}
+
+const WRONG = "Mobile, email or password is incorrect.";
+
+/**
+ * Sign in with mobile or email and password (entry 121). One message for an unknown account
+ * and a wrong password. An account from before 121 has no password: it must set one first.
+ */
+export async function signInAccount(mobileOrEmail: string, password: string): Promise<{ account?: PassengerAccount; setPassword?: PassengerAccount; error?: string }> {
+  const account = findAccount(mobileOrEmail);
+  if (!account) return { error: WRONG };
+  if (!account.passwordHash) return { setPassword: account };
+  return (await passwordMatches(account, password)) ? { account } : { error: WRONG };
+}
+
+/** Sets the first password of an account made before entry 121. */
+export async function setFirstPassword(id: string, password: string, confirm: string): Promise<{ account?: PassengerAccount; error?: string }> {
+  const current = accountById(id);
+  if (!current) return { error: "Account not found." };
+  if (current.passwordHash) return { error: "This account already has a password. Sign in with it." };
+  const error = passwordProblem(password, confirm);
+  if (error) return { error };
+  const account = { ...current, ...(await newHash(password)), updatedAt: new Date().toISOString() };
+  write(read().map((x) => (x.id === id ? account : x)));
+  return { account };
+}
+
+/** Change password on My Account: the current one first. */
+export async function changePassword(id: string, currentPassword: string, password: string, confirm: string): Promise<string | null> {
+  const current = accountById(id);
+  if (!current) return "Account not found. Sign in again.";
+  if (!(await passwordMatches(current, currentPassword))) return "Your current password is incorrect.";
+  const error = passwordProblem(password, confirm);
+  if (error) return error;
+  const account = { ...current, ...(await newHash(password)), updatedAt: new Date().toISOString() };
+  write(read().map((x) => (x.id === id ? account : x)));
+  return null;
 }
 
 export function updateAccount(id: string, input: AccountInput): { account?: PassengerAccount; error?: string } {
@@ -150,52 +224,17 @@ export function findAccount(mobileOrEmail: string): PassengerAccount | undefined
   return read().find((a) => a.mobile === mobile);
 }
 
-// Guest bookings (entry 120): no account, so the emergency contact is typed at booking and kept
-// by booking ref, under its own key, never on the tickets. Same privacy rule as accounts.
-const GUEST_KEY = "pitx-ticketing-guest-emergency";
-// Booking refs this guest found or made, this browser tab only.
-const GUEST_REFS = "pitx-ticketing-guest-refs";
+// Guests keep no history (entry 121): no emergency contact, no My Trips. Removes what entry 120
+// kept in this browser for guests, so nothing about a past guest stays.
+const OLD_GUEST_KEYS = ["pitx-ticketing-guest-emergency", "pitx-ticketing-guest-refs"];
+export const GUEST_PASS = "pitx-ticketing-guest-pass"; // The group just paid, this tab only, until they leave it
 
-/** What's wrong with a guest's emergency contact, or null. */
-export function emergencyProblem(e: EmergencyContact, ownMobile: string): string | null {
-  const name = e.name.trim();
-  const mobile = nationalMobile(e.mobile);
-  if (!name) return "Enter your emergency contact's name.";
-  if (!e.relationship) return "Pick how your emergency contact is related to you.";
-  if (!MOBILE.test(mobile)) return "Enter your emergency contact's mobile number like 917 123 4567.";
-  if (mobile === nationalMobile(ownMobile)) return "Your emergency contact needs a different mobile number from yours.";
-  return null;
-}
-
-export function saveGuestEmergency(bookingRef: string, e: EmergencyContact) {
+export function forgetGuestData() {
   try {
-    const all = JSON.parse(localStorage.getItem(GUEST_KEY) ?? "{}") as Record<string, EmergencyContact>;
-    all[bookingRef] = { name: e.name.trim(), relationship: e.relationship, mobile: nationalMobile(e.mobile) };
-    localStorage.setItem(GUEST_KEY, JSON.stringify(all));
-  } catch {
-    // Storage full or blocked: the booking still goes through.
-  }
-}
-
-export function guestRefs(): string[] {
-  try {
-    return JSON.parse(sessionStorage.getItem(GUEST_REFS) ?? "[]") as string[];
-  } catch {
-    return [];
-  }
-}
-
-export function addGuestRef(ref: string): string[] {
-  const next = [...new Set([...guestRefs(), ref])];
-  try {
-    sessionStorage.setItem(GUEST_REFS, JSON.stringify(next));
-  } catch {}
-  return next;
-}
-
-/** A new guest starts with no found bookings. */
-export function clearGuestRefs() {
-  try {
-    sessionStorage.removeItem(GUEST_REFS);
+    OLD_GUEST_KEYS.forEach((k) => {
+      localStorage.removeItem(k);
+      sessionStorage.removeItem(k);
+    });
+    sessionStorage.removeItem(GUEST_PASS);
   } catch {}
 }

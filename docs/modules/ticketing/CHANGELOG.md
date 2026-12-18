@@ -27,10 +27,12 @@ newest first. Migrations are listed with the entry that added them.
 | Users | PITX Admin, PITX Cashier, Operator Admin, Teller, Passenger (9 Nov review, entry 18) |
 | Ticket status | Reserved (paid), Boarded, Voided. Picked but unpaid seats are held, not sold (entry 18) |
 | Seat layouts | The 8 diagrams in "PTX. OPS. Seat Configuration" (2026-10-27), the same ones Trip Scheduling uses |
+| Online payment | QR Ph only. Debit or credit card (EMV) coming soon. No named e-wallets (entry 121) |
 | Seat selection | Online: the passenger picks seats on the seat map (entry 120, reversing 115 online). Counter: sold by count (entry 115). 36 seats until the plate is set, then the bus's own seat count |
-| Online discounts | Account owner only, after PITX staff check their ID on site, no ID stored (entries 117, 118). Companions pay regular. Booth still honors any valid ID |
+| Online discounts | Account owner only, after PITX staff check their ID on site, no ID stored (entries 117, 118). Applied automatically to passenger 1 under Including me, no fare picking (entry 121). Companions pay regular. Booth still honors any valid ID |
 | Passenger accounts | Passengers create an account (name as on the ID, mobile, optional email, emergency contact) and sign in to book. The account fills in every booking. Emergency contact is for the passenger only, never on tickets or manifests (entry 119) |
-| Opening screen and guests | Passenger sign-in first, with Create account and Continue as guest below. Guests book regular fares only, no Discount ID or My Account (entry 120) |
+| Opening screen and guests | Passenger sign-in first, with Create account and Continue as guest below. Guests book regular fares only, no Discount ID or My Account (entry 120). Guests keep no history: no My Trips, no emergency contact, no contact details, the pass shows once after paying (entry 121) |
+| Passenger password | Sign in with mobile or email plus password, at least 8 characters with a letter and a number. Demo keeps only a salted hash in the browser. The real sign-in will be Supabase Auth, which holds the password, not our tables (entry 121) |
 | Who's travelling | The account holder picks Including me (passenger 1, own name locked, own discount can apply) or Others only (not on the booking, no owner discount). No default (entry 120) |
 | Boarding pass shape | Portrait, 2.17 tall for 1 wide, name in proper case; the invoice sits in its own card under it (entry 120) |
 | Database | The shared PITX project, `ticketing` schema linked to JM's `core` layer (entry 9, replacing entry 6's separate project). See [database/](database/) |
@@ -40,6 +42,111 @@ newest first. Migrations are listed with the entry that added them.
 Still to agree with the other owners: the trip feed functions, the new `teller` and
 `account` roles, and how passenger seat requests hand over to Ticketing (PLAN.md
 sections 2 and 3).
+
+---
+
+## 121 · Passenger password, guests keep no history, one passenger count, QR Ph only (18 Dec)
+
+Asked: "add password creation in passenger acct. also, guests wont be able to save their history booking trips etc. its function is really just to book and print or ss. if they have travel concerns, we dont control."
+
+Then, on the step 1 passenger-type cards and payment: "no need to show this here since it will be handled in verification. 2. no maya/gcash. its generic QRPH and EVM coming soon."
+
+**Password**
+
+| Where | Before | Now |
+|---|---|---|
+| Create account | Name, mobile, email, emergency contact | Adds **Password** and **Confirm password**, each with Show / Hide. At least 8 characters, with a letter and a number |
+| Sign in | Mobile or email only | Mobile or email **plus password**. A wrong password and an unknown account get the same message: "Mobile, email or password is incorrect." |
+| Accounts made before 121 | No password | On their next sign-in they're asked to **set a password** first, then signed in |
+| My Account | Edit details | Adds **Change password**: current password first, then the new one twice |
+| Forgot password | Not there | "Forgot password?" shows: ask PITX Customer Service at the terminal. No reset flow in the demo |
+
+**Guest**
+
+| Where | Before (120) | Now |
+|---|---|---|
+| Guest choice (opening screen) | Regular fares note | Adds: "Guest bookings aren't saved. Print or screenshot your boarding pass. For changes, refunds or trip alerts, create an account." |
+| Passengers step | Guest typed own mobile, email, address and an emergency contact | **No contact details and no emergency contact.** The same notice shows instead |
+| Confirmation | Passes, kept in My Trips | Passes plus a **Save your boarding pass now** box: Print (or save as PDF), take a screenshot with the QR fully showing, and "Once you leave this screen, it won't show again." |
+| After leaving or reloading | Found again in My Trips by ref and mobile | **Gone.** The page says the booking isn't shown again, and to bring the payment reference to the bus company's booth if the pass is lost |
+| My Trips | Guest lookup by ref and mobile | **Hidden from guests**, and opening it asks them to create an account. The lookup is removed |
+| Book a Trip | Guest alerts and reservations for found refs | None for guests |
+
+**Decision made for Ronald (please confirm)**
+
+| Item | Decision | Why |
+|---|---|---|
+| Guest emergency contact | **Dropped** | PITX won't handle guest travel concerns, so there's no one to call it for. Fewer personal details is better under the Data Privacy Act |
+| Guest browser keys from 120 | **Removed.** `pitx-ticketing-guest-emergency` and `pitx-ticketing-guest-refs` are deleted when anyone continues as guest | Nothing about a past guest stays in the browser |
+| Guest mobile | **Not kept either.** The ticket, manifest and booth work by ticket no., booking ref and name. The teller doesn't need the mobile to refund or transfer | Data minimization. Without it, a guest gets no trip alerts, which the notice says |
+
+What the guest ticket still holds: passenger name, fare type, seat, trip, payment and booking ref. That's what the teller, manifest and gate need. `bookedBy` reads "Guest".
+
+**Book a Trip: passengers and discount**
+
+| Where | Before | Now |
+|---|---|---|
+| Step 1, passengers | Four cards (Regular, Student, Senior citizen, PWD) with counters and "Verify your ID first" / "Not your verified ID" | **One count**, 1 to 10 per booking (the demo's stand-in for `online_max_seats`). Signed-in passengers with no verified ID get a small **Discount ID** link |
+| Discount | Picked by the passenger on a card and again on step 4 | **From verification only.** A verified, unexpired Discount ID plus **Including me** gives passenger 1 that fare automatically. Everyone else pays regular. Guests and **Others only** never get a discount |
+| Step 4, fare | Four fare buttons per passenger | One line: "Senior citizen fare applied (ID verified by PITX)" with the amount and ID expiry, or "Regular fare" |
+| Order summary | "Senior citizen discount" | "Senior citizen fare applied (ID verified by PITX)" with the amount off |
+| Store check | Unchanged | Still 1 discounted seat, verified, same name as on the ID |
+
+Fix found while testing: under Including me, the holder is the first seat picked, but step 4 listed passengers by seat number. Picking seat 33 then seat 3 marked seat 3 as "You" with a blank locked name. Step 4 now lists passengers in the order picked, so passenger 1 is always the holder.
+
+**Book a Trip: payment**
+
+| Where | Before | Now |
+|---|---|---|
+| Pay with | GCash, Maya, Credit or debit card | **QR Ph**: "Scan with any bank or e-wallet app that supports QR Ph". **Debit or credit card (EMV), coming soon**, shown but disabled |
+| Pass, invoice, confirmation, My Trips refund line | "E-Wallet" | "QR Ph" |
+| Counter POS, refund form, Overview, Reports, Excel export | "E-Wallet" | "QR Ph" |
+
+| Item | Decision |
+|---|---|
+| "EVM" | **EMV** chip debit and credit cards. Ronald confirmed |
+| Stored value | Kept as `E-Wallet` and shown as "QR Ph". Old demo tickets read the same way, reports and remittance still add up, and no data change is needed. Demo payment refs now read `DEMO-QRPH-…` |
+| Counter label | Also "QR Ph", since a booth e-wallet or bank payment is a QR Ph scan too. Say if the counter should keep "E-Wallet" |
+| Terminal Fees wallet top-up | Not changed (GCash, Maya, bank, card). It's a staff page in another module, not shown to passengers |
+
+**Rules**
+
+- Passwords are never stored as typed. Demo storage is a PBKDF2-SHA256 hash (150,000 rounds) with a random 16-byte salt per password, made with the browser's WebCrypto, in the existing accounts key.
+- **Demo only.** The browser is not a safe place for accounts. Real sign-in will be Supabase Auth, which keeps the password. Our `ticketing` tables won't hold any password.
+- The one-time pass view uses a session-only key that's cleared as soon as the confirmation opens. A reload or leaving the screen hides it.
+- Staff sign-in is unchanged (demo, no password).
+
+**Checks** (localhost, generated test values, not written down here)
+
+| Check | Result |
+|---|---|
+| Account from before 121 signs in | Asked to set a password. Too short refused. Set, then signed in |
+| Stored account | Hash and salt only. The typed password isn't anywhere in storage |
+| Wrong password / unknown mobile | Same message for both |
+| Right password, by email | Signed in |
+| Change password | Wrong current refused, letters-only refused, mismatch refused, then changed. Old password stops working, new one works |
+| Show / Hide | Switches the field between hidden and plain |
+| Create account with password | Account made with a hash, signed in |
+| Continue as guest | Old 120 guest keys deleted. Menu shows only Book a Trip and Ticket Availability |
+| Guest booking | No contact or emergency fields, notice shown. Paid. Confirmation shows the pass and the save box. Ticket has no contact, email or address |
+| Guest reload of the confirmation | "Guest booking not shown again" |
+| Guest opens /my-trips | Asked to create an account |
+| Booth refund of a guest ticket | Teller (Bicol Isarog) opened it by ticket, refunded ₱1,350 in full, status Voided |
+| Step 1 (Juan, verified Senior ID test record) | One counter, no "Verify your ID first" text, no Discount ID link |
+| Including me, 2 passengers, seat 33 picked then seat 3 | Passenger 1 is Juan on seat 33, name locked, "Senior citizen fare applied (ID verified by PITX)". Passenger 2 regular |
+| Pay | Only QR Ph selectable, EMV card disabled with "Coming soon". No GCash or Maya anywhere on the page. Paid: ₱1,080 Senior + ₱1,350 regular |
+| Pass, invoice, total | "QR Ph" |
+| Others only, same verified ID | Regular fare only |
+| Account with no verified ID | Discount ID link shows on step 1 |
+| Teller Overview | Mode of payment shows "QR Ph" |
+| Typecheck, lint | Clean (only Next's own `LayoutProps` note and an old unused-variable warning in `ts-week.ts`) |
+
+**Open**
+
+- Password reset: by SMS OTP or by email link, through Supabase Auth. Needs the SMS cost (same as the 120 SMS OTP item) or a mail service.
+- SMS OTP sign-in (from 120) stays open.
+- Lost guest pass: the booth can find it by booking ref. Whether the booth may reprint it for a guest is for the bus companies to agree.
+- Staff passwords are out of scope here. They come with the real sign-in.
 
 ---
 

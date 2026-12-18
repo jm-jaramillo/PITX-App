@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { GUEST_NOTICE } from "@/components/passenger-account";
+import { GUEST_PASS } from "@/lib/accounts";
 import { BoardingPass } from "@/components/boarding-pass";
 import { InvoiceEmail } from "@/components/invoice-email";
 import { peso } from "@/lib/format";
+import { paymentLabel } from "@/lib/types";
 import { ticketHref } from "@/lib/paths";
 import { markPrinted, scopedTickets, useDb } from "@/lib/store";
 
@@ -20,11 +23,37 @@ export default function GroupPassesPage() {
 function GroupPasses() {
   const db = useDb();
   const id = useSearchParams().get("id") ?? "";
+  const guest = !!db.session?.guest;
+  // A guest sees the passes once, right after paying (entry 121). The one-time key is cleared as
+  // soon as the screen opens, so leaving or reloading forgets them.
+  const [guestMayView] = useState(() => {
+    try {
+      return typeof window !== "undefined" && sessionStorage.getItem(GUEST_PASS) === id;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (!guest) return;
+    try {
+      sessionStorage.removeItem(GUEST_PASS);
+    } catch {}
+  }, [guest]);
   const tickets = scopedTickets(db)
-    .filter((t) => t.groupId === id)
+    .filter((t) => t.groupId === id && (!guest || guestMayView))
     .sort((a, b) => a.seatNo - b.seatNo);
 
-  if (tickets.length === 0) return <p className="text-sm text-slate-500">Sale not found.</p>;
+  if (tickets.length === 0) {
+    return guest ? (
+      <div className="mx-auto max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-sm">
+        <h1 className="text-lg font-semibold">Guest booking not shown again</h1>
+        <p className="text-slate-600">{GUEST_NOTICE}</p>
+        <p className="text-slate-600">Lost your pass? Bring your payment reference to the bus company&apos;s ticket booth at PITX.</p>
+      </div>
+    ) : (
+      <p className="text-sm text-slate-500">Sale not found.</p>
+    );
+  }
 
   const first = tickets[0];
   const total = tickets.reduce((sum, t) => sum + t.fare + (t.insurance ?? 0), 0);
@@ -39,7 +68,7 @@ function GroupPasses() {
         </h1>
         <dl className="space-y-1 text-sm">
           <div className="flex justify-between">
-            <dt>Total ({first.paymentMethod})</dt>
+            <dt>Total ({paymentLabel(first.paymentMethod)})</dt>
             <dd className="font-semibold">{peso(total)}</dd>
           </div>
           {first.tendered !== undefined && (
@@ -55,8 +84,27 @@ function GroupPasses() {
             </>
           )}
         </dl>
+        {guest && (
+          <div role="note" className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            <p className="font-semibold">Save your boarding pass now</p>
+            <p>{GUEST_NOTICE}</p>
+            <ul className="list-disc pl-5 text-xs">
+              <li>
+                <b>Print</b>: use Print below, or save as PDF from the print screen.
+              </li>
+              <li>
+                <b>Take a screenshot</b> of each pass, with the QR code fully showing. The gate scans the QR from your phone.
+              </li>
+              <li>Once you leave this screen, it won&apos;t show again.</li>
+            </ul>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
-          {unprinted.length > 0 ? (
+          {guest ? (
+            <button className="rounded bg-brand px-4 py-2 text-sm font-semibold text-white" onClick={() => window.print()}>
+              Print passes
+            </button>
+          ) : unprinted.length > 0 ? (
             <button
               className="rounded bg-brand px-4 py-2 text-sm font-semibold text-white"
               onClick={() => {

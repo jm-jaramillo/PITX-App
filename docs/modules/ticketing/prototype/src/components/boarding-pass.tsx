@@ -9,7 +9,7 @@ import { asset } from "@/lib/paths";
 import { routeName } from "@/lib/reports";
 import { DEFAULT_CHECK_IN_MINUTES, tellerShort } from "@/lib/store";
 import { codeOfTripNo, tripCode } from "@/lib/trip-routes";
-import type { Db, Ticket } from "@/lib/types";
+import { paymentLabel, type Db, type Ticket } from "@/lib/types";
 
 // E-boarding pass like an airline's (entry 51): PITX logo and a large QR, operator header
 // band, passenger, PITX -> destination with codes, class and priority chips, then the trip
@@ -196,7 +196,7 @@ export function BoardingPass({ db, ticket, className = "" }: { db: Db; ticket: T
             <span className="text-2xl font-black leading-none">{ticket.seatNo}</span>
           </Field>
           <Field label="Fare">{peso(ticket.fare)}</Field>
-          <Field label="Mode of payment">{ticket.paymentMethod}</Field>
+          <Field label="Mode of payment">{paymentLabel(ticket.paymentMethod)}</Field>
           <Field label="Issued at">
             {counter ? `${counter.description} (${counter.code})` : "Online"}
             <span className="block text-[11px] font-normal text-slate-500">{ticket.soldBy ? tellerShort(db, ticket.soldBy) : "Online booking"}</span>

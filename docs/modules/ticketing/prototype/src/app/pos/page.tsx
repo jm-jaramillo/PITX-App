@@ -36,7 +36,7 @@ import {
   useDb,
   type PassengerInput,
 } from "@/lib/store";
-import { FARE_TYPES, PAYMENT_METHODS, type FareType, type PaymentMethod, fareLabel } from "@/lib/types";
+import { FARE_TYPES, PAYMENT_METHODS, type FareType, type PaymentMethod, fareLabel, paymentLabel } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 
 const TIME_RANGES = {
@@ -391,7 +391,9 @@ function Pos() {
             Payment
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
               {PAYMENT_METHODS.map((m) => (
-                <option key={m}>{m}</option>
+                <option key={m} value={m}>
+                  {paymentLabel(m)}
+                </option>
               ))}
             </select>
           </label>
@@ -421,7 +423,7 @@ function Pos() {
             </div>
           ) : (
             <label>
-              {paymentMethod} reference no.
+              {paymentLabel(paymentMethod)} reference no.
               <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
             </label>
           )}

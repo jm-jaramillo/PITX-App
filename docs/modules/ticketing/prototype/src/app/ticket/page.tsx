@@ -25,7 +25,7 @@ import {
   useDb,
   tellerBlock,
 } from "@/lib/store";
-import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/types";
+import { PAYMENT_METHODS, paymentLabel, type PaymentMethod } from "@/lib/types";
 
 type Panel = "none" | "move" | "refund" | "reprint";
 
@@ -255,7 +255,9 @@ function TicketDetail() {
               Refund method
               <select value={refundMethod} onChange={(e) => setRefundMethod(e.target.value as PaymentMethod)}>
                 {PAYMENT_METHODS.map((m) => (
-                  <option key={m}>{m}</option>
+                  <option key={m} value={m}>
+                    {paymentLabel(m)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -347,7 +349,7 @@ function TicketDetail() {
               <span className="font-semibold">Refunded: </span>
               {ticket.voidReason}
               {ticket.voidedBy ? ` (by ${ticket.voidedBy})` : ""}. Refund {peso(ticket.refundAmount ?? 0)}
-              {ticket.refundAmount ? ` by ${ticket.refundMethod}` : ""}
+              {ticket.refundAmount ? ` by ${paymentLabel(ticket.refundMethod)}` : ""}
               {ticket.refundRef ? `, ref ${ticket.refundRef}` : ""}.
             </p>
           )}

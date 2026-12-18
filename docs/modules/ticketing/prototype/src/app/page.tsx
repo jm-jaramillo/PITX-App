@@ -16,7 +16,7 @@ import { RouteSales } from "@/components/route-sales";
 import { RouteGroupReport } from "@/components/route-group-report";
 import { PageTitle } from "@/components/page-title";
 import { BarList, HourBars } from "@/components/charts";
-import { PAYMENT_METHODS } from "@/lib/types";
+import { PAYMENT_METHODS, paymentLabel } from "@/lib/types";
 
 export default function OverviewPage() {
   const db = useDb();
@@ -98,7 +98,7 @@ export default function OverviewPage() {
   const byPayment = PAYMENT_METHODS.map((m) => {
     const rows = (isTeller ? mineSold : sold).filter((t) => t.paymentMethod === m);
     // Tellers count their cash blind at Close Sales, so they see ticket counts, not pesos.
-    return { label: m, value: isTeller ? rows.length : rows.reduce((sum, t) => sum + t.fare, 0) };
+    return { label: paymentLabel(m), value: isTeller ? rows.length : rows.reduce((sum, t) => sum + t.fare, 0) };
   });
   const companyTotals = db.companies
     .map((c) => ({
