@@ -27,7 +27,7 @@ newest first. Migrations are listed with the entry that added them.
 | Users | PITX Admin, PITX Cashier, Operator Admin, Teller, Passenger (9 Nov review, entry 18) |
 | Ticket status | Reserved (paid), Boarded, Voided. Picked but unpaid seats are held, not sold (entry 18) |
 | Seat layouts | The 8 diagrams in "PTX. OPS. Seat Configuration" (2026-10-27), the same ones Trip Scheduling uses |
-| Online payment | QR Ph only. Debit or credit card (EMV) coming soon. No named e-wallets (entry 121) |
+| Online payment | QR Ph only. Debit or credit card (EMV) coming soon. No named e-wallets. The counter also shows "QR Ph" (entry 121, confirmed 21 Dec) |
 | Seat selection | Online: the passenger picks seats on the seat map (entry 120, reversing 115 online). Counter: sold by count (entry 115). 36 seats until the plate is set, then the bus's own seat count |
 | Online discounts | Account owner only, after PITX staff check their ID on site, no ID stored (entries 117, 118). Applied automatically to passenger 1 under Including me, no fare picking (entry 121). Companions pay regular. Booth still honors any valid ID |
 | Passenger accounts | Passengers create an account (name as on the ID, mobile, optional email, emergency contact) and sign in to book. The account fills in every booking. Emergency contact is for the passenger only, never on tickets or manifests (entry 119) |
@@ -106,7 +106,7 @@ Fix found while testing: under Including me, the holder is the first seat picked
 |---|---|
 | "EVM" | **EMV** chip debit and credit cards. Ronald confirmed |
 | Stored value | Kept as `E-Wallet` and shown as "QR Ph". Old demo tickets read the same way, reports and remittance still add up, and no data change is needed. Demo payment refs now read `DEMO-QRPH-…` |
-| Counter label | Also "QR Ph", since a booth e-wallet or bank payment is a QR Ph scan too. Say if the counter should keep "E-Wallet" |
+| Counter label | Also "QR Ph", since a booth e-wallet or bank payment is a QR Ph scan too. Confirmed by Ronald (21 Dec) |
 | Terminal Fees wallet top-up | Not changed (GCash, Maya, bank, card). It's a staff page in another module, not shown to passengers |
 
 **Rules**
