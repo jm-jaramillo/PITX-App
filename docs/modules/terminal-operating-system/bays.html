@@ -32,11 +32,14 @@
               <input type="date" id="date" aria-label="Terminal day" />
               <span id="live"></span>
               <button type="button" class="btn-outline" data-act="refresh">Refresh</button>
+              <button type="button" class="btn-outline" data-act="sample" id="sample" aria-pressed="false">Show sample data</button>
             </div>
           </div>
 
           <div class="hidden" id="message"></div>
           <div class="tos-legend" id="legend"></div>
+          <div id="filters" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px"></div>
+          <p class="tos-note hidden" id="sampleNote" style="margin-top: 10px">Sample data: made-up trips on the provincial bays, for checking the timeline. Nothing is saved. Press Show live data to go back.</p>
           <div class="tos-split" style="margin-top: 14px">
             <section class="table-wrap">
               <div class="tos-panel-head"><h3 id="day-label">Loading</h3><span class="subtle" id="trip-count"></span><div class="tos-seg" role="group" aria-label="Time scale" id="scale" style="margin-left: auto"></div></div>
@@ -93,6 +96,96 @@
       let scrolled = false;
       let busy = false;
       let scale = SCALES[params.get("scale")] ? params.get("scale") : "30";
+      let real = null; // the live model; M is this, or sample data built on it
+      let sample = params.get("sample") === "1";
+
+      /*
+       * Filters (kept in the address): floor, bay type, trip status, and "only bays with trips".
+       * Bay types: provincial = boarding bays booked by Trip Scheduling; commuter = commuter
+       * boarding bays; jeepney and arrival bays by their kind.
+       */
+      const F = { floor: params.get("floor") || "all", type: params.get("type") || "all", status: params.get("status") || "all", busy: params.get("busy") === "1" };
+      const TYPES = { all: "All bays", prov: "Provincial", com: "Commuter", jeep: "Jeepney", arr: "Arrival" };
+      const typeOf = (b) => (b.kind === "arrival" ? "arr" : b.kind === "jeepney" ? "jeep" : b.service === "commuter" ? "com" : "prov");
+      const STATUSES = ["Booked", "No plate", "Overdue", "Going to bay", "Not at bay", "At bay", "Boarding", "Departed", "No-show", "Denied entry"];
+      const filtersEl = document.getElementById("filters");
+      function drawFilters() {
+        const seg = (key, opts, label) =>
+          `<div class="tos-seg" role="group" aria-label="${label}">${Object.entries(opts)
+            .map(([k, v]) => `<button type="button" data-filter="${key}" data-val="${k}" aria-pressed="${F[key] === k}">${escapeHtml(v)}</button>`)
+            .join("")}</div>`;
+        const floors = { all: "All floors", "2F": "2nd floor", GF: "Ground floor" };
+        filtersEl.innerHTML =
+          seg("floor", floors, "Floor") +
+          seg("type", TYPES, "Bay type") +
+          `<label class="subtle" style="display:flex;gap:6px;align-items:center">Status <select data-filter="status" aria-label="Trip status"><option value="all"${F.status === "all" ? " selected" : ""}>Any status</option>${STATUSES.map((s) => `<option${F.status === s ? " selected" : ""}>${s}</option>`).join("")}</select></label>` +
+          `<label class="subtle" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-filter="busy"${F.busy ? " checked" : ""} /> Only bays with trips</label>` +
+          (F.floor !== "all" || F.type !== "all" || F.status !== "all" || F.busy ? `<button type="button" class="btn-outline" data-filter="reset" style="padding:4px 10px">Clear filters</button>` : "");
+      }
+      function setFilter(key, val) {
+        if (key === "reset") Object.assign(F, { floor: "all", type: "all", status: "all", busy: false });
+        else F[key] = val;
+        const url = new URL(location.href);
+        for (const k of ["floor", "type", "status"]) F[k] === "all" ? url.searchParams.delete(k) : url.searchParams.set(k, F[k]);
+        F.busy ? url.searchParams.set("busy", "1") : url.searchParams.delete("busy");
+        history.replaceState(null, "", url);
+        drawFilters();
+        render();
+      }
+      filtersEl.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-filter]");
+        if (b) setFilter(b.dataset.filter, b.dataset.val);
+      });
+      filtersEl.addEventListener("change", (e) => {
+        const el = e.target.closest("[data-filter]");
+        if (el?.dataset.filter === "status") setFilter("status", el.value);
+        else if (el?.dataset.filter === "busy") setFilter("busy", el.checked);
+      });
+      drawFilters();
+
+      /*
+       * Sample data (?sample=1), for checking the timeline only: made-up trips through the day on
+       * the provincial boarding bays, in every state (booked, no plate, overdue, going to bay, at
+       * bay, boarding, departed, no-show). Nothing is saved.
+       */
+      function withSample(R) {
+        const now = R.isToday ? R.now() : 12 * 60;
+        const bays = R.bays.filter((b) => b.floor && b.pos != null && typeOf(b) === "prov" && b.active !== false);
+        const list = bays.length ? bays : R.bays.filter((b) => b.floor && b.pos != null && typeOf(b) === "prov");
+        const ROUTES = ["NAGA", "LEGAZPI", "BATANGAS", "BAGUIO", "LUCENA", "NASUGBU", "TAGAYTAY", "SORSOGON", "MATNOG", "DAET", "LIPA", "CALAPAN", "IRIGA", "TIAONG", "SAN PABLO", "STA CRUZ"];
+        const trips = [], vehicles = { ...R.vehicles };
+        let n = 0;
+        list.forEach((b, bi) => {
+          // A trip every 70-130 minutes from about 05:00, offset per bay.
+          for (let slot = 5 * 60 + ((bi * 37) % 90); slot < 23 * 60; slot += 70 + ((bi * 13 + n) % 4) * 20) {
+            const i = n++, dep = slot + 30, plate = i % 17 === 5 ? null : `SMP${String(1000 + i * 7).slice(-4)}`;
+            const t = { id: `sample-${i}`, route: ROUTES[i % ROUTES.length], operator: "SAMPLE BUS CO", trade: null, trip: `S${300 + i}`, plate,
+              bay: b.name, bayId: b.id, slot, dep, arrivedAt: null, departedAt: null, atBayAt: null, atBayId: null, leftBayAt: null,
+              held: false, denied: false, isTest: true, service: "provincial" };
+            if (plate) vehicles[plate] = { plate, operator_name: "SAMPLE BUS CO" };
+            if (dep < now - 10) {
+              if (i % 9 === 4) { /* no-show: never came */ }
+              else Object.assign(t, { arrivedAt: slot - 8, atBayAt: slot - 3, atBayId: b.id, leftBayAt: dep + 1, departedAt: dep + 3 });
+            } else if (slot <= now) {
+              // In its bay window now: at bay / boarding, or still on the way.
+              if (i % 4 === 1) Object.assign(t, { arrivedAt: now - 3 });
+              else if (i % 4 !== 3) Object.assign(t, { arrivedAt: slot - 6, atBayAt: slot - 2, atBayId: b.id });
+            }
+            trips.push(t);
+          }
+        });
+        trips.sort((a, c) => a.slot - c.slot);
+        const byId = Object.fromEntries(trips.map((t) => [t.id, t]));
+        return { ...R, trips, byId, vehicles, events: [], bayEvents: [], pending: () => [], __sample: true };
+      }
+      const model = () => (sample && real ? (real.__withSample ??= withSample(real)) : real);
+      function drawSampleButton() {
+        const b = document.getElementById("sample");
+        b.setAttribute("aria-pressed", String(sample));
+        b.textContent = sample ? "Show live data" : "Show sample data";
+        document.getElementById("sampleNote").classList.toggle("hidden", !sample);
+      }
+      drawSampleButton();
       const scaleEl = document.getElementById("scale");
       const drawScale = () =>
         (scaleEl.innerHTML = Object.entries(SCALES)
@@ -119,8 +212,9 @@
 
       const live = startLive({
         getDate: () => dateInput.value || null,
-        onData: (model, at) => {
-          M = model;
+        onData: (data, at) => {
+          real = data;
+          M = model();
           updatedAt = at;
           loadError = null;
           showMessage("message", "");
@@ -152,13 +246,18 @@
         if (!M) return;
         document.getElementById("day-label").textContent = M.dayLabel;
         const unassigned = M.trips.filter((t) => !t.bayId).length;
-        document.getElementById("trip-count").textContent =
-          `${M.trips.length} approved trip${M.trips.length === 1 ? "" : "s"}` + (unassigned ? ` · ${unassigned} without a bay` : "");
+        const filtered = F.floor !== "all" || F.type !== "all" || F.status !== "all" || F.busy;
+        const countEl = document.getElementById("trip-count");
         const scroll = document.getElementById("scroll");
         const [, px] = SCALES[scale];
         // Day: fit 04:00-24:00 into the panel, beside the 150 px bay names.
         PX = px ?? Math.max(0.2, (scroll.clientWidth - 150 - 4) / (DAY_TO - DAY_FROM));
         document.getElementById("gantt").innerHTML = ganttHtml();
+        const shown = document.querySelectorAll("#gantt .tos-blk").length;
+        countEl.textContent =
+          `${M.trips.length} ${sample ? "sample" : "approved"} trip${M.trips.length === 1 ? "" : "s"}` +
+          (filtered ? ` · ${shown} shown with the filters` : "") +
+          (unassigned ? ` · ${unassigned} without a bay` : "");
         // Staff are typing a plate for a substitute bus: leave the detail panel alone.
         if (!swapFormActive()) document.getElementById("detail").innerHTML = detailHtml();
         if (!scrolled) {
@@ -167,6 +266,9 @@
           scrolled = true;
         }
       }
+
+      // Trips that pass the status filter.
+      const shownTrips = () => (F.status === "all" ? M.trips : M.trips.filter((t) => tripStatus(M, t) === F.status));
 
       function ganttHtml() {
         const x = (m) => (Math.min(Math.max(m, DAY_FROM), DAY_TO) - DAY_FROM) * PX;
@@ -183,8 +285,15 @@
         // first), gate by gate in drawing order. Bays not on a floor plan only
         // appear when they are in service or trips were already booked on them.
         const hasTrips = (b) => M.trips.some((t) => t.bayId === b.id);
-        const onPlan = M.bays.filter((b) => b.floor);
-        const loose = M.bays.filter((b) => !b.floor && (b.active !== false || hasTrips(b)));
+        // Filters: floor, bay type, and (with "Only bays with trips" or a status) bays that have a matching trip.
+        const trips = shownTrips();
+        const keep = (b) =>
+          (F.floor === "all" || b.floor === F.floor) &&
+          (F.type === "all" || typeOf(b) === F.type) &&
+          (!(F.busy || F.status !== "all") || trips.some((t) => t.bayId === b.id));
+        const onPlan = M.bays.filter((b) => b.floor && keep(b));
+        const loose = M.bays.filter((b) => !b.floor && (b.active !== false || hasTrips(b)) && keep(b));
+        if (!onPlan.length && !loose.length) h += `<p class="subtle" style="padding:16px">No bays match the filters.</p>`;
         const FLOOR_NAME = { "2F": "2nd floor", GF: "Ground floor" };
         const floors = [...new Set(onPlan.map((b) => b.floor))]
           .sort((a, b) => (a === "GF") - (b === "GF") || b.localeCompare(a, undefined, { numeric: true }));
@@ -220,7 +329,7 @@
               : off ? "Out of service: no new trips are assigned here" : "";
             const label = bay.floor ? String(bay.pos ?? bay.name) : bay.name;
             h += `<div class="tos-g-row${bay.floor && KIND[bay.kind] ? ` t-${bay.kind === "arrival" ? "arr" : "jeep"}` : ""}${off ? " is-off" : ""}"><div class="tos-g-label" title="${escapeHtml(tip)}">${sensorDot(bay.id)}<b>${escapeHtml(bay.floor ? `${bay.floor} ${label}` : label)}</b>${bay.floor && bay.route_label ? `<small>${escapeHtml(bay.route_label)}</small>` : off ? "<small>off</small>" : ""}</div><div class="tos-g-track" style="width:${width}px;${grid}">`;
-            for (const t of M.trips.filter((t) => t.bayId === bay.id)) {
+            for (const t of trips.filter((t) => t.bayId === bay.id)) {
               const end = t.departedAt != null ? Math.max(t.departedAt, t.slot + 5) : t.dep;
               const s = tripStatus(M, t);
               const bad = s === "No-show" || s === "Denied entry";
@@ -297,6 +406,19 @@
         if (!el || el.disabled) return;
         const { act: a, id } = el.dataset;
         if (a === "refresh") live.refresh();
+        else if (a === "sample") {
+          sample = !sample;
+          if (real) delete real.__withSample;
+          M = model();
+          const url = new URL(location.href);
+          sample ? url.searchParams.set("sample", "1") : url.searchParams.delete("sample");
+          url.searchParams.delete("trip");
+          selected = null;
+          scrolled = false;
+          history.replaceState(null, "", url);
+          drawSampleButton();
+          render();
+        }
         else if (a === "select") {
           selected = id;
           const url = new URL(location.href);

@@ -1350,3 +1350,11 @@ The menu had ten items. It now has five, and no page or feature was removed:
   **30 min** is the usual view (a grid line every 30 minutes, the most detail); **Hour** shows twice the time on
   screen with hourly lines; **Day** fits the whole terminal day (04:00-24:00) in the panel with lines every 2 hours.
   The choice is kept in the address (`?scale=60` or `?scale=day`). No asset change.
+
+## Bay timeline: sample data and filters (21 Dec 2026)
+
+- `bays.html`: **Show sample data** fills the provincial bays with made-up trips through the day in every state
+  (booked, no plate, overdue, at bay, boarding, departed, no-show), for checking the timeline. Nothing is saved.
+- Filters above the timeline: **floor** (all / 2nd / ground), **bay type** (provincial, commuter, jeepney, arrival),
+  **trip status**, and **Only bays with trips**; **Clear filters** resets them. The panel header shows how many trips
+  the filters leave. Filters, the time scale and sample data are kept in the address (`?floor=GF&type=prov&status=Boarding&busy=1&sample=1`).
