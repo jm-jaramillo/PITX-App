@@ -32,20 +32,34 @@
               <input type="date" id="date" aria-label="Terminal day" />
               <span id="live"></span>
               <button type="button" class="btn-outline" data-act="refresh">Refresh</button>
-              <button type="button" class="btn-outline" data-act="sample" id="sample" aria-pressed="false">Show sample data</button>
             </div>
           </div>
 
           <div class="hidden" id="message"></div>
-          <div class="tos-legend" id="legend"></div>
-          <div id="filters" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px"></div>
-          <p class="tos-note hidden" id="sampleNote" style="margin-top: 10px">Sample data: made-up trips on the provincial bays, for checking the timeline. Nothing is saved. Press Show live data to go back.</p>
-          <div class="tos-split" style="margin-top: 14px">
+          <!-- Bay timeline toolbar (functionality session): one Filters button opens the options; legend sits under the timeline. Can move to tos.css. -->
+          <style>
+            .bt-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+            .bt-filter-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 700; color: var(--text-2); cursor: pointer; }
+            .bt-filter-btn[aria-expanded="true"] { border-color: var(--blue); color: var(--blue-ink); }
+            .bt-filter-btn b { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--blue-ink); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+            .bt-panel { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--divider); background: var(--ground-alt, #f6f7f9); }
+            .bt-panel > span { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label); }
+            .bt-panel .bt-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+            .bt-panel label { display: inline-flex; gap: 7px; align-items: center; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+            .bt-tag { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--amber-wash, #fff4d6); color: var(--amber-ink, #92400e); }
+            .bt-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 18px; border-top: 1px solid var(--divider); }
+            .bt-legend .pill { background: none; padding: 0; font-size: 11px; }
+          </style>
+          <div class="tos-split is-stacked" id="split" style="margin-top: 14px">
             <section class="table-wrap">
-              <div class="tos-panel-head"><h3 id="day-label">Loading</h3><span class="subtle" id="trip-count"></span><div class="tos-seg" role="group" aria-label="Time scale" id="scale" style="margin-left: auto"></div></div>
+              <div class="tos-panel-head"><h3 id="day-label">Loading</h3><span class="subtle" id="trip-count"></span><span class="bt-tag hidden" id="sampleTag">Sample data</span>
+                <div class="bt-tools"><div class="tos-seg" role="group" aria-label="Time scale" id="scale"></div><button type="button" class="bt-filter-btn" id="filterBtn" aria-expanded="false" aria-controls="filters">Filters</button></div>
+              </div>
+              <div class="bt-panel hidden" id="filters"></div>
               <div class="tos-gantt-scroll" id="scroll"><div class="tos-gantt" id="gantt"></div></div>
+              <div class="bt-legend" id="legend"></div>
             </section>
-            <section class="card tos-detail" id="detail" style="margin-top: 0"></section>
+            <section class="card tos-detail hidden" id="detail" style="margin-top: 0"></section>
           </div>
         </main>
       </div>
@@ -109,20 +123,30 @@
       const typeOf = (b) => (b.kind === "arrival" ? "arr" : b.kind === "jeepney" ? "jeep" : b.service === "commuter" ? "com" : "prov");
       const STATUSES = ["Booked", "No plate", "Overdue", "Going to bay", "Not at bay", "At bay", "Boarding", "Departed", "No-show", "Denied entry"];
       const filtersEl = document.getElementById("filters");
+      const filterBtn = document.getElementById("filterBtn");
+      const activeFilters = () => (F.floor !== "all") + (F.type !== "all") + (F.status !== "all") + F.busy;
       function drawFilters() {
         const seg = (key, opts, label) =>
           `<div class="tos-seg" role="group" aria-label="${label}">${Object.entries(opts)
-            .map(([k, v]) => `<button type="button" data-filter="${key}" data-val="${k}" aria-pressed="${F[key] === k}">${escapeHtml(v)}</button>`)
+            .map(([k, v]) => `<button type="button" data-filter="${key}" data-val="${escapeHtml(k)}" aria-pressed="${F[key] === k}">${escapeHtml(v)}</button>`)
             .join("")}</div>`;
-        const floors = { all: "All floors", "2F": "2nd floor", GF: "Ground floor" };
+        const floors = { all: "All", "2F": "2nd floor", GF: "Ground floor" };
+        const statuses = { all: "Any", ...Object.fromEntries(STATUSES.map((s) => [s, s])) };
+        const n = activeFilters();
         filtersEl.innerHTML =
-          seg("floor", floors, "Floor") +
-          seg("type", TYPES, "Bay type") +
-          `<label class="subtle" style="display:flex;gap:6px;align-items:center">Status <select data-filter="status" aria-label="Trip status"><option value="all"${F.status === "all" ? " selected" : ""}>Any status</option>${STATUSES.map((s) => `<option${F.status === s ? " selected" : ""}>${s}</option>`).join("")}</select></label>` +
-          `<label class="subtle" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-filter="busy"${F.busy ? " checked" : ""} /> Only bays with trips</label>` +
-          (F.floor !== "all" || F.type !== "all" || F.status !== "all" || F.busy ? `<button type="button" class="btn-outline" data-filter="reset" style="padding:4px 10px">Clear filters</button>` : "");
+          `<span>Floor</span>${seg("floor", floors, "Floor")}` +
+          `<span>Bays</span>${seg("type", { ...TYPES, all: "All" }, "Bay type")}` +
+          `<span>Status</span>${seg("status", statuses, "Trip status")}` +
+          `<span>Show</span><div class="bt-row"><label><input type="checkbox" data-filter="busy"${F.busy ? " checked" : ""} /> Only bays with trips</label>` +
+          `<label><input type="checkbox" data-filter="sample"${sample ? " checked" : ""} /> Sample data (made-up trips, nothing saved)</label>` +
+          (n ? `<button type="button" class="btn-outline" data-filter="reset" style="padding:4px 12px;margin-left:auto">Clear filters</button>` : "") +
+          `</div>`;
+        filterBtn.innerHTML = `Filters${n ? ` <b>${n}</b>` : ""}`;
       }
-      function setFilter(key, val) {
+      filterBtn.addEventListener("click", () => {
+        const open = filtersEl.classList.toggle("hidden") === false;
+        filterBtn.setAttribute("aria-expanded", String(open));
+      });      function setFilter(key, val) {
         if (key === "reset") Object.assign(F, { floor: "all", type: "all", status: "all", busy: false });
         else F[key] = val;
         const url = new URL(location.href);
@@ -138,8 +162,8 @@
       });
       filtersEl.addEventListener("change", (e) => {
         const el = e.target.closest("[data-filter]");
-        if (el?.dataset.filter === "status") setFilter("status", el.value);
-        else if (el?.dataset.filter === "busy") setFilter("busy", el.checked);
+        if (el?.dataset.filter === "busy") setFilter("busy", el.checked);
+        else if (el?.dataset.filter === "sample") toggleSample();
       });
       drawFilters();
 
@@ -180,12 +204,23 @@
       }
       const model = () => (sample && real ? (real.__withSample ??= withSample(real)) : real);
       function drawSampleButton() {
-        const b = document.getElementById("sample");
-        b.setAttribute("aria-pressed", String(sample));
-        b.textContent = sample ? "Show live data" : "Show sample data";
-        document.getElementById("sampleNote").classList.toggle("hidden", !sample);
+        document.getElementById("sampleTag").classList.toggle("hidden", !sample);
       }
       drawSampleButton();
+      function toggleSample() {
+        sample = !sample;
+        if (real) delete real.__withSample;
+        M = model();
+        const url = new URL(location.href);
+        sample ? url.searchParams.set("sample", "1") : url.searchParams.delete("sample");
+        url.searchParams.delete("trip");
+        selected = null;
+        scrolled = false;
+        history.replaceState(null, "", url);
+        drawSampleButton();
+        drawFilters();
+        render();
+      }
       const scaleEl = document.getElementById("scale");
       const drawScale = () =>
         (scaleEl.innerHTML = Object.entries(SCALES)
@@ -256,9 +291,13 @@
         const shown = document.querySelectorAll("#gantt .tos-blk").length;
         countEl.textContent =
           `${M.trips.length} ${sample ? "sample" : "approved"} trip${M.trips.length === 1 ? "" : "s"}` +
-          (filtered ? ` · ${shown} shown with the filters` : "") +
+          (filtered ? ` · ${shown} shown` : "") +
           (unassigned ? ` · ${unassigned} without a bay` : "");
         // Staff are typing a plate for a substitute bus: leave the detail panel alone.
+        // The trip detail opens beside the timeline only when a trip is selected.
+        const open = !!(selected && M.byId[selected]);
+        document.getElementById("split").classList.toggle("is-stacked", !open);
+        document.getElementById("detail").classList.toggle("hidden", !open);
         if (!swapFormActive()) document.getElementById("detail").innerHTML = detailHtml();
         if (!scrolled) {
           const focus = selected && M.byId[selected] ? M.byId[selected].slot : M.isToday ? M.now() : M.trips[0]?.slot ?? 6 * 60;
@@ -376,7 +415,7 @@
         const exp = (d) => (d && d < M.date ? "tos-exp" : "");
         return `
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
-            <span class="trip-tag">${escapeHtml(t.trip ?? "No trip number")}</span>${tripPill(M, t)}
+            <span class="trip-tag">${escapeHtml(t.trip ?? "No trip number")}</span>${tripPill(M, t)}<button type="button" class="btn-outline" data-act="close" aria-label="Close trip detail" style="padding:2px 10px;margin-left:auto">&times;</button>
           </div>
           <p class="subtle" style="margin:10px 0 0">${escapeHtml(t.operator ?? "")}${t.trade ? " · " + escapeHtml(t.trade) : ""}</p>
           <h4>${escapeHtml(t.route)}</h4>
@@ -406,17 +445,11 @@
         if (!el || el.disabled) return;
         const { act: a, id } = el.dataset;
         if (a === "refresh") live.refresh();
-        else if (a === "sample") {
-          sample = !sample;
-          if (real) delete real.__withSample;
-          M = model();
-          const url = new URL(location.href);
-          sample ? url.searchParams.set("sample", "1") : url.searchParams.delete("sample");
-          url.searchParams.delete("trip");
+        else if (a === "close") {
           selected = null;
-          scrolled = false;
+          const url = new URL(location.href);
+          url.searchParams.delete("trip");
           history.replaceState(null, "", url);
-          drawSampleButton();
           render();
         }
         else if (a === "select") {

@@ -1358,3 +1358,10 @@ The menu had ten items. It now has five, and no page or feature was removed:
 - Filters above the timeline: **floor** (all / 2nd / ground), **bay type** (provincial, commuter, jeepney, arrival),
   **trip status**, and **Only bays with trips**; **Clear filters** resets them. The panel header shows how many trips
   the filters leave. Filters, the time scale and sample data are kept in the address (`?floor=GF&type=prov&status=Boarding&busy=1&sample=1`).
+
+## Bay timeline: cleaner layout (21 Dec 2026)
+
+- `bays.html`: the filters, status buttons and sample-data switch moved into one **Filters** button next to the time scale;
+  it shows how many filters are on. The colour key moved under the timeline. The trip detail panel only opens when a
+  trip is selected (with a close button), so the timeline uses the full width otherwise. A small **Sample data** tag
+  replaces the long notice. Toolbar styles are a marked `<style>` block in the page (can move to tos.css).
