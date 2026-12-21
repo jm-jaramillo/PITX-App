@@ -1376,3 +1376,5 @@ The menu had ten items. It now has five, and no page or feature was removed:
   on that bay within 15 minutes; a new trigger stops an approved trip being put within 30 minutes of another on the
   same bay (staff moves, late-bus moves, approvals); the late-bus bay finder follows the same rule. Existing bookings
   are unchanged.
+- The migration file was uploaded in its own commit (244a00f) after the page and logs, and recorded in
+  `public._schema_migrations`.
