@@ -39,7 +39,7 @@
           <div class="tos-legend" id="legend"></div>
           <div class="tos-split" style="margin-top: 14px">
             <section class="table-wrap">
-              <div class="tos-panel-head"><h3 id="day-label">Loading</h3><span class="subtle" id="trip-count"></span></div>
+              <div class="tos-panel-head"><h3 id="day-label">Loading</h3><span class="subtle" id="trip-count"></span><div class="tos-seg" role="group" aria-label="Time scale" id="scale" style="margin-left: auto"></div></div>
               <div class="tos-gantt-scroll" id="scroll"><div class="tos-gantt" id="gantt"></div></div>
             </section>
             <section class="card tos-detail" id="detail" style="margin-top: 0"></section>
@@ -76,7 +76,10 @@
       if (!profile) throw new Error("unauthorised");
       renderNav(profile);
 
-      const PX = 3; // pixels per minute
+      // Time scale (?scale=): "30" = 30-minute grid (the most detail), "60" = hourly grid
+      // (twice the time on screen), "day" = the whole terminal day fits the panel.
+      const SCALES = { 30: ["30 min", 3, 30], 60: ["Hour", 1.5, 60], day: ["Day", null, 120] };
+      let PX = 3; // pixels per minute (set by the scale)
       const DAY_FROM = 4 * 60;
       const DAY_TO = 24 * 60;
       const params = new URLSearchParams(location.search);
@@ -89,6 +92,26 @@
       let selected = params.get("trip");
       let scrolled = false;
       let busy = false;
+      let scale = SCALES[params.get("scale")] ? params.get("scale") : "30";
+      const scaleEl = document.getElementById("scale");
+      const drawScale = () =>
+        (scaleEl.innerHTML = Object.entries(SCALES)
+          .map(([k, [name]]) => `<button type="button" data-scale="${k}" aria-pressed="${k === scale}">${name}</button>`)
+          .join(""));
+      drawScale();
+      scaleEl.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-scale]");
+        if (!b || b.dataset.scale === scale) return;
+        scale = b.dataset.scale;
+        const url = new URL(location.href);
+        if (scale === "30") url.searchParams.delete("scale");
+        else url.searchParams.set("scale", scale);
+        history.replaceState(null, "", url);
+        drawScale();
+        scrolled = false; // re-centre on now / the selected trip at the new scale
+        render();
+      });
+      addEventListener("resize", () => scale === "day" && M && render());
 
       document.getElementById("legend").innerHTML = ["Booked", "No plate", "Overdue", "Going to bay", "Not at bay", "At bay", "Boarding", "Departed", "No-show"]
         .map((s) => pill(s, STATUS_CLASS[s]))
@@ -131,10 +154,13 @@
         const unassigned = M.trips.filter((t) => !t.bayId).length;
         document.getElementById("trip-count").textContent =
           `${M.trips.length} approved trip${M.trips.length === 1 ? "" : "s"}` + (unassigned ? ` · ${unassigned} without a bay` : "");
+        const scroll = document.getElementById("scroll");
+        const [, px] = SCALES[scale];
+        // Day: fit 04:00-24:00 into the panel, beside the 150 px bay names.
+        PX = px ?? Math.max(0.2, (scroll.clientWidth - 150 - 4) / (DAY_TO - DAY_FROM));
         document.getElementById("gantt").innerHTML = ganttHtml();
         // Staff are typing a plate for a substitute bus: leave the detail panel alone.
         if (!swapFormActive()) document.getElementById("detail").innerHTML = detailHtml();
-        const scroll = document.getElementById("scroll");
         if (!scrolled) {
           const focus = selected && M.byId[selected] ? M.byId[selected].slot : M.isToday ? M.now() : M.trips[0]?.slot ?? 6 * 60;
           scroll.scrollLeft = Math.max(0, (focus - 60 - DAY_FROM) * PX);
@@ -146,7 +172,11 @@
         const x = (m) => (Math.min(Math.max(m, DAY_FROM), DAY_TO) - DAY_FROM) * PX;
         const width = (DAY_TO - DAY_FROM) * PX;
         let h = `<div class="tos-g-axis"><div class="tos-g-label"></div><div class="tos-g-track" style="width:${width}px">`;
-        for (let m = DAY_FROM; m < DAY_TO; m += 30) h += `<span class="tos-tick${m === DAY_FROM ? " is-first" : ""}" style="left:${x(m)}px">${fmt(m)}</span>`;
+        const step = SCALES[scale][2];
+        // Leave out the first label when the next one is too close to read beside it (Day scale).
+        for (let m = DAY_FROM; m < DAY_TO; m += step) if (m !== DAY_FROM || step * PX >= 64) h += `<span class="tos-tick${m === DAY_FROM ? " is-first" : ""}" style="left:${x(m)}px">${fmt(m)}</span>`;
+        // Grid lines on the rows follow the scale (the stylesheet draws them every 90 px, the 30 min scale).
+        const grid = `background-image:repeating-linear-gradient(to right, var(--divider) 0 1px, transparent 1px ${step * PX}px)`;
         h += `</div></div>`;
 
         // Same layout as the Gate monitor map: floors from the drawings (2nd floor
@@ -189,7 +219,7 @@
               ? [bay.route_label, KIND[bay.kind] ? `${KIND[bay.kind]} bay` : "", off ? "not booked by Trip Scheduling" : "takes bookings"].filter(Boolean).join(" · ")
               : off ? "Out of service: no new trips are assigned here" : "";
             const label = bay.floor ? String(bay.pos ?? bay.name) : bay.name;
-            h += `<div class="tos-g-row${bay.floor && KIND[bay.kind] ? ` t-${bay.kind === "arrival" ? "arr" : "jeep"}` : ""}${off ? " is-off" : ""}"><div class="tos-g-label" title="${escapeHtml(tip)}">${sensorDot(bay.id)}<b>${escapeHtml(bay.floor ? `${bay.floor} ${label}` : label)}</b>${bay.floor && bay.route_label ? `<small>${escapeHtml(bay.route_label)}</small>` : off ? "<small>off</small>" : ""}</div><div class="tos-g-track" style="width:${width}px">`;
+            h += `<div class="tos-g-row${bay.floor && KIND[bay.kind] ? ` t-${bay.kind === "arrival" ? "arr" : "jeep"}` : ""}${off ? " is-off" : ""}"><div class="tos-g-label" title="${escapeHtml(tip)}">${sensorDot(bay.id)}<b>${escapeHtml(bay.floor ? `${bay.floor} ${label}` : label)}</b>${bay.floor && bay.route_label ? `<small>${escapeHtml(bay.route_label)}</small>` : off ? "<small>off</small>" : ""}</div><div class="tos-g-track" style="width:${width}px;${grid}">`;
             for (const t of M.trips.filter((t) => t.bayId === bay.id)) {
               const end = t.departedAt != null ? Math.max(t.departedAt, t.slot + 5) : t.dep;
               const s = tripStatus(M, t);

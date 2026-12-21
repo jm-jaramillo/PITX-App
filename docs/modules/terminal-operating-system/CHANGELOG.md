@@ -1343,3 +1343,10 @@ The menu had ten items. It now has five, and no page or feature was removed:
 - `gates.html` (sample data only): the moving buses are now turned to the way they are heading, so they run
   upright on the east and west roads and swing round the corners, instead of always lying flat. Plates stay
   readable. Drawing only. No asset change.
+
+## Bay timeline: 30 min / Hour / Day scale (21 Dec 2026)
+
+- `bays.html`: a **30 min / Hour / Day** switch on the timeline panel changes how much time the bay rows show.
+  **30 min** is the usual view (a grid line every 30 minutes, the most detail); **Hour** shows twice the time on
+  screen with hourly lines; **Day** fits the whole terminal day (04:00-24:00) in the panel with lines every 2 hours.
+  The choice is kept in the address (`?scale=60` or `?scale=day`). No asset change.
