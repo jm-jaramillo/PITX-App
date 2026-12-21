@@ -5139,3 +5139,14 @@ carry a plate, the rest show "Needs plate". Per day: 18-33 trips, 17-28 operator
   `isOperatorProfileComplete`, the profile form's check, and the portal and setup banners.
 
 ---
+
+## 30-minute bay rule for provincial bays (21 Dec 2026, from the TOS session)
+
+- Rule from PITX operations: a departure holds its bay for 30 minutes. Any 15-minute time is fine (e.g. 11:15), but
+  the next departure on the same bay must be at least 30 minutes later (11:45): at most 2 per bay per hour.
+- Migration `202612211200_terminal-operating-system_bay_30min_gap.sql` changes `pick_balanced_bay` and
+  `repick_conflicting_bay_proposals` to keep trips on one bay 2+ slots apart, and adds trigger
+  `trg_z_bay_30min_gap` that blocks approving or moving a trip within 30 minutes of another on the same bay.
+  Details in the Terminal Operating System CHANGELOG, "30-minute bay rule".
+
+---
