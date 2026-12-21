@@ -1365,3 +1365,14 @@ The menu had ten items. It now has five, and no page or feature was removed:
   it shows how many filters are on. The colour key moved under the timeline. The trip detail panel only opens when a
   trip is selected (with a close button), so the timeline uses the full width otherwise. A small **Sample data** tag
   replaces the long notice. Toolbar styles are a marked `<style>` block in the page (can move to tos.css).
+
+## 30-minute bay rule (21 Dec 2026)
+
+- `bays.html`: sample departures are now on 15-minute times, and the next departure on the same bay is at least 30
+  minutes later (e.g. 11:15 then 11:45), so a bay never has more than 2 departures an hour. Before, times like 11:08
+  and 11:47 could appear.
+- Migration `202612211200_terminal-operating-system_bay_30min_gap.sql` (applied with the user's OK): Trip Scheduling's
+  bay picker no longer proposes a bay with another trip within 15 minutes; approving a trip re-picks pending proposals
+  on that bay within 15 minutes; a new trigger stops an approved trip being put within 30 minutes of another on the
+  same bay (staff moves, late-bus moves, approvals); the late-bus bay finder follows the same rule. Existing bookings
+  are unchanged.

@@ -180,8 +180,9 @@
         const trips = [], vehicles = { ...R.vehicles };
         let n = 0;
         list.forEach((b, bi) => {
-          // A trip every 70-130 minutes from about 05:00, offset per bay.
-          for (let slot = 5 * 60 + ((bi * 37) % 90); slot < 23 * 60; slot += 70 + ((bi * 13 + n) % 4) * 20) {
+          // A provincial departure holds its bay for 30 minutes: departures are on 15-minute times and
+          // the next one on the same bay is at least 30 minutes later (max 2 an hour). Gaps 30-120 min.
+          for (let slot = 5 * 60 + (bi % 4) * 15; slot < 23 * 60; slot += 30 + ((bi * 13 + n) % 7) * 15) {
             const i = n++, dep = slot + 30, plate = i % 17 === 5 ? null : `SMP${String(1000 + i * 7).slice(-4)}`;
             const t = { id: `sample-${i}`, route: ROUTES[i % ROUTES.length], operator: "SAMPLE BUS CO", trade: null, trip: `S${300 + i}`, plate,
               bay: b.name, bayId: b.id, slot, dep, arrivedAt: null, departedAt: null, atBayAt: null, atBayId: null, leftBayAt: null,
