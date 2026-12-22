@@ -69,6 +69,33 @@ function Icon({ name }: { name: IconName }) {
   return <span className="icon" dangerouslySetInnerHTML={{ __html: PITX_ICONS[name] }} />;
 }
 
+/** Short labels for the passenger tab bar on phones (entry 122). */
+const TAB_LABELS: Record<string, string> = {
+  "/book": "Book",
+  "/my-trips": "My Trips",
+  "/discount-id": "Discount ID",
+  "/account": "Account",
+  "/availability": "Availability",
+};
+
+/**
+ * Passenger tab bar, phones only (entry 122): in place of the side menu. Guests get only the
+ * pages they can open. Hidden during booking steps, where the total bar sits (globals.css).
+ */
+function PassengerTabs({ session, pathname }: { session: Session; pathname: string }) {
+  const items = NAV.filter((item) => item.roles.includes("Passenger") && !(session.guest && GUEST_HIDDEN.includes(item.href)));
+  return (
+    <nav className="pax-tabs no-print" aria-label="Passenger menu">
+      {items.map((item) => (
+        <Link key={item.href} href={item.href} aria-current={pathname.startsWith(item.href) ? "page" : undefined}>
+          <Icon name={NAV_ICONS[item.href] ?? "overview"} />
+          {TAB_LABELS[item.href] ?? item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return parts.length ? (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase() : "?";
@@ -267,12 +294,13 @@ function SignIn() {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="flex flex-col items-center justify-center gap-6 border-b-8 border-accent bg-brand px-8 py-12 text-center lg:border-r-8 lg:border-b-0">
-        <img src={asset("/brand/pitx-stacked-on-dark.png")} alt="PITX, Parañaque Integrated Terminal Exchange" className="w-64 max-w-full lg:w-80" />
-        <p className="text-lg font-semibold text-white">Centralized Ticketing System</p>
+    <div className="pax-signin grid min-h-screen content-start sm:content-normal lg:grid-cols-2">
+      {/* Phones (entry 122): a short brand band, so the sign-in form shows without scrolling. */}
+      <div className="flex flex-col items-center justify-center gap-2 border-b-4 border-accent bg-brand px-6 py-5 text-center sm:gap-6 sm:border-b-8 sm:px-8 sm:py-12 lg:border-r-8 lg:border-b-0">
+        <img src={asset("/brand/pitx-stacked-on-dark.png")} alt="PITX, Parañaque Integrated Terminal Exchange" className="w-32 max-w-full sm:w-64 lg:w-80" />
+        <p className="text-sm font-semibold text-white sm:text-lg">Centralized Ticketing System</p>
       </div>
-      <div className="flex items-center justify-center p-6">
+      <div className="flex items-start justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:p-6">
         {/* Passengers sign in first; Create account and Continue as guest sit below (entries 119 and 120). */}
         {!staff ? (
           <div className="w-full max-w-2xl space-y-4">
@@ -502,7 +530,11 @@ function Shell({ children }: { children: ReactNode }) {
   const showModules = onSite && session.role !== "Passenger";
 
   return (
-    <div className={`app-shell${session.role === "Teller" ? " touch-ui" : ""}`}>
+    <div
+      className={`app-shell${session.role === "Teller" ? " touch-ui" : ""}${session.role === "Passenger" ? " passenger-ui" : ""}${
+        session.role === "Passenger" && pathname.startsWith("/availability") ? " pax-board" : ""
+      }`}
+    >
       {/* Phone (entry 90): the open menu sits over the page. Tap the dark area to close it. */}
       {!navCollapsed && (
         <div
@@ -555,7 +587,7 @@ function Shell({ children }: { children: ReactNode }) {
             type="button"
             aria-label="Open menu"
             onClick={toggleNav}
-            className="no-print fixed bottom-4 right-4 z-40 rounded-full bg-[var(--bar)] px-4 py-2.5 text-lg text-white opacity-90 shadow-lg hover:opacity-100 sm:bottom-auto sm:right-auto sm:left-2 sm:top-2 sm:px-3 sm:py-1.5 sm:text-base sm:opacity-70"
+            className="board-menu-btn no-print fixed bottom-4 right-4 z-40 rounded-full bg-[var(--bar)] px-4 py-2.5 text-lg text-white opacity-90 shadow-lg hover:opacity-100 sm:bottom-auto sm:right-auto sm:left-2 sm:top-2 sm:px-3 sm:py-1.5 sm:text-base sm:opacity-70"
           >
             &#9776;
           </button>
@@ -564,6 +596,12 @@ function Shell({ children }: { children: ReactNode }) {
           <button type="button" className="sidebar-toggle" aria-label="Toggle menu" onClick={toggleNav}>
             &#9776;
           </button>
+          {/* Passenger phones (entry 122): the PITX logo in the slim top bar, the tabs at the bottom. */}
+          {session.role === "Passenger" && (
+            <a href={asset(homeFor(session.role))} className="flex min-h-11 shrink-0 items-center rounded-md bg-brand px-2 sm:hidden" aria-label="Home">
+              <img src={asset("/brand/pitx-horizontal-on-dark.png")} alt="PITX" className="h-5 w-auto" />
+            </a>
+          )}
           {/* The operator by logo and full name, not just its code (entry 62). */}
           {company && (
             <div className="flex min-w-0 items-center gap-3">
@@ -679,6 +717,7 @@ function Shell({ children }: { children: ReactNode }) {
           )}
         </main>
       </div>
+      {session.role === "Passenger" && !needsAccount && <PassengerTabs session={session} pathname={pathname} />}
     </div>
   );
 }

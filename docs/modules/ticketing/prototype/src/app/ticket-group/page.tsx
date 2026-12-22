@@ -61,8 +61,14 @@ function GroupPasses() {
   const passenger = db.session?.role === "Passenger";
 
   return (
-    <div className="space-y-4">
-      <div className="no-print mx-auto max-w-sm space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+    // Phone (entry 122): the boarding pass first, then the payment summary and print.
+    <div className="flex flex-col gap-4">
+      {guest && (
+        <p className="no-print rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:hidden">
+          <b>Save your boarding pass now.</b> Print it or take a screenshot. It won&apos;t show again.
+        </p>
+      )}
+      <div className="no-print mx-auto w-full max-w-sm space-y-3 rounded-lg border border-slate-200 bg-white p-4 max-sm:order-2">
         <h1 className="font-semibold">
           {tickets.length} ticket{tickets.length > 1 ? "s" : ""} {passenger ? `reserved · ${first.bookingRef}` : "sold"}
         </h1>
@@ -129,7 +135,7 @@ function GroupPasses() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 print:block">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 print:block">
         {tickets.map((ticket) => (
           <div key={ticket.id} className="print:break-after-page">
             <BoardingPass db={db} ticket={ticket} />
@@ -145,7 +151,7 @@ function GroupPasses() {
       </div>
 
       {/* The invoice, by email (entry 67). */}
-      <details className="no-print group rounded-lg border border-slate-200 bg-white" open>
+      <details className="no-print group rounded-lg border border-slate-200 bg-white max-sm:order-3" open>
         <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800">E-invoice (email)</summary>
         <div className="px-3 pb-3">
           <InvoiceEmail db={db} tickets={tickets} />

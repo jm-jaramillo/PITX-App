@@ -219,3 +219,111 @@
   padding-top: 0.85rem;
   padding-bottom: 0.85rem;
 }
+
+/* Passenger phone view (entry 122): passenger and guest screens under 640px only. Staff
+   screens, tablets and desktops keep their layout. The side menu gives way to a bottom tab
+   bar, fields are 16px so iPhones don't zoom, taps are at least 44px, and the bottom bars
+   pad for the home bar. */
+@media (max-width: 639px) {
+  .passenger-ui {
+    --seat: 2.85rem;
+  }
+  .passenger-ui:not(.pax-board) .sidebar,
+  .passenger-ui:not(.pax-board) .sidebar-toggle {
+    display: none;
+  }
+  .passenger-ui .topbar {
+    padding: 8px 12px;
+    gap: 10px;
+  }
+  .passenger-ui .topbar .avatar-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .passenger-ui .wrap {
+    padding: 12px 12px 24px;
+  }
+  .passenger-ui .wrap .page-sticky {
+    margin: -12px -12px 0;
+    padding: 12px;
+  }
+  /* The page title's "?" keeps its look, with a 44px tap area around it. */
+  .passenger-ui main button[aria-label="About this page"] {
+    position: relative;
+  }
+  .passenger-ui main button[aria-label="About this page"]::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+  .passenger-ui .app-content {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  /* Booking steps: the step header and the total bar take over from the top bar and tabs. */
+  html[data-pax-booking] .passenger-ui .app-content {
+    padding-bottom: 0;
+  }
+  html[data-pax-booking] .passenger-ui .topbar,
+  html[data-pax-booking] .pax-tabs {
+    display: none;
+  }
+  .passenger-ui input:not([type="checkbox"]):not([type="radio"]),
+  .passenger-ui select,
+  .passenger-ui textarea,
+  .pax-signin input:not([type="checkbox"]):not([type="radio"]),
+  .pax-signin select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .passenger-ui main button:not([aria-label="About this page"]):not(.tap-auto),
+  .passenger-ui main a.tap,
+  .pax-signin button {
+    min-height: 44px;
+  }
+  /* The board's menu button sits above the tab bar. */
+  .passenger-ui .board-menu-btn {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The passenger tab bar, phones only. */
+.pax-tabs {
+  display: none;
+}
+@media (max-width: 639px) {
+  .pax-tabs {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    background: #fff;
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06);
+  }
+  .pax-tabs a {
+    display: flex;
+    min-height: 56px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-2);
+    text-decoration: none;
+  }
+  .pax-tabs a[aria-current="page"] {
+    color: var(--blue);
+  }
+  .pax-tabs a[aria-current="page"] svg {
+    stroke-width: 2.4;
+  }
+}
+@media print {
+  .pax-tabs {
+    display: none !important;
+  }
+}

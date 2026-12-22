@@ -54,7 +54,8 @@ export function BusSeatPlan({
   const column = (position: number) => 5 - position; // driver side left
   const used = new Set(layout.cells.map((c) => column(c.position)));
   // Columns no seat uses are the aisle: narrow, so the plan stays compact on a phone.
-  const columns = [0, 1, 2, 3, 4, 5].map((c) => (used.has(c) ? "2.6rem" : "1.25rem")).join(" ");
+  // --seat: 2.6rem, bigger on passenger phone screens for a 44px tap (entry 122).
+  const columns = [0, 1, 2, 3, 4, 5].map((c) => (used.has(c) ? "var(--seat, 2.6rem)" : "1.25rem")).join(" ");
   const free = layout.cells.filter((c) => !taken.has(c.seatNo) && !blocked.has(c.seatNo) && !held.has(c.seatNo)).length;
 
   return (
@@ -89,7 +90,7 @@ export function BusSeatPlan({
           </div>
           <div
             className="grid gap-1.5"
-            style={{ gridTemplateColumns: columns, gridTemplateRows: `repeat(${layout.benches}, 2.6rem)` }}
+            style={{ gridTemplateColumns: columns, gridTemplateRows: `repeat(${layout.benches}, var(--seat, 2.6rem))` }}
           >
             {layout.cells.map((cell) => {
               const isBlocked = blocked.has(cell.seatNo);

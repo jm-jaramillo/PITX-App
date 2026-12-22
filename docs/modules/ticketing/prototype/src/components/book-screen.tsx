@@ -13,6 +13,7 @@ import {
 } from "@/lib/accounts";
 import { BusSeatPlan, seatSide } from "@/components/bus-seat-plan";
 import { GUEST_NOTICE } from "@/components/passenger-account";
+import { useIsPhone } from "@/lib/use-phone";
 import { getLayout } from "@/lib/seat-layouts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, CompanyMark } from "@/components/company-logo";
@@ -176,7 +177,22 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   // Names split like an ID (entry 54): first, middle, last per seat.
   const [names, setNames] = useState<Record<number, Name>>({});
   // Search bar pickers (entry 54): the calendar or the passenger counts, opened under the bar.
-  const [panel, setPanel] = useState<"" | "date" | "pax">("");
+  const [panel, setPanel] = useState<"" | "date" | "pax" | "to" | "filters">("");
+  // Phone view (entry 122): the search rows open sheets, passengers fold into cards.
+  const phone = useIsPhone();
+  const [openSeat, setOpenSeat] = useState<number | null>(null);
+  const [typing, setTyping] = useState(false);
+  const stripRef = useRef<HTMLDivElement>(null);
+  // Booking steps on a phone: the step header and total bar replace the top bar and tabs (globals.css).
+  useEffect(() => {
+    const on = mode === "book" && step >= 1;
+    document.documentElement.toggleAttribute("data-pax-booking", on);
+    return () => document.documentElement.removeAttribute("data-pax-booking");
+  }, [mode, step]);
+  // The date strip keeps the picked day in view.
+  useEffect(() => {
+    stripRef.current?.querySelector("[data-on]")?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [date, step, phone]);
   const [searchNote, setSearchNote] = useState("");
   // The cash reservation just made: shown on top of My trips with its reference (entry 55).
   // Kept for the trip after the move to My trips (entry 85).
@@ -351,6 +367,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
+    setPanel("");
     setDestination(place);
     setWhen("Any time");
     // The bus company filter carries over; the passenger can still pick All operators.
@@ -373,6 +390,31 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     setSearchNote("");
     setPanel("");
     pickPlace(pick.place);
+  }
+
+  /** To typed or changed (entries 83, 84): no town, or one the company doesn't go to, means All bus companies. */
+  function onSearch(value: string) {
+    setSearch(value);
+    setSearchNote("");
+    const place = placeFor(value);
+    const co = !place || (company && !windowTrips.some((t) => serves(t, place, company))) ? "" : company;
+    if (co !== company) setCompany(co);
+    keepTripDay(place, co);
+  }
+
+  /** A place picked from the list. On a phone it fills To and Search goes on (entry 122). */
+  function choosePlace(place: string) {
+    if (!phone) return pickPlace(place);
+    onSearch(place);
+    setProvince("");
+    setPanel("");
+  }
+
+  /** The phone's date strip (entry 122): another day, same destination, back on the trip list. */
+  function shiftDate(next: string) {
+    changeTrip("");
+    setDate(next);
+    setStep(1);
   }
 
   function setName(seatNo: number, part: keyof Name, value: string) {
@@ -448,6 +490,9 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
     });
     setNames(nextNames);
     setPassengers(list);
+    // Phone (entry 122): the first passenger still to fill in opens first.
+    const todo = list.find((p, i) => !(i === 0 && travel === "me") && !(nextNames[p.seatNo].first.trim() && nextNames[p.seatNo].last.trim()));
+    setOpenSeat((todo ?? list[0])?.seatNo ?? null);
     go(3);
   }
 
@@ -555,14 +600,273 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
   const myTripIds = new Set(mine.map((m) => m.ticket.tripId));
   const alerts = tripAlerts(db, now).filter((a) => !seen.has(a.id) && (!guest || myTripIds.has(a.tripId)));
 
+  // The search card's pieces (entry 122): inline on a desktop, in sheets on a phone.
+  const dateBody = (
+    <>
+                    {(routePlace || company) && (
+                      <p className="mb-2 text-xs text-slate-500">
+                        Trip days{routePlace && <> to <b>{routePlace}</b></>}
+                        {company && <> by <b>{companyName}</b></>}. Grey days say &quot;No trip&quot;.
+                      </p>
+                    )}
+                    <MonthCalendar
+                      today={today}
+                      last={addDays(today, DAYS_AHEAD - 1)}
+                      value={date}
+                      hideEmpty={Boolean(routePlace || company)}
+                      tripsOn={(d) => tripsOnDay(d, routePlace, company)}
+                      onPick={(d) => {
+                        pickDate(d);
+                        setPanel("");
+                      }}
+                    />
+    </>
+  );
+  const paxBody = (
+    <>
+                  {/* The holder isn't always a passenger (entry 120). No default: they pick one. */}
+                  {account && !guest && (
+                    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Are you travelling?">
+                      {([
+                        ["me", "Including me", `You (${accountName(account)}) are passenger 1. A verified Discount ID applies to you.`],
+                        ["others", "Others only", "You book and pay, but don't travel. Every name is typed, regular fares."],
+                      ] as const).map(([v, label, note]) => (
+                        <button
+                          key={v}
+                          type="button"
+                          role="radio"
+                          aria-checked={travel === v}
+                          onClick={() => chooseTravel(v)}
+                          className={`rounded-xl border p-3 text-left ${travel === v ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-300 bg-white hover:border-brand"}`}
+                        >
+                          <span className="block font-semibold">{label}</span>
+                          <span className="block text-xs text-slate-600">{note}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      <span className="block text-sm font-semibold">How many passengers?</span>
+                      <span className="block text-xs text-slate-500">Up to {MAX_SEATS} per booking.</span>
+                    </span>
+                    <span className="flex items-center rounded-lg border border-slate-300 bg-white">
+                      <button
+                        type="button"
+                        aria-label="One passenger less"
+                        disabled={count <= 1}
+                        onClick={() => setCount((c) => Math.max(1, c - 1))}
+                        className="px-3 py-1 text-lg font-bold text-brand disabled:text-slate-300"
+                      >
+                        −
+                      </button>
+                      <span className="w-8 text-center font-bold" aria-live="polite">
+                        {count}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="One passenger more"
+                        disabled={count >= MAX_SEATS}
+                        onClick={() => setCount((c) => Math.min(MAX_SEATS, c + 1))}
+                        className="px-3 py-1 text-lg font-bold text-brand disabled:text-slate-300"
+                      >
+                        +
+                      </button>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-slate-500">
+                      {!guest && !owned && (
+                        <Link href="/discount-id" className="text-brand underline">
+                          Student, senior or PWD? Discount ID
+                        </Link>
+                      )}
+                    </p>
+                    <button type="button" onClick={() => setPanel("")} className="rounded-lg border border-brand px-3 py-1 text-sm font-semibold text-brand">
+                      Done
+                    </button>
+                  </div>
+    </>
+  );
+  const browseBody = (
+    <>
+                {query ? (
+                  // Searching skips the provinces and lists the matching towns.
+                  <>
+                    <PlaceGrid places={found} showProvince onPick={(p) => choosePlace(p)} />
+                    {found.length === 0 && (
+                      <p className="text-sm text-slate-500">
+                        No trips to &quot;{search}&quot;{company && <> by {companyName}</>} on this date.
+                      </p>
+                    )}
+                  </>
+                ) : province ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProvince("")}
+                        className="rounded-full border border-slate-300 px-3 py-1 text-sm font-semibold hover:border-brand"
+                      >
+                        <span aria-hidden>←</span> All provinces
+                      </button>
+                      <p className="font-semibold">
+                        {province}
+                        <span className="ml-2 text-sm font-normal text-slate-500">{regionOf(province)}</span>
+                      </p>
+                    </div>
+                    {openProvince ? (
+                      <PlaceGrid places={openProvince.places} onPick={choosePlace} />
+                    ) : (
+                      <p className="text-sm text-slate-500">No trips to {province} open on this date. Try another day or province.</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {recent.length > 0 && (
+                      <div className="space-y-2 rounded-lg bg-brand-tint p-3">
+                        <QuickRow label="Book again" places={recent} onPick={choosePlace} />
+                      </div>
+                    )}
+                    {regions.length > 1 && (
+                      <div className="flex flex-wrap gap-2">
+                        {(["All", ...regions] as const).map((r) => (
+                          <Chip key={r} on={region === r} onClick={() => setRegion(r)}>
+                            {r}
+                          </Chip>
+                        ))}
+                      </div>
+                    )}
+                    {regions
+                      .filter((r) => region === "All" || region === r)
+                      .map((r) => (
+                        <div key={r} className="space-y-2">
+                          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-brand">
+                            <span className="h-3.5 w-1 rounded-full bg-brand" aria-hidden />
+                            {r}
+                          </p>
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                            {provinces
+                              .filter((p) => p.region === r)
+                              .map((p) => (
+                                <button
+                                  key={p.name}
+                                  type="button"
+                                  onClick={() => (p.places.length === 1 ? choosePlace(p.places[0].place) : setProvince(p.name))}
+                                  className="group flex min-w-0 items-start gap-2.5 rounded-xl border border-brand/15 bg-gradient-to-br from-brand-tint to-white p-3 text-left transition hover:border-brand hover:shadow-sm"
+                                >
+                                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white">
+                                    <PinIcon />
+                                  </span>
+                                  <span className="flex min-w-0 flex-col">
+                                  <span className="truncate font-semibold text-slate-900">{p.name}</span>
+                                  <span className="truncate text-xs text-slate-600">
+                                    {p.places.length === 1
+                                      ? p.places[0].place
+                                      : `${p.places.length} destinations`}{" "}
+                                    · {p.trips} trip{p.trips === 1 ? "" : "s"}
+                                  </span>
+                                  </span>
+                                </button>
+                              ))}
+                          </div>
+                        </div>
+                      ))}
+                    {provinces.length === 0 && <p className="text-sm text-slate-500">No trips open for booking on this date. Try another day.</p>}
+                  </div>
+                )}
+    </>
+  );
+  const filterBody = (
+    <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold tracking-wide text-slate-500">Sort</span>
+                {SORTS.map((s) => (
+                  <Chip key={s} on={sort === s} onClick={() => setSort(s)}>
+                    {s}
+                  </Chip>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {TIMES.map((t) => (
+                  <Chip key={t} on={when === t} onClick={() => setWhen(t)}>
+                    {t}
+                  </Chip>
+                ))}
+                {operators.length > 1 && (
+                  <select
+                    aria-label="Bus operator"
+                    value={operator}
+                    onChange={(e) => setOperator(e.target.value)}
+                    className="!mt-0 !w-auto rounded-full text-sm"
+                  >
+                    <option value="">All operators</option>
+                    {operators.map((id) => (
+                      <option key={id} value={id}>
+                        {properCase(db.companies.find((c) => c.id === id)?.name)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {classes.length > 1 && (
+                  <select
+                    aria-label="Bus class"
+                    value={busClass}
+                    onChange={(e) => setBusClass(e.target.value)}
+                    className="!mt-0 !w-auto rounded-full text-sm"
+                  >
+                    <option value="">All bus classes</option>
+                    {classes.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+    </>
+  );
+  /** Back on the phone step header (entry 122): one step back, like the stepper. */
+  function stepBack() {
+    if (step === 1) {
+      changeTrip("");
+      go(0);
+    } else if (step === 2) closeSeats();
+    else go(step - 1);
+  }
+
   return (
     <div className="min-w-0 space-y-4">
+      {/* Phone step header (entry 122): Back, the step and progress. The top bar and tabs hide meanwhile. */}
+      {phone && tab !== "mine" && step >= 1 && (
+        <div className="sticky top-0 z-30 -mx-3 -mt-3 bg-brand text-white shadow-sm">
+          <div className="flex items-center gap-1 py-1 pl-1 pr-3">
+            <button type="button" aria-label="Back" onClick={stepBack} className="flex h-11 w-11 shrink-0 items-center justify-center text-3xl leading-none">
+              ‹
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] opacity-80">
+                Step {step + 1} of {STEPS.length}
+              </p>
+              <p className="truncate text-base font-semibold leading-tight">
+                {STEPS[step]}
+                {destination ? ` · ${destination}` : ""}
+              </p>
+            </div>
+            {holdUntil && picked.length > 0 && step >= 3 && <HoldPill seconds={secondsLeft} />}
+          </div>
+          <div className="h-1 bg-white/20">
+            <div className="h-full bg-white" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
       {tab === "mine" ? (
         <PageTitle sub="Your upcoming and past trips. Your e-ticket's QR code is your boarding pass.">
           My Trips ({upcoming.length + openReservations.length})
         </PageTitle>
       ) : (
-        <PageTitle sub={guest ? "Booking as a guest: regular fares only, and nothing is saved for next time. Pick where you're going, your departure and seats, then pay online." : "Pick where you're going, choose your departure and seats, then pay online. Your e-ticket's QR code is your boarding pass."}>
+        <PageTitle className={step >= 1 ? "max-sm:hidden" : ""} sub={guest ? "Booking as a guest: regular fares only, and nothing is saved for next time. Pick where you're going, your departure and seats, then pay online." : "Pick where you're going, choose your departure and seats, then pay online. Your e-ticket's QR code is your boarding pass."}>
           Book a Trip
         </PageTitle>
       )}
@@ -624,16 +928,101 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
         </>
       ) : (
         <>
-          <Stepper
-            step={step}
-            onGo={(i) => {
-              if (i < 2) changeTrip("");
-              go(i);
-            }}
-          />
+          <div className="max-sm:hidden">
+            <Stepper
+              step={step}
+              onGo={(i) => {
+                if (i < 2) changeTrip("");
+                go(i);
+              }}
+            />
+          </div>
+
+          {/* Phone sheets (entry 122). */}
+          {phone && panel === "to" && (
+            <Sheet title="Where to?" full onClose={() => setPanel("")}>
+              <label className="block">
+                Town or province
+                <input autoFocus placeholder="Type a town or province" value={search} onChange={(e) => onSearch(e.target.value)} />
+              </label>
+              <div className="mt-4">{browseBody}</div>
+            </Sheet>
+          )}
+          {phone && panel === "date" && (
+            <Sheet title="Departure date" onClose={() => setPanel("")}>
+              {dateBody}
+            </Sheet>
+          )}
+          {phone && panel === "pax" && (
+            <Sheet title="Who's travelling" onClose={() => setPanel("")}>
+              {searchNote && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{searchNote}</p>}
+              <div className="space-y-3">{paxBody}</div>
+            </Sheet>
+          )}
+          {phone && panel === "filters" && (
+            <Sheet
+              title="Sort and filter"
+              onClose={() => setPanel("")}
+              footer={
+                <button type="button" onClick={() => setPanel("")} className="w-full rounded-xl bg-brand py-3 text-base font-semibold text-white">
+                  Show {departures.length} trip{departures.length === 1 ? "" : "s"}
+                </button>
+              }
+            >
+              <div className="space-y-3">{filterBody}</div>
+            </Sheet>
+          )}
+
+          {/* Step 1 on a phone (entry 122): one booking card, From and To as tap rows, then date,
+              passengers and one Search button. */}
+          {step === 0 && phone && (
+            <section className="space-y-3">
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <BlueHead icon={<BusIcon className="h-5 w-5" />} title="Book your bus from PITX" note="Where to, when, and who's travelling" />
+                <div className="divide-y divide-slate-100">
+                  <TapRow icon={<BusIcon className="h-4 w-4" />} label="From" value="PITX, Parañaque" />
+                  <TapRow
+                    icon={<PinIcon className="h-4 w-4" />}
+                    label="To"
+                    value={routePlace || "Where are you going?"}
+                    muted={!routePlace}
+                    onClick={() => setPanel("to")}
+                  />
+                  <TapRow
+                    icon={<CalendarIcon className="h-4 w-4" />}
+                    label="Departure"
+                    value={dayLabel(date, { weekday: "short", month: "short", day: "numeric" })}
+                    onClick={() => setPanel("date")}
+                  />
+                  <TapRow
+                    icon={<PassengerIcon type="Adult" className="h-4 w-4" />}
+                    label="Passengers"
+                    value={`${count} passenger${count === 1 ? "" : "s"}${account && !guest ? (travel === "me" ? ", incl. you" : travel === "others" ? ", not you" : ", who's travelling?") : ""}`}
+                    muted={needsTravel}
+                    onClick={() => setPanel("pax")}
+                  />
+                </div>
+                <div className="space-y-2 p-4">
+                  <button
+                    type="button"
+                    onClick={() => (routePlace ? searchTrips() : setPanel("to"))}
+                    className="w-full rounded-xl bg-brand py-3.5 text-base font-semibold text-white hover:bg-brand-dark"
+                  >
+                    Search trips
+                  </button>
+                  {searchNote && panel === "" && <p className="text-sm text-red-700">{searchNote}</p>}
+                </div>
+              </div>
+              {recent.length > 0 && (
+                <div className="space-y-2 rounded-xl bg-brand-tint p-3">
+                  <QuickRow label="Book again" places={recent} onPick={choosePlace} />
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Step 1: route */}
-          {step === 0 && (
+          {step === 0 && !phone && (
             <section className="space-y-4">
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                 <BlueHead icon={<BusIcon className="h-5 w-5" />} title="Book your bus from PITX" note="Where to, when, and who's travelling" />
@@ -651,15 +1040,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                       list="book-places"
                       placeholder="Town or province"
                       value={search}
-                      onChange={(e) => {
-                        setSearch(e.target.value);
-                        setSearchNote("");
-                        // No town yet, or one the picked company doesn't go to: back to All bus companies (entries 83, 84).
-                        const place = placeFor(e.target.value);
-                        const co = !place || (company && !windowTrips.some((t) => serves(t, place, company))) ? "" : company;
-                        if (co !== company) setCompany(co);
-                        keepTripDay(place, co);
-                      }}
+                      onChange={(e) => onSearch(e.target.value)}
                     />
                     <datalist id="book-places">
                       {places.map((p) => (
@@ -724,91 +1105,14 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   </button>
                   {searchNote && <p className="text-sm text-red-700 sm:col-span-2 lg:col-span-5">{searchNote}</p>}
                 </form>
-                {panel === "date" && (
+                {panel === "date" && !phone && (
                   <div className="border-t border-slate-100 p-4">
-                    {(routePlace || company) && (
-                      <p className="mb-2 text-xs text-slate-500">
-                        Trip days{routePlace && <> to <b>{routePlace}</b></>}
-                        {company && <> by <b>{companyName}</b></>}. Grey days say &quot;No trip&quot;.
-                      </p>
-                    )}
-                    <MonthCalendar
-                      today={today}
-                      last={addDays(today, DAYS_AHEAD - 1)}
-                      value={date}
-                      hideEmpty={Boolean(routePlace || company)}
-                      tripsOn={(d) => tripsOnDay(d, routePlace, company)}
-                      onPick={(d) => {
-                        pickDate(d);
-                        setPanel("");
-                      }}
-                    />
+{dateBody}
                   </div>
                 )}
-                {panel === "pax" && (
+                {panel === "pax" && !phone && (
                 <div className="space-y-2 border-t border-slate-100 p-4">
-                  {/* The holder isn't always a passenger (entry 120). No default: they pick one. */}
-                  {account && !guest && (
-                    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Are you travelling?">
-                      {([
-                        ["me", "Including me", `You (${accountName(account)}) are passenger 1. A verified Discount ID applies to you.`],
-                        ["others", "Others only", "You book and pay, but don't travel. Every name is typed, regular fares."],
-                      ] as const).map(([v, label, note]) => (
-                        <button
-                          key={v}
-                          type="button"
-                          role="radio"
-                          aria-checked={travel === v}
-                          onClick={() => chooseTravel(v)}
-                          className={`rounded-xl border p-3 text-left ${travel === v ? "border-brand bg-brand-tint ring-1 ring-brand" : "border-slate-300 bg-white hover:border-brand"}`}
-                        >
-                          <span className="block font-semibold">{label}</span>
-                          <span className="block text-xs text-slate-600">{note}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span>
-                      <span className="block text-sm font-semibold">How many passengers?</span>
-                      <span className="block text-xs text-slate-500">Up to {MAX_SEATS} per booking.</span>
-                    </span>
-                    <span className="flex items-center rounded-lg border border-slate-300 bg-white">
-                      <button
-                        type="button"
-                        aria-label="One passenger less"
-                        disabled={count <= 1}
-                        onClick={() => setCount((c) => Math.max(1, c - 1))}
-                        className="px-3 py-1 text-lg font-bold text-brand disabled:text-slate-300"
-                      >
-                        −
-                      </button>
-                      <span className="w-8 text-center font-bold" aria-live="polite">
-                        {count}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="One passenger more"
-                        disabled={count >= MAX_SEATS}
-                        onClick={() => setCount((c) => Math.min(MAX_SEATS, c + 1))}
-                        className="px-3 py-1 text-lg font-bold text-brand disabled:text-slate-300"
-                      >
-                        +
-                      </button>
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-slate-500">
-                      {!guest && !owned && (
-                        <Link href="/discount-id" className="text-brand underline">
-                          Student, senior or PWD? Discount ID
-                        </Link>
-                      )}
-                    </p>
-                    <button type="button" onClick={() => setPanel("")} className="rounded-lg border border-brand px-3 py-1 text-sm font-semibold text-brand">
-                      Done
-                    </button>
-                  </div>
+{paxBody}
                 </div>
                 )}
               </div>
@@ -829,91 +1133,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 </div>
                 <div className="p-4">
 
-                {query ? (
-                  // Searching skips the provinces and lists the matching towns.
-                  <>
-                    <PlaceGrid places={found} showProvince onPick={(p) => pickPlace(p)} />
-                    {found.length === 0 && (
-                      <p className="text-sm text-slate-500">
-                        No trips to &quot;{search}&quot;{company && <> by {companyName}</>} on this date.
-                      </p>
-                    )}
-                  </>
-                ) : province ? (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setProvince("")}
-                        className="rounded-full border border-slate-300 px-3 py-1 text-sm font-semibold hover:border-brand"
-                      >
-                        <span aria-hidden>←</span> All provinces
-                      </button>
-                      <p className="font-semibold">
-                        {province}
-                        <span className="ml-2 text-sm font-normal text-slate-500">{regionOf(province)}</span>
-                      </p>
-                    </div>
-                    {openProvince ? (
-                      <PlaceGrid places={openProvince.places} onPick={pickPlace} />
-                    ) : (
-                      <p className="text-sm text-slate-500">No trips to {province} open on this date. Try another day or province.</p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {recent.length > 0 && (
-                      <div className="space-y-2 rounded-lg bg-brand-tint p-3">
-                        <QuickRow label="Book again" places={recent} onPick={pickPlace} />
-                      </div>
-                    )}
-                    {regions.length > 1 && (
-                      <div className="flex flex-wrap gap-2">
-                        {(["All", ...regions] as const).map((r) => (
-                          <Chip key={r} on={region === r} onClick={() => setRegion(r)}>
-                            {r}
-                          </Chip>
-                        ))}
-                      </div>
-                    )}
-                    {regions
-                      .filter((r) => region === "All" || region === r)
-                      .map((r) => (
-                        <div key={r} className="space-y-2">
-                          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-brand">
-                            <span className="h-3.5 w-1 rounded-full bg-brand" aria-hidden />
-                            {r}
-                          </p>
-                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                            {provinces
-                              .filter((p) => p.region === r)
-                              .map((p) => (
-                                <button
-                                  key={p.name}
-                                  type="button"
-                                  onClick={() => (p.places.length === 1 ? pickPlace(p.places[0].place) : setProvince(p.name))}
-                                  className="group flex min-w-0 items-start gap-2.5 rounded-xl border border-brand/15 bg-gradient-to-br from-brand-tint to-white p-3 text-left transition hover:border-brand hover:shadow-sm"
-                                >
-                                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white">
-                                    <PinIcon />
-                                  </span>
-                                  <span className="flex min-w-0 flex-col">
-                                  <span className="truncate font-semibold text-slate-900">{p.name}</span>
-                                  <span className="truncate text-xs text-slate-600">
-                                    {p.places.length === 1
-                                      ? p.places[0].place
-                                      : `${p.places.length} destinations`}{" "}
-                                    · {p.trips} trip{p.trips === 1 ? "" : "s"}
-                                  </span>
-                                  </span>
-                                </button>
-                              ))}
-                          </div>
-                        </div>
-                      ))}
-                    {provinces.length === 0 && <p className="text-sm text-slate-500">No trips open for booking on this date. Try another day.</p>}
-                  </div>
-                )}
+{browseBody}
                 </div>
               </div>
             </section>
@@ -923,51 +1143,48 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
           {(step === 1 || step === 2) && (
             <section className="space-y-3">
               <TripHeader destination={destination} date={date} count={count} onChange={() => go(0)} />
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold tracking-wide text-slate-500">Sort</span>
-                {SORTS.map((s) => (
-                  <Chip key={s} on={sort === s} onClick={() => setSort(s)}>
-                    {s}
-                  </Chip>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {TIMES.map((t) => (
-                  <Chip key={t} on={when === t} onClick={() => setWhen(t)}>
-                    {t}
-                  </Chip>
-                ))}
-                {operators.length > 1 && (
-                  <select
-                    aria-label="Bus operator"
-                    value={operator}
-                    onChange={(e) => setOperator(e.target.value)}
-                    className="!mt-0 !w-auto rounded-full text-sm"
-                  >
-                    <option value="">All operators</option>
-                    {operators.map((id) => (
-                      <option key={id} value={id}>
-                        {properCase(db.companies.find((c) => c.id === id)?.name)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {classes.length > 1 && (
-                  <select
-                    aria-label="Bus class"
-                    value={busClass}
-                    onChange={(e) => setBusClass(e.target.value)}
-                    className="!mt-0 !w-auto rounded-full text-sm"
-                  >
-                    <option value="">All bus classes</option>
-                    {classes.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+              {/* Phone (entry 122): a date strip to swipe, and sort and filters in a sheet. */}
+              {phone && (
+                <div ref={stripRef} className="-mx-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
+                  <div className="flex w-max gap-2">
+                    {windowDays.map((d) => {
+                      const n = tripsOnDay(d, destination, "");
+                      const on = d === date;
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          data-on={on || undefined}
+                          aria-pressed={on}
+                          disabled={!n && !on}
+                          onClick={() => shiftDate(d)}
+                          className={`flex w-[4.25rem] flex-col items-center rounded-xl border px-1 py-1.5 text-center ${
+                            on ? "border-brand bg-brand text-white" : "border-slate-200 bg-white text-slate-700 disabled:opacity-40"
+                          }`}
+                        >
+                          <span className="text-[11px] font-semibold uppercase">{dayLabel(d, { weekday: "short" })}</span>
+                          <span className="text-lg font-bold leading-tight">{dayLabel(d, { day: "numeric" })}</span>
+                          <span className="text-[10px]">{n ? `${n} trip${n === 1 ? "" : "s"}` : "None"}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {phone ? (
+                <button
+                  type="button"
+                  onClick={() => setPanel("filters")}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-300 bg-white px-4 py-2 text-left text-sm font-semibold"
+                >
+                  <span>Sort and filter</span>
+                  <span className="truncate text-xs font-normal text-slate-500">
+                    {[sort, when !== "Any time" && when, operator && "1 company", busClass].filter(Boolean).join(" · ")}
+                  </span>
+                </button>
+              ) : (
+                filterBody
+              )}
               <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
                 {departures.map((t) => {
                   const a = ticketAvailability(db, t);
@@ -999,14 +1216,14 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           FULLY BOOKED
                         </span>
                       )}
-                      <span className="w-20 shrink-0 border-r border-slate-100 pr-3">
-                        <span className="block text-lg font-bold leading-tight text-slate-900">{time12(t.time)}</span>
+                      <span className="w-20 shrink-0 border-r border-slate-100 pr-3 max-sm:w-[5.75rem]">
+                        <span className="block text-lg font-bold leading-tight text-slate-900 max-sm:whitespace-nowrap max-sm:text-xl">{time12(t.time)}</span>
                         <span className="block font-mono text-[11px] text-slate-500">{t.tripNo}</span>
                         {t.status === "Boarding" && <span className="mt-1 inline-block rounded bg-green-100 px-1.5 text-[11px] font-semibold text-green-800">Boarding</span>}
                       </span>
                       <span className="min-w-0 flex-1 space-y-1">
                         <span className="flex items-center gap-2">
-                          <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white p-1">
+                          <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white p-1 max-sm:h-8 max-sm:w-11">
                             <CompanyLogo company={c} className="h-full w-full text-xs font-bold text-slate-500" />
                           </span>
                           <span className="truncate text-sm font-semibold">{properCase(c?.name)}</span>
@@ -1017,7 +1234,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           {t.bay || "Bay to follow"}
                         </span>
                         <span className="flex items-center gap-2 text-xs">
-                          <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200">
+                          <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-slate-200 max-sm:w-10">
                             <span className={`block h-full ${a.status === "Last Few Seats" ? "bg-amber-500" : "bg-brand"}`} style={{ width: `${fill}%` }} />
                           </span>
                           <span className={short ? "font-semibold text-red-700" : a.status === "Last Few Seats" ? "font-semibold text-amber-700" : "text-slate-600"}>
@@ -1048,7 +1265,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
           {/* Step 3: seats, in a pop-up over the trip list (entry 54; back in entry 120) */}
           {step === 2 && trip && (
             <div
-              className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+              className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-900/50 max-sm:!m-0 sm:items-center sm:p-4"
               role="dialog"
               aria-modal="true"
               aria-label="Pick seats"
@@ -1056,7 +1273,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 if (e.target === e.currentTarget) closeSeats();
               }}
             >
-              <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
+              <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl max-sm:h-[100dvh] max-sm:max-h-none max-sm:rounded-none sm:rounded-2xl">
                 <div className="flex items-start gap-3 bg-gradient-to-r from-brand to-brand-dark px-4 py-3 text-white">
                   <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-white p-1">
                     <CompanyLogo company={companyOf(trip)} className="h-full w-full text-xs font-bold text-brand" />
@@ -1072,7 +1289,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   </div>
                   {/* The hold timer sits in the header so the seat map never jumps (entry 105). */}
                   {holdUntil && picked.length > 0 && <HoldPill seconds={secondsLeft} />}
-                  <button type="button" aria-label="Close" onClick={closeSeats} className="px-1 text-2xl leading-none text-white/80 hover:text-white">
+                  <button type="button" aria-label="Close" onClick={closeSeats} className="px-1 text-2xl leading-none text-white/80 hover:text-white max-sm:h-11 max-sm:w-11">
                     ×
                   </button>
                 </div>
@@ -1110,7 +1327,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     <p className="text-sm text-slate-500">This bus&apos;s seat plan isn&apos;t set up yet.</p>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                     {seatList.length ? (
                       seatList.map((n) => (
@@ -1119,7 +1336,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                           type="button"
                           aria-label={`Let go of seat ${n}`}
                           onClick={() => toggleSeat(n)}
-                          className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-dark"
+                          className="tap-auto rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-dark"
                         >
                           Seat {n} <span aria-hidden>×</span>
                         </button>
@@ -1147,10 +1364,18 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
           )}
 
           {/* Step 4: passengers and discounts */}
-          {step >= 3 && holdUntil && passengers.length > 0 && <HoldBanner seconds={secondsLeft} rounded />}
+          {step >= 3 && holdUntil && passengers.length > 0 && (
+            <div className="max-sm:hidden">
+              <HoldBanner seconds={secondsLeft} rounded />
+            </div>
+          )}
 
           {step === 3 && trip && route && (
-            <section className="space-y-3">
+            <section
+              className="space-y-3"
+              onFocusCapture={(e) => setTyping(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)}
+              onBlurCapture={() => setTyping(false)}
+            >
               <TripSummary db={db} trip={trip} />
               <p className="rounded-lg bg-brand-tint px-3 py-2 text-sm text-brand">
                 {myFare !== "Adult"
@@ -1158,13 +1383,36 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                   : "Everyone on this booking pays the regular fare online. Students, seniors and PWDs without a verified Discount ID get the discount at the ticket booth with their ID."}
               </p>
               {/* In the order picked, so passenger 1 is the holder under "Including me" (entry 121 fix). */}
-              {passengers.map((p, index) => (
+              {passengers.map((p, index) => {
+                const n = names[p.seatNo];
+                const mine = index === 0 && travel === "me";
+                const complete = mine || !!(n?.first.trim() && n?.last.trim());
+                // Phone (entry 122): one card per passenger, folded, with a done or to-do mark.
+                const open = !phone || openSeat === p.seatNo;
+                const next = passengers[index + 1];
+                return (
                   <fieldset key={p.seatNo} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                     <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">
                       Passenger {index + 1} · Seat {p.seatNo}
                       {seatSide(seatPlan, p.seatNo) ? ` (${seatSide(seatPlan, p.seatNo)})` : ""}
-                      {index === 0 && travel === "me" ? " · You" : ""}
+                      {mine ? " · You" : ""}
                     </legend>
+                    {phone && (
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setOpenSeat(open ? null : p.seatNo)}
+                        className="flex w-full items-center justify-between gap-2 text-left"
+                      >
+                        <span className={`truncate font-semibold ${n && fullName(n) ? "text-slate-900" : "text-slate-400"}`}>{(n && fullName(n)) || "Name to fill in"}</span>
+                        <span className={`flex shrink-0 items-center gap-1 text-xs font-semibold ${complete ? "text-green-700" : "text-amber-700"}`}>
+                          {complete ? "✓ Done" : "To fill in"}
+                          <span aria-hidden className="text-slate-400">{open ? "▲" : "▼"}</span>
+                        </span>
+                      </button>
+                    )}
+                    {open && (
+                      <>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <label>
                         First name <span className="text-red-600">*</span>
@@ -1192,8 +1440,20 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     ) : (
                       <p className="text-sm text-slate-600">Regular fare · {peso(regular)}</p>
                     )}
+                        {phone && next && complete && (
+                          <button
+                            type="button"
+                            onClick={() => setOpenSeat(next.seatNo)}
+                            className="w-full rounded-lg border border-brand py-2 text-sm font-semibold text-brand"
+                          >
+                            Next: passenger {index + 2}
+                          </button>
+                        )}
+                      </>
+                    )}
                   </fieldset>
-                ))}
+                );
+              })}
               {guest ? (
                 <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">{GUEST_NOTICE}</p>
               ) : (
@@ -1307,16 +1567,19 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                 </div>
                 <p className="text-xs text-slate-500">By paying you agree to the operator&apos;s terms of carriage.</p>
               </div>
-              <OrderSummary
-                db={db}
-                trip={trip}
-                passengers={passengers}
-                fareOf={fareOf}
-                regular={regular}
-                insurance={insurance}
-                savings={savings}
-                total={total}
-              />
+              {/* Phone (entry 122): the trip summary first, then how to pay. */}
+              <div className="max-sm:order-first">
+                <OrderSummary
+                  db={db}
+                  trip={trip}
+                  passengers={passengers}
+                  fareOf={fareOf}
+                  regular={regular}
+                  insurance={insurance}
+                  savings={savings}
+                  total={total}
+                />
+              </div>
             </section>
           )}
 
@@ -1345,16 +1608,20 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
 
           {/* Basket bar, like a cinema's: picked seats, total, time left and the next step. */}
           {step >= 3 && trip && (
-            <div className="sticky bottom-0 z-20 rounded-t-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur">
+            <div
+              className={`sticky bottom-0 z-20 rounded-t-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur max-sm:-mx-3 max-sm:rounded-none max-sm:border-x-0 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
+                typing ? "max-sm:hidden" : ""
+              }`}
+            >
               <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 basis-full text-sm sm:basis-auto sm:flex-1">
+                <div className="min-w-0 flex-1 text-sm sm:basis-auto">
                   <p className="flex justify-between gap-2 font-semibold">
                     <span className="truncate">
                       {passengers.length === 0 ? "No seats picked yet" : `Seat${seatList.length === 1 ? "" : "s"} ${seatList.join(", ")}`}
                     </span>
                     {passengers.length > 0 && (
                       <span className="shrink-0">
-                        <span className="mr-1 text-xs font-normal text-slate-500">Fare subtotal</span>
+                        <span className="mr-1 text-xs font-normal text-slate-500 max-sm:hidden">Fare subtotal</span>
                         <span className="text-brand">{peso(total)}</span>
                       </span>
                     )}
@@ -1378,7 +1645,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     // Back from Passengers opens the seat map again, seats still held (entry 120).
                     go(step - 1);
                   }}
-                  className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">
+                  className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold max-sm:hidden">
                   Back
                 </button>
                 {step < 4 ? (
@@ -1392,7 +1659,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                       }
                       go(step + 1);
                     }}
-                    className="flex-1 rounded-lg bg-brand px-5 py-2.5 sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
+                    className="flex-1 rounded-lg bg-brand px-5 py-2.5 max-sm:flex-none sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
                   >
                     Go to payment
                   </button>
@@ -1402,7 +1669,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     type="button"
                     disabled={paying || passengers.length === 0 || Boolean(block) || Boolean(reserveProblem) || holdExpired}
                     onClick={reserve}
-                    className="flex-1 rounded-lg bg-brand px-5 py-2.5 sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
+                    className="flex-1 rounded-lg bg-brand px-5 py-2.5 max-sm:flex-none sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
                   >
                     Reserve, pay at the booth
                   </button>
@@ -1411,7 +1678,7 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
                     type="button"
                     disabled={paying || passengers.length === 0 || Boolean(block) || holdExpired}
                     onClick={pay}
-                    className="flex-1 rounded-lg bg-brand px-5 py-2.5 sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
+                    className="flex-1 rounded-lg bg-brand px-5 py-2.5 max-sm:flex-none sm:flex-none text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-40"
                   >
                     {paying ? "Paying with QR Ph…" : `Pay ${peso(total)}`}
                   </button>
@@ -1422,6 +1689,60 @@ export function BookScreen({ mode }: { mode: "book" | "mine" }) {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** A large row of the phone search card (entry 122). Without onClick it's fixed (From: PITX). */
+function TapRow({ icon, label, value, muted = false, onClick }: { icon: ReactNode; label: string; value: string; muted?: boolean; onClick?: () => void }) {
+  const inner = (
+    <>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-brand">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
+        <span className={`block truncate text-base font-semibold ${muted ? "text-slate-400" : "text-slate-900"}`}>{value}</span>
+      </span>
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+      {inner}
+      <span aria-hidden className="text-xl text-slate-400">
+        ›
+      </span>
+    </button>
+  ) : (
+    <div className="flex items-center gap-3 px-4 py-3">{inner}</div>
+  );
+}
+
+/** A phone sheet (entry 122): from the bottom, or the full screen for the destination list. */
+function Sheet({ title, full = false, onClose, footer, children }: { title: string; full?: boolean; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="fixed inset-0 z-[210] !m-0 flex items-end bg-slate-900/50"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className={`flex w-full flex-col overflow-hidden bg-white ${full ? "h-[100dvh]" : "max-h-[88dvh] rounded-t-2xl"}`}>
+        <div className="flex items-center gap-2 border-b border-slate-200 py-1 pl-4 pr-1">
+          <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="flex h-11 w-11 items-center justify-center text-2xl text-slate-500">
+            ×
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        {footer && <div className="border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>}
+      </div>
     </div>
   );
 }
@@ -1821,8 +2142,149 @@ function MyTrips({
   onBook: () => void;
   now: number;
 }) {
+  const phone = useIsPhone();
+  const [tab, setTab] = useState<"up" | "past">("up");
   const open = reservations.filter((r) => reservationState(r, now) === "Open");
   const closed = reservations.filter((r) => reservationState(r, now) !== "Open");
+  const ticketCard = ({ ticket, trip }: Booked, isUpcoming: boolean) => {
+    const route = db.routes.find((r) => r.id === trip?.routeId);
+    const company = db.companies.find((c) => c.id === route?.companyId);
+    const tone =
+      ticket.status === "Ticketed"
+        ? "bg-green-100 text-green-800"
+        : ticket.status === "Boarded"
+          ? "bg-slate-200 text-slate-700"
+          : "bg-red-100 text-red-800";
+    // Cancel from My trips (entry 43), before the refund cutoff.
+    const cancel = isUpcoming ? passengerCancelPlan(db, ticket, now) : null;
+    return (
+      <div key={ticket.id} className="rounded-xl border border-slate-200 bg-white hover:border-brand">
+        <Link href={ticketHref(ticket.id)} className="flex gap-3 p-3">
+          <span className="w-16 shrink-0 border-r border-dashed border-slate-300 pr-3 text-center">
+            <span className="block text-[11px] font-semibold text-slate-500">{trip ? dayLabel(trip.date, { month: "short" }) : ""}</span>
+            <span className="block text-2xl font-bold leading-none">{trip ? dayLabel(trip.date, { day: "numeric" }) : ""}</span>
+            <span className="block text-[11px] text-slate-500">{trip ? time12(trip.time) : ""}</span>
+          </span>
+          {/* The bus company's logo on each trip (entry 98). */}
+          <span className="shrink-0 self-center max-sm:hidden">
+            <CompanyMark company={company} size={48} />
+          </span>
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="flex items-center justify-between gap-2">
+              <span className="truncate font-semibold">PITX → {placeOf(route?.description)}</span>
+              <span className={`shrink-0 rounded px-1.5 text-[11px] font-semibold ${tone}`}>{ticket.status === "Voided" ? "Refunded" : ticket.status}</span>
+            </span>
+            <span className="flex items-center gap-2 truncate text-xs text-slate-600">
+              {/* Phone (entry 122): the logo sits small beside the operator name. */}
+              <span className="shrink-0 sm:hidden">
+                <CompanyMark company={company} size={24} />
+              </span>
+              <span className="truncate">
+                {properCase(company?.name)} · {seatLabel(ticket)} {ticket.seatNo} · {ticket.passengerName}
+              </span>
+            </span>
+            <span className="block text-xs text-slate-500">
+              {ticket.bookingRef ?? ticket.ticketNo} · {trip?.bay || "Bay to follow"} · {peso(ticket.fare)}{" "}
+              {ticket.fareType !== "Adult" ? `(${ticket.fareType})` : ""}
+            </span>
+            {ticket.status === "Voided" && (
+              <span className="block text-xs text-red-700">
+                {ticket.refundCategory ?? "Refunded"}: {peso(ticket.refundAmount ?? ticket.fare)} back to your{" "}
+                {paymentLabel(ticket.refundMethod ?? ticket.paymentMethod)}
+              </span>
+            )}
+            <span className="mt-1 block text-xs font-semibold text-brand">View e-ticket</span>
+          </span>
+        </Link>
+        {cancel && (
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2 text-xs">
+            {cancel.block ? (
+              <span className="text-slate-500">{cancel.block}</span>
+            ) : (
+              <>
+                <span className="text-slate-600">
+                  {ticket.paymentMethod === "Cash" ? `Refund ${peso(cancel.amount)} in cash at the booth` : `Refund ${peso(cancel.amount)} to your ${paymentLabel(ticket.paymentMethod)}`}
+                </span>
+                <button
+                  type="button"
+                  className="rounded border border-red-300 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-50"
+                  onClick={() => {
+                    if (!window.confirm(`Cancel seat ${ticket.seatNo} for ${ticket.passengerName}? You get ${peso(cancel.amount)} back and the seat is released.`)) return;
+                    const problem = cancelBooking(ticket.id);
+                    if (problem) window.alert(problem);
+                  }}
+                >
+                  Cancel trip
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Phone (entry 122): Upcoming and Past tabs on a tinted panel, each with its own empty state.
+  if (phone) {
+    const upCount = open.length + upcoming.length;
+    const pastCount = past.length + closed.length;
+    const count = tab === "up" ? upCount : pastCount;
+    return (
+      <div>
+        <div role="tablist" aria-label="My trips" className="grid grid-cols-2 gap-1">
+          {(
+            [
+              ["up", "Upcoming", upCount],
+              ["past", "Past", pastCount],
+            ] as const
+          ).map(([key, label, n]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`rounded-t-xl border-2 px-3 text-sm font-bold ${
+                tab === key ? "border-brand border-b-0 bg-slate-100 text-brand" : "border-transparent text-slate-500"
+              }`}
+            >
+              {label}
+              {n > 0 && <span className="ml-1 text-xs font-semibold">({n})</span>}
+            </button>
+          ))}
+        </div>
+        <div role="tabpanel" className="space-y-2 rounded-b-2xl rounded-tr-2xl bg-slate-100 p-3 [&>div]:rounded-2xl">
+          {count === 0 ? (
+            <div className="flex flex-col items-center rounded-2xl bg-white px-4 py-8 text-center">
+              <BusArt />
+              <p className="mt-3 text-lg font-bold text-slate-900">{tab === "up" ? "No upcoming trips" : "No past trips"}</p>
+              <p className="mb-4 text-sm text-slate-500">
+                {tab === "up" ? "Book a bus from PITX and your e-tickets show up here." : "Trips you've taken, cancelled or had refunded show up here."}
+              </p>
+              <button type="button" onClick={onBook} className="w-full rounded-xl bg-brand px-4 py-3 text-base font-bold text-white">
+                Book a trip
+              </button>
+            </div>
+          ) : tab === "up" ? (
+            <>
+              {open.map((r) => (
+                <ReservationCard key={r.id} db={db} r={r} now={now} />
+              ))}
+              {upcoming.map((b) => ticketCard(b, true))}
+            </>
+          ) : (
+            <>
+              {past.map((b) => ticketCard(b, false))}
+              {closed.map((r) => (
+                <ReservationCard key={r.id} db={db} r={r} now={now} />
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (upcoming.length + past.length + reservations.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
@@ -1846,88 +2308,17 @@ function MyTrips({
           </div>
         </section>
       )}
-      {[
-        ["Upcoming", upcoming],
-        ["Past and cancelled", past],
-      ].map(([label, list]) =>
-        (list as Booked[]).length === 0 ? null : (
-          <section key={label as string} className="space-y-2">
-            <p className="section-head normal-case">{label as string}</p>
-            <div className="grid grid-cols-1 gap-2">
-              {(list as Booked[]).map(({ ticket, trip }) => {
-                const route = db.routes.find((r) => r.id === trip?.routeId);
-                const company = db.companies.find((c) => c.id === route?.companyId);
-                const tone =
-                  ticket.status === "Ticketed"
-                    ? "bg-green-100 text-green-800"
-                    : ticket.status === "Boarded"
-                      ? "bg-slate-200 text-slate-700"
-                      : "bg-red-100 text-red-800";
-                // Cancel from My trips (entry 43), before the refund cutoff.
-                const cancel = label === "Upcoming" ? passengerCancelPlan(db, ticket, now) : null;
-                return (
-                  <div key={ticket.id} className="rounded-xl border border-slate-200 bg-white hover:border-brand">
-                  <Link href={ticketHref(ticket.id)} className="flex gap-3 p-3">
-                    <span className="w-16 shrink-0 border-r border-dashed border-slate-300 pr-3 text-center">
-                      <span className="block text-[11px] font-semibold text-slate-500">{trip ? dayLabel(trip.date, { month: "short" }) : ""}</span>
-                      <span className="block text-2xl font-bold leading-none">{trip ? dayLabel(trip.date, { day: "numeric" }) : ""}</span>
-                      <span className="block text-[11px] text-slate-500">{trip ? time12(trip.time) : ""}</span>
-                    </span>
-                    {/* The bus company's logo on each trip (entry 98). */}
-                    <span className="shrink-0 self-center">
-                      <CompanyMark company={company} size={48} />
-                    </span>
-                    <span className="min-w-0 flex-1 text-sm">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="truncate font-semibold">PITX → {placeOf(route?.description)}</span>
-                        <span className={`shrink-0 rounded px-1.5 text-[11px] font-semibold ${tone}`}>{ticket.status === "Voided" ? "Refunded" : ticket.status}</span>
-                      </span>
-                      <span className="block truncate text-xs text-slate-600">
-                        {properCase(company?.name)} · {seatLabel(ticket)} {ticket.seatNo} · {ticket.passengerName}
-                      </span>
-                      <span className="block text-xs text-slate-500">
-                        {ticket.bookingRef ?? ticket.ticketNo} · {trip?.bay || "Bay to follow"} · {peso(ticket.fare)}{" "}
-                        {ticket.fareType !== "Adult" ? `(${ticket.fareType})` : ""}
-                      </span>
-                      {ticket.status === "Voided" && (
-                        <span className="block text-xs text-red-700">
-                          {ticket.refundCategory ?? "Refunded"}: {peso(ticket.refundAmount ?? ticket.fare)} back to your{" "}
-                          {paymentLabel(ticket.refundMethod ?? ticket.paymentMethod)}
-                        </span>
-                      )}
-                      <span className="mt-1 block text-xs font-semibold text-brand">View e-ticket</span>
-                    </span>
-                  </Link>
-                  {cancel && (
-                    <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2 text-xs">
-                      {cancel.block ? (
-                        <span className="text-slate-500">{cancel.block}</span>
-                      ) : (
-                        <>
-                          <span className="text-slate-600">
-                            {ticket.paymentMethod === "Cash" ? `Refund ${peso(cancel.amount)} in cash at the booth` : `Refund ${peso(cancel.amount)} to your ${paymentLabel(ticket.paymentMethod)}`}
-                          </span>
-                          <button
-                            type="button"
-                            className="rounded border border-red-300 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-50"
-                            onClick={() => {
-                              if (!window.confirm(`Cancel seat ${ticket.seatNo} for ${ticket.passengerName}? You get ${peso(cancel.amount)} back and the seat is released.`)) return;
-                              const problem = cancelBooking(ticket.id);
-                              if (problem) window.alert(problem);
-                            }}
-                          >
-                            Cancel trip
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ),
+      {upcoming.length > 0 && (
+        <section className="space-y-2">
+          <p className="section-head normal-case">Upcoming</p>
+          <div className="grid grid-cols-1 gap-2">{upcoming.map((b) => ticketCard(b, true))}</div>
+        </section>
+      )}
+      {past.length > 0 && (
+        <section className="space-y-2">
+          <p className="section-head normal-case">Past and cancelled</p>
+          <div className="grid grid-cols-1 gap-2">{past.map((b) => ticketCard(b, false))}</div>
+        </section>
       )}
       {closed.length > 0 && (
         <section className="space-y-2">
@@ -1940,6 +2331,26 @@ function MyTrips({
         </section>
       )}
     </div>
+  );
+}
+
+/** A simple PITX-blue bus for the My Trips empty state (entry 122). Our own drawing. */
+function BusArt() {
+  return (
+    <svg width="120" height="84" viewBox="0 0 120 84" aria-hidden="true">
+      <ellipse cx="60" cy="78" rx="46" ry="4" fill="#e2e8f0" />
+      <rect x="14" y="10" width="92" height="58" rx="12" fill="#002060" />
+      <rect x="22" y="18" width="76" height="24" rx="5" fill="#dbeafe" />
+      <line x1="47" y1="18" x2="47" y2="42" stroke="#002060" strokeWidth="3" />
+      <line x1="73" y1="18" x2="73" y2="42" stroke="#002060" strokeWidth="3" />
+      <rect x="14" y="48" width="92" height="5" fill="#e11d2e" />
+      <circle cx="24" cy="59" r="3" fill="#fde68a" />
+      <circle cx="96" cy="59" r="3" fill="#fde68a" />
+      <circle cx="34" cy="70" r="8" fill="#0f172a" />
+      <circle cx="34" cy="70" r="3" fill="#94a3b8" />
+      <circle cx="86" cy="70" r="8" fill="#0f172a" />
+      <circle cx="86" cy="70" r="3" fill="#94a3b8" />
+    </svg>
   );
 }
 

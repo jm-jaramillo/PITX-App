@@ -34,6 +34,7 @@ newest first. Migrations are listed with the entry that added them.
 | Opening screen and guests | Passenger sign-in first, with Create account and Continue as guest below. Guests book regular fares only, no Discount ID or My Account (entry 120). Guests keep no history: no My Trips, no emergency contact, no contact details, the pass shows once after paying (entry 121) |
 | Passenger password | Sign in with mobile or email plus password, at least 8 characters with a letter and a number. Demo keeps only a salted hash in the browser. The real sign-in will be Supabase Auth, which holds the password, not our tables (entry 121) |
 | Who's travelling | The account holder picks Including me (passenger 1, own name locked, own discount can apply) or Others only (not on the booking, no owner discount). No default (entry 120) |
+| Phone layout | Passenger and guest screens on phones follow an airline booking app pattern: search card with sheets, date strip, sticky step header, one main button in a bottom bar, bottom tabs. Desktop, tablet and staff unchanged (entry 122) |
 | Boarding pass shape | Portrait, 2.17 tall for 1 wide, name in proper case; the invoice sits in its own card under it (entry 120) |
 | Database | The shared PITX project, `ticketing` schema linked to JM's `core` layer (entry 9, replacing entry 6's separate project). See [database/](database/) |
 | Source of truth for operators, plates, destinations | `core`. Ticketing keeps only ticket code, PTU/TIN, bus type and fares |
@@ -42,6 +43,83 @@ newest first. Migrations are listed with the entry that added them.
 Still to agree with the other owners: the trip feed functions, the new `teller` and
 `account` roles, and how passenger seat requests hand over to Ticketing (PLAN.md
 sections 2 and 3).
+
+---
+
+## 122 · Phone layout for passengers, modeled on an airline booking app (22 Dec)
+
+Asked: "make the mobile view like cebpac"
+
+My Trips, from a screenshot of Cebu Pacific's "My Bookings" that Ronald sent in the main Ticketing session: "Make it like cebpac like this", then "this is an airline tho, maybe not fully applicable for bus". Left out as airline-only: Find booking (the lookup was removed in 121 and guests keep no history), flight wording, check-in and baggage add-ons, chat and mascot, and their Home / Menu tabs.
+
+Only the **passenger and guest screens on phones** (under 640 px wide) change. Desktop, tablet and every staff screen are the same as before. We took the layout and flow only: no Cebu Pacific name, logo, images, colors or text.
+
+**Reference.** The Cebu Pacific phone layout was **not viewed**. The browser could not be set to phone width, so only their desktop home page was seen. The layout follows the list below, which describes the common airline phone pattern.
+
+**What changes on a phone**
+
+| Screen | Before (phone) | Now (phone) |
+|---|---|---|
+| Menu | Side menu behind a ☰ button | **Bottom tab bar**: Book, My Trips, Discount ID, Account, Availability. Guests see only Book and Availability. Hidden during booking steps |
+| Top bar | Page title and avatar | Slim bar: small PITX logo (goes to Book) and the 44 px avatar |
+| Search (step 0) | Desktop form squeezed into one column, destination list under it | **One card**: From (PITX, fixed), To, Departure, Passengers as tap rows, then one full-width **Search trips** button. To, date and passengers open as **bottom sheets**. "Book again" stays below |
+| To sheet | n/a | Full-screen sheet: type a town or province, or browse by region. Picking a place fills To and closes the sheet. Search then moves on. (Desktop still jumps straight to results) |
+| Every booking step | Page title, 5-step stepper, hold banner | **Sticky step header**: Back ‹, "Step N of 5", step name and destination, the hold timer, and a progress bar. Page title, stepper and hold banner hidden |
+| Results | Day chips and filter chips inline | **Date strip** (scrolls sideways, trip count per day, days with no trips disabled, picked day kept in view). **Sort and filter** button opens a sheet with sort, time, operator and class, and "Show N trips". Trip cards: big departure time, operator, class, bay, seats left, fare on the right. Nothing new is shown that the data doesn't have |
+| Seats | Pop-up with fixed 2.6 rem seats | **Full screen**, seats 2.85 rem (about 46 px) so the map fills the width, legend on top, picked seats and Confirm in the bottom bar, 44 px close |
+| Passengers | All passenger forms open | **One card per passenger** that opens and closes, showing the name (or "Name to fill in") and **✓ Done** or **To fill in**. After confirming seats, the first one to fill in opens. "Next: passenger N" moves on |
+| Payment | Pay options, then the summary | **Trip summary first**, then QR Ph (EMV coming soon), then Before you travel |
+| Bottom bar | Floating bar with Back and the main button | Full-width bar with seats, total and **one main button**, safe-area padding. Back is in the step header. The bar **hides while typing** so it never covers a field or the keyboard |
+| My Trips | Stacked sections: reservations, Upcoming, Past and cancelled, expired reservations | **Upcoming** and **Past** tabs on a tinted panel with white rounded cards. Upcoming: open cash reservations and upcoming tickets. Past: boarded, departed, cancelled and refunded tickets, then expired or cancelled reservations. Each tab has its own empty state: our own bus drawing, "No upcoming trips" or "No past trips", one line, and a full-width **Book a trip**. Cards keep the date, logo (small, beside the operator), seat or Pax No., bay, fare, status, View e-ticket and Cancel trip with the refund amount. Trip alerts stay above |
+| Confirmation | Summary and invoice first, then passes | **Boarding pass first**, then the summary and print, then invoice details. Guests get a short "Save your boarding pass now" line above the pass |
+| Sign in | Tall brand band, form below the fold | Compact brand band, form starts near the top |
+| Ticket Availability | Side menu overlay | Unchanged, so its slicers stay. Its menu button sits above the tab bar |
+
+**Rules for every phone screen**
+
+- Fields are **16 px** or larger, so iPhones don't zoom in when typing.
+- Buttons and links are at least **44 px** tall. The page title's "?" keeps its look with a 44 px tap area.
+- Bottom tabs, sheets and bars add the phone's **safe-area** bottom padding. The page now allows content under the notch (`viewport-fit=cover`). Pinch zoom is still allowed.
+- Back in the step header goes one step back. From results it clears the trip and returns to search.
+
+**Kept from earlier entries**
+
+Sign-in first with Create account and Continue as guest (120). Guests keep no history and give no contact details (121). Including me or Others only, no default (120). One passenger count, discount from verification (121). QR Ph, EMV coming soon (121). Pass portrait 2.17:1, name as typed (120). Emergency contact never on passes (119).
+
+**Checks** (localhost, built-in browser, generated test values not written here)
+
+| Check | 360×800 | 390×844 | 430×932 |
+|---|---|---|---|
+| No sideways scroll (search, results, seats, passengers, payment, confirmation) | ✓ | ✓ | ✓ (search, results, seats) |
+| Sign in / create account | Sign-in page ✓ | Create account ✓ | Sign in by email and password ✓ |
+| Account holder booking: 2 passengers, Including me, seats, names, pay | | ✓ ₱2,700, pass first | Search to seats ✓ |
+| Guest booking: To, search, seat, name, pay | ✓ pass first, save line shown | | |
+| No default for who's travelling: Search opens the sheet with the note | | ✓ | ✓ |
+| Seat size | 46 px | 46 px | 46 px |
+| Fields | | 16 px on every step and on Discount ID | |
+| Tap targets under 44 px (My Trips, Account, Discount ID, Book, Availability) | | None | |
+| Bottom bar hides while a field is focused, back on blur | | ✓ | |
+| Tabs: account holder 5, guest 2, hidden during steps 1 to 4 | ✓ | ✓ | |
+| My Trips tabs: Upcoming (2) with cards and Cancel trip, Past empty state, Book a trip opens Book. Tabs 44 px | | ✓ | |
+| Desktop My Trips | Same stacked sections as before, no tabs | | |
+| Boarding pass shape | 336 px wide, 2.197:1 | 366 px wide, 2.170:1 | |
+| Desktop Book a Trip (1024 px) | Sidebar, inline search row, stepper, inline who's travelling, picking a place opens results with inline filter chips. Same as before | | |
+| Staff (Teller) at desktop and at 390 px | No tab bar, no passenger layout, side menu and 16 px padding as before | | |
+| Typecheck, lint | Clean | | |
+
+Fixes found while testing: sheets sat 16 px above the bottom (a spacing rule from the page), a 4 px sideways scroll from the sticky page title, and the pass card overflowing at 390 px. All fixed.
+
+**Not verified**
+
+- A real iPhone or Android phone. Safe-area padding and keyboard behavior were checked in browser emulation only.
+- The pass is a little taller than 2.17:1 on the narrowest phones (about 2.2:1 at 336 px) because its text sets a minimum height. From 366 px up it's exactly 2.17:1.
+- The My Trips tabs are on phones only. Whether desktop should get them too is for Ronald.
+- Screen readers on the new sheets (they have dialog roles, titles and Esc to close, but weren't tested with VoiceOver or TalkBack).
+
+**Files**
+
+- New `src/lib/use-phone.ts` (phone width check).
+- `src/app/layout.tsx` (viewport), `src/app/globals.css` (phone section), `src/components/app-shell.tsx` (tab bar, slim top bar, sign-in), `src/components/book-screen.tsx` (search card, sheets, step header, date strip, passenger cards, bottom bar), `src/components/bus-seat-plan.tsx` (seat size variable), `src/app/ticket-group/page.tsx` (pass first).
 
 ---
 
