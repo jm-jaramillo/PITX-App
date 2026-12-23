@@ -327,3 +327,94 @@
     display: none !important;
   }
 }
+
+/* Staff phone view (entry 123), under 640px. The bar, fields and buttons come from
+   docs/shared/styles.css; here is what only Ticketing has. */
+@media (max-width: 639px) {
+  .app-shell:has(> .phone-tabs) .app-content {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  .app-shell:not(.passenger-ui) main button:not(.seat):not([role="switch"]):not([aria-label="About this page"]):not(.tap-auto) {
+    min-height: 44px;
+  }
+  .app-shell:not(.passenger-ui) main button[aria-label="About this page"] {
+    position: relative;
+  }
+  .app-shell:not(.passenger-ui) main button[aria-label="About this page"]::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+
+  .touch-ui main button[aria-label="About this page"]:not(.seat):not([role="switch"]) {
+    min-height: 0;
+  }
+  /* The total bar at the counter stays above the tab bar. */
+  .app-shell:has(> .phone-tabs) main .sticky.bottom-0 {
+    bottom: calc(59px + env(safe-area-inset-bottom));
+  }
+  /* Tables as cards (lib/phone-tables.ts): the first column is the card's title, the rest
+     sit two across under their column names. */
+  main table[data-phone="cards"],
+  main table[data-phone="cards"] tbody,
+  main table[data-phone="cards"] tfoot {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  main :has(> table[data-phone="cards"]) {
+    max-height: none;
+    overflow: visible;
+  }
+  main table[data-phone="cards"] thead {
+    display: none;
+  }
+  main table[data-phone="cards"] tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  main table[data-phone="cards"] :is(td, th) {
+    display: block;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  main table[data-phone="cards"] :is(td, th):empty {
+    display: none;
+  }
+  main table[data-phone="cards"] :is(td:first-child, th:first-child, [colspan], :has(form, select, input, progress)) {
+    grid-column: 1 / -1;
+  }
+  main table[data-phone="cards"] tbody td:first-child {
+    font-weight: 700;
+  }
+  main table[data-phone="cards"] :is(td, th)[data-label]:not([data-label=""]):not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--label);
+  }
+  main table[data-phone="wide"] :is(td, th):first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #fff;
+    box-shadow: 1px 0 0 var(--border);
+  }
+  main table[data-phone="wide"] td > a {
+    display: inline-block;
+    padding: 14px 0;
+    margin: -14px 0;
+  }
+}

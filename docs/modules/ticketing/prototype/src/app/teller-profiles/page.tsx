@@ -92,9 +92,9 @@ export default function TellerProfilesPage() {
       )}
 
       <div className="flex items-center gap-2 text-sm">
-        <label className="flex items-center gap-2">
+        <label className="flex min-w-0 items-center gap-2">
           Show
-          <select className="!mt-0 !w-auto" value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select className="!mt-0 !w-auto min-w-0 max-sm:flex-1" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">Every bus company</option>
             {companies.map((c) => (
               <option key={c.id} value={c.id}>

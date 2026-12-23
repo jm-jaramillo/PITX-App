@@ -3369,3 +3369,339 @@ body.kiosk .sidebar, body.kiosk .toolbar, body.kiosk .mode-switch { display: non
   .sidebar-links a .label, .sidebar-brand .unit, .sidebar-brand .brand-link,
   .sidebar-links, .sidebar-links a, .sidebar-mini-btn, .sidebar-mini-btn svg { transition: none !important; }
 }
+
+/* ------------------------------------------------------------ phone view
+   640px and below only, for every module; tablets and desktops keep their
+   layout. The menu's main items become a bottom tab bar (renderNav adds it,
+   "More" opens the full menu), fields are 16px so iPhones don't zoom in on
+   them, and things to tap are at least 44px. */
+.phone-tabs,
+.nav-backdrop {
+  display: none;
+}
+.app-shell {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+@media (max-width: 640px) {
+  .topbar {
+    padding: 6px 12px;
+    gap: 10px;
+  }
+  .topbar .sidebar-toggle,
+  .topbar .notif-bell,
+  .topbar .avatar-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .wrap {
+    padding: 14px 14px 28px;
+  }
+  .app-shell:has(~ .phone-tabs) .app-content {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  .phone-tabs {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 25;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 12px rgb(0 0 0 / 0.06);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .phone-tabs a,
+  .phone-tabs button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 58px;
+    padding: 4px 3px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+    text-decoration: none;
+    color: var(--text-2);
+  }
+  .phone-tabs .icon {
+    display: inline-flex;
+  }
+  .phone-tabs [aria-current="page"] {
+    color: var(--blue);
+    font-weight: 800;
+  }
+
+  /* The full menu slides over the page; a tap beside it closes it. */
+  .sidebar {
+    z-index: 45;
+    max-width: 84vw;
+  }
+  .sidebar-links a {
+    min-height: 44px;
+  }
+  .app-shell:has(> .sidebar:not(.is-collapsed)) ~ .nav-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: rgb(15 18 26 / 0.45);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+  }
+  .btn-primary, .btn-outline, .btn-approve, .btn-danger-outline, .btn-alert,
+  .mode-tab, .menu-btn, .slot-tick, .reason-chip, .btn-link, .summary-chip {
+    min-height: 44px;
+  }
+  .menu-btn {
+    min-width: 44px;
+  }
+  a.btn-primary,
+  a.btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mode-tab {
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  /* The "?" keeps its size, with a 44px tap area around it. */
+  .help-dot {
+    position: relative;
+  }
+  .help-dot::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+
+  /* Forms stay inside the screen; time slots show two hours across. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .slot-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .slot-tick {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  /* Number tiles two across; an odd last one takes the full row. */
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kpis > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .kpi {
+    height: 100%;
+  }
+  .kpi-value {
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+
+  .toolbar > .field {
+    flex: 1 1 100%;
+    max-width: none !important;
+  }
+  .toolbar > .row-actions,
+  .request-card .row-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .field:has(> #board-search) {
+    max-width: none;
+  }
+  .notif-panel {
+    max-width: calc(100vw - 24px);
+  }
+
+  /* Day and week pickers: view switch on its own row, then previous, date, next. */
+  .toolbar:has(> #prev) > .mode-switch {
+    flex: 1 1 100%;
+  }
+  .toolbar > #prev,
+  .toolbar > #next {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 13px;
+  }
+  .toolbar > #date {
+    flex: 1 1 124px;
+    min-width: 0;
+    width: auto;
+    padding-left: 8px;
+    padding-right: 6px;
+  }
+
+  /* Row cards: the label sits beside a plain value, so a card is about half as
+     tall. A cell with fields or buttons keeps its label on top. */
+  .table-wrap:not(.table-plain) td {
+    padding: 6px 0;
+  }
+  .table-wrap:not(.table-plain) td[data-label]:not(:has(form, select, input, textarea, button)) {
+    position: relative;
+    min-height: 32px;
+    padding-left: 116px;
+    overflow-wrap: anywhere;
+  }
+  .table-wrap:not(.table-plain) td[data-label]:not(:has(form, select, input, textarea, button))::before {
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 106px;
+    margin: 0;
+  }
+
+  /* Notifications and a request card's "..." menu (it can hold the reject form) span the width. */
+  .topbar .notif-panel {
+    position: fixed;
+    top: 62px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+  }
+  .request-card {
+    position: relative;
+  }
+  .request-card .row-menu {
+    position: static;
+  }
+  .request-card .row-menu-pop {
+    left: 14px;
+    right: 14px;
+    top: auto;
+    min-width: 0;
+    max-width: none;
+    margin-top: 6px;
+  }
+  .request-card:has(.row-menu[open]) {
+    z-index: 5;
+  }
+
+  /* The "..." button sits at the left of a card, so its menu opens to the right. */
+  .table-wrap:not(.table-plain) .row-menu-pop {
+    left: 0;
+    right: auto;
+  }
+  .table-wrap:not(.table-plain):has(.row-menu[open]) {
+    overflow: visible;
+  }
+
+  /* Day schedule: each trip is a card under its time. */
+  .pids-wrap .table-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .pids-wrap .pids-table,
+  .pids-wrap .pids-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .pids-wrap .pids-table thead {
+    display: none;
+  }
+  .pids-wrap .pids-table tr.pids-time-row,
+  .pids-wrap .pids-table tr.pids-time-row td {
+    display: block;
+  }
+  .pids-wrap .pids-table tr.pids-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .pids-wrap .pids-table tr.pids-row td {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pids-wrap .pids-table tr.pids-row td:nth-child(1) {
+    grid-column: 1 / -1;
+    padding-right: 48px;
+  }
+  .pids-wrap .pids-table tr.pids-row td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .pids-wrap .pids-table tr.pids-row td:nth-child(7) {
+    position: absolute;
+    top: 4px;
+    right: 14px;
+  }
+  .pids-wrap .pids-table td:nth-child(n + 2):nth-child(-n + 6)::before {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--label);
+  }
+  .pids-wrap .pids-table td:nth-child(2)::before { content: "Trip no."; }
+  .pids-wrap .pids-table td:nth-child(3)::before { content: "Plate no."; }
+  .pids-wrap .pids-table td:nth-child(4)::before { content: "Destination"; }
+  .pids-wrap .pids-table td:nth-child(5)::before { content: "Gate"; }
+  .pids-wrap .pids-table td:nth-child(6)::before { content: "Bay"; }
+  .pids-company-name {
+    white-space: normal;
+  }
+  .pids-trip-no a {
+    display: inline-block;
+    padding: 14px 12px 14px 0;
+    margin: -14px 0;
+  }
+
+  dialog {
+    max-height: 92dvh;
+    overscroll-behavior: contain;
+  }
+  #toast-host {
+    right: 12px;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+}
+@media print {
+  .phone-tabs,
+  .nav-backdrop {
+    display: none !important;
+  }
+}
+body.kiosk .phone-tabs {
+  display: none;
+}

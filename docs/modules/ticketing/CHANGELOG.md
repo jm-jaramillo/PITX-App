@@ -46,6 +46,23 @@ sections 2 and 3).
 
 ---
 
+## 123 · Phone layout for staff screens (23 Dec)
+Under 640 px only. Passenger screens (entry 122), tablets and desktops keep their layout.
+
+| Screen | On a phone now |
+|---|---|
+| All staff pages | Bottom tab bar with the role's first four pages, and "More" for the full menu |
+| Tables up to 10 columns | One card per row, each value under its column name (`lib/phone-tables.ts`) |
+| Wider tables (Reports transactions, Overview route groups) | Still scroll sideways, first column stays in place |
+| Onsite Ticketing | Passenger name on its own full-width row, fare type and fare under it |
+| Shift badge | Name and End shift only, so the top bar fits |
+| Fields and buttons | 16 px text so iPhones don't zoom, about 44 px to tap |
+
+- `pitx-shared.css` is a fresh copy of `docs/shared/styles.css` with its new phone section.
+- Checked in the browser with demo data, as PITX Admin, PITX Cashier, Operator Admin and Teller: no sideways page
+  scroll at 360 px. One cash sale from Start shift to boarding pass worked at 390 px. Typecheck, lint and build pass.
+- Not tested: a real phone, the camera scan, and card or QR Ph sales at phone size.
+
 ## 122 · Phone layout for passengers, modeled on an airline booking app (22 Dec)
 
 Asked: "make the mobile view like cebpac"

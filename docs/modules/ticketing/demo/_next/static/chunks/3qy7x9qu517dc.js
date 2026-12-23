@@ -1,0 +1,1 @@
+(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["object"==typeof document?document.currentScript:void 0,72600,i=>{"use strict";var t=i.i(43476),e=i.i(77630),s=i.i(27225);i.s(["default",0,function(){let i=(0,s.oR)();return(0,t.jsxs)("div",{children:[(0,t.jsx)("h1",{className:"sr-only",children:"Ticket Availability"}),(0,t.jsx)(e.d,{db:i})]})}])}]);

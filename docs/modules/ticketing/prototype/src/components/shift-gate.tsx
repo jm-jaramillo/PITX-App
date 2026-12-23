@@ -208,11 +208,13 @@ export function ShiftBadge({ db }: { db: Db }) {
   return (
     <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 py-1 pl-3 pr-1 text-xs">
       <span className="text-emerald-900">
-        On shift: <b>{shift.staffName}</b> · {shift.idNo}
+        <span className="max-sm:hidden">On shift: </span>
+        <b className="max-sm:block max-sm:max-w-24 max-sm:truncate">{shift.staffName}</b>
+        <span className="max-sm:hidden"> · {shift.idNo}</span>
       </span>
       <button
         type="button"
-        className="rounded-full bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:text-red-700"
+        className="whitespace-nowrap rounded-full bg-white px-4 py-2 font-semibold text-slate-700 shadow-sm hover:text-red-700 max-sm:min-h-10 max-sm:px-3"
         onClick={() => setEnding(true)}
       >
         End shift

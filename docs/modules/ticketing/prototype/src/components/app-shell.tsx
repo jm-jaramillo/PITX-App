@@ -15,6 +15,7 @@ import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } f
 import { BoardSlicer } from "@/components/board-slicer";
 import { PassengerAccess } from "@/components/passenger-account";
 import { accountName, forgetGuestData, useAccounts } from "@/lib/accounts";
+import { usePhoneTables } from "@/lib/phone-tables";
 import { canAccess, homeFor, isCompanyRole, NAV, sells } from "@/lib/roles";
 import {
   applyCompanyLogos,
@@ -92,6 +93,46 @@ function PassengerTabs({ session, pathname }: { session: Session; pathname: stri
           {TAB_LABELS[item.href] ?? item.label}
         </Link>
       ))}
+    </nav>
+  );
+}
+
+/** Short labels for the staff tab bar on phones (entry 123). */
+const STAFF_TAB_LABELS: Record<string, string> = {
+  "/id-review": "ID Check",
+  "/pos": "Ticketing",
+  "/availability": "Availability",
+  "/scan": "Scan",
+  "/monitor": "Monitoring",
+  "/teller-profiles": "Booths",
+};
+
+/**
+ * Staff tab bar, phones only (entry 123): the role's first pages, and "More" for the full
+ * menu. The look is .phone-tabs in docs/shared/styles.css, the same as Trip Scheduling and TOS.
+ */
+function StaffTabs({ role, pathname, onMore }: { role: Role; pathname: string; onMore: () => void }) {
+  const items = NAV.filter((item) => item.roles.includes(role));
+  const shown = items.length > 5 ? items.slice(0, 4) : items;
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  return (
+    <nav className="phone-tabs no-print" aria-label="Main">
+      {shown.map((item) => (
+        <Link key={item.href} href={item.href} aria-current={isActive(item.href) ? "page" : undefined}>
+          <Icon name={NAV_ICONS[item.href] ?? "overview"} />
+          {STAFF_TAB_LABELS[item.href] ?? item.label}
+        </Link>
+      ))}
+      {shown.length < items.length && (
+        <button type="button" onClick={onMore} aria-current={shown.some((item) => isActive(item.href)) ? undefined : "page"}>
+          <span className="icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </span>
+          More
+        </button>
+      )}
     </nav>
   );
 }
@@ -398,6 +439,7 @@ function Shell({ children }: { children: ReactNode }) {
   const db = useDb();
   const session = db.session;
   const accounts = useAccounts();
+  usePhoneTables(!!session && session.role !== "Passenger");
   const counter = db.counters.find((c) => c.id === session?.counterId);
   const company = db.companies.find((c) => c.id === session?.companyId);
   const onSite = onPortalSite();
@@ -540,7 +582,7 @@ function Shell({ children }: { children: ReactNode }) {
         <div
           aria-hidden
           onClick={closeNavOnPhone}
-          className="no-print fixed inset-0 z-20 bg-black/40 min-[861px]:hidden"
+          className="no-print fixed inset-0 z-20 bg-black/40 max-sm:z-40 min-[861px]:hidden"
         />
       )}
       <aside className={`sidebar no-print${navCollapsed ? " is-collapsed" : ""}`} id="nav">
@@ -606,7 +648,8 @@ function Shell({ children }: { children: ReactNode }) {
           {company && (
             <div className="flex min-w-0 items-center gap-3">
               <CompanyMark company={company} size={44} />
-              <div className="min-w-0 leading-tight">
+              {/* On a phone a teller on shift needs the room for the shift badge; the logo stays. */}
+              <div className={`min-w-0 leading-tight${onShift ? " max-sm:hidden" : ""}`}>
                 <p className="truncate text-base font-semibold text-slate-900">{properCase(company.name)}</p>
                 <p className="truncate text-xs text-slate-500">
                   {company.code}
@@ -718,6 +761,7 @@ function Shell({ children }: { children: ReactNode }) {
         </main>
       </div>
       {session.role === "Passenger" && !needsAccount && <PassengerTabs session={session} pathname={pathname} />}
+      {session.role !== "Passenger" && !boardOnly && <StaffTabs role={session.role} pathname={pathname} onMore={() => setNavCollapsed(false)} />}
     </div>
   );
 }

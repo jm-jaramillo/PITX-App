@@ -38,6 +38,7 @@ import {
 } from "@/lib/store";
 import { FARE_TYPES, PAYMENT_METHODS, type FareType, type PaymentMethod, fareLabel, paymentLabel } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { useIsPhone } from "@/lib/use-phone";
 
 const TIME_RANGES = {
   All: () => true,
@@ -48,6 +49,7 @@ const TIME_RANGES = {
 
 function Pos() {
   const db = useDb();
+  const phone = useIsPhone();
   const router = useRouter();
   const params = useSearchParams();
   const today = todayManila();
@@ -340,7 +342,7 @@ function Pos() {
                 </label>
               </div>
               <div className="rounded border border-slate-200">
-                <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] gap-2 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] gap-2 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] max-sm:hidden font-semibold uppercase tracking-wide text-slate-500">
                   <span>#</span>
                   <span>Passenger name</span>
                   <span>Fare type</span>
@@ -348,17 +350,19 @@ function Pos() {
                 </div>
                 {passengers.map((p, i) => (
                   <div key={p.seatNo} className="border-b border-slate-100 px-2 py-1.5 last:border-b-0">
-                    <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] items-center gap-2">
+                    {/* Phones (entry 123): the name on its own row, fare type and fare under it. */}
+                    <div className="grid grid-cols-[3rem_1fr_6.5rem_5rem] items-center gap-2 max-sm:grid-cols-[1.5rem_minmax(0,1fr)_5rem]">
                       <span className="text-sm font-bold">{i + 1}</span>
                       <input
                         aria-label={`Passenger ${i + 1} name`}
-                        className="!py-1.5"
+                        placeholder={phone ? "Passenger name" : undefined}
+                        className="!py-1.5 max-sm:col-span-2"
                         value={p.passengerName}
                         onChange={(e) => editPassenger(p.seatNo, { passengerName: e.target.value })}
                       />
                       <select
                         aria-label={`Passenger ${i + 1} fare type`}
-                        className="!py-1.5"
+                        className="!py-1.5 max-sm:col-start-2"
                         value={p.fareType}
                         onChange={(e) => editPassenger(p.seatNo, { fareType: e.target.value as FareType })}
                       >
@@ -371,7 +375,7 @@ function Pos() {
                       <span className="text-right text-sm tabular-nums">{route ? peso(computeFare(route, p.fareType, counterId)) : ""}</span>
                     </div>
                     {p.fareType !== "Adult" && (
-                      <div className="mt-1 grid grid-cols-[3rem_1fr] gap-2">
+                      <div className="mt-1 grid grid-cols-[3rem_1fr] gap-2 max-sm:mt-2 max-sm:grid-cols-[1.5rem_minmax(0,1fr)]">
                         <span />
                         <input
                           aria-label={`Passenger ${i + 1} ${p.fareType} ID no.`}
@@ -404,7 +408,7 @@ function Pos() {
                 <input type="number" inputMode="decimal" min={0} step="any" value={tendered} onChange={(e) => setTendered(e.target.value)} />
               </label>
               {/* Tap the bill the passenger hands over (entry 101). */}
-              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Quick cash">
+              <div className="grid grid-cols-4 gap-2 max-sm:gap-1.5" role="group" aria-label="Quick cash">
                 {[
                   { label: "Exact", value: total },
                   ...[100, 500, 1000].map((v) => ({ label: peso(v).replace(".00", ""), value: v })),
@@ -414,7 +418,7 @@ function Pos() {
                     type="button"
                     disabled={!total}
                     onClick={() => setTendered(String(q.label === "Exact" ? q.value : Math.max(q.value, Math.ceil(total / q.value) * q.value)))}
-                    className="rounded-xl border-2 border-slate-200 bg-white py-3 text-base font-semibold hover:border-brand disabled:opacity-40"
+                    className="rounded-xl border-2 border-slate-200 bg-white py-3 text-base font-semibold hover:border-brand disabled:opacity-40 max-sm:px-0 max-sm:text-sm"
                   >
                     {q.label}
                   </button>

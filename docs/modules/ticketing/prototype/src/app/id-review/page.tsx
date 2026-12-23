@@ -92,7 +92,7 @@ export default function IdCheckPage() {
       </label>
 
       <details className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
-        <summary className="cursor-pointer font-semibold">What to check</summary>
+        <summary className="cursor-pointer font-semibold max-sm:-m-4 max-sm:p-4">What to check</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">
           {CHECKS.map((c) => (
             <li key={c}>{c}</li>
