@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { DEMO_PIN, companyStaff, endShift, openShift, startShift, tellerLabel, unlockShift } from "@/lib/store";
+import { ASK_FOR_PASSWORDS } from "@/lib/sign-in";
 import type { Db } from "@/lib/types";
 
 // Teller shifts (entry 99): the teller profile is the booth account; the person selling starts a
@@ -90,12 +91,48 @@ function PinForm({
   );
 }
 
+/** The same screens with no ID no. or PIN to type (entry 124): tap your name. */
+function NamePick({ title, note, people, onPick, error }: { title: string; note: string; people: { idNo: string; label: string }[]; onPick: (idNo: string) => void; error: string | null }) {
+  return (
+    <div className="mx-auto mt-8 max-w-sm space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h1 className="text-xl font-bold">{title}</h1>
+      <p className="text-sm text-slate-600">{note}</p>
+      {people.map((p) => (
+        <button key={p.idNo} type="button" onClick={() => onPick(p.idNo)} className="w-full rounded-xl bg-brand px-4 py-3.5 text-lg font-semibold text-white">
+          {p.label}
+        </button>
+      ))}
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Before any teller page: who is selling at this teller profile. */
 export function ShiftGate({ db }: { db: Db }) {
   const [error, setError] = useState<string | null>(null);
   const session = db.session!;
   const staff = companyStaff(db, session.companyId ?? "");
   const sample = db.source !== "pitx" && staff.length > 0;
+  if (!ASK_FOR_PASSWORDS) {
+    const active = staff.filter((p) => p.active);
+    return (
+      <NamePick
+        title="Start your shift"
+        note={`${tellerLabel(db, session.name, session.companyId)} is signed in. Tap your name so your sales are under it.`}
+        people={active.map((p) => ({ idNo: p.idNo, label: p.name }))}
+        onPick={(id) => {
+          const problem = startShift(id, "");
+          setError(problem);
+          if (!problem) sessionStorage.removeItem(LOCK_KEY);
+        }}
+        error={error ?? (active.length ? null : "No active staff yet. Your Operator Admin adds you in Teller Access.")}
+      />
+    );
+  }
   return (
     <PinForm
       title="Start your shift"
@@ -147,6 +184,21 @@ export function ShiftLock({ db, onUnlock }: { db: Db; onUnlock: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const shift = openShift(db);
   if (!shift) return null;
+  if (!ASK_FOR_PASSWORDS) {
+    return (
+      <NamePick
+        title="Screen locked"
+        note={`${shift.staffName} is on shift. Tap to carry on, or end the shift from the menu.`}
+        people={[{ idNo: shift.idNo, label: `Continue as ${shift.staffName}` }]}
+        onPick={() => {
+          const problem = unlockShift("");
+          setError(problem);
+          if (!problem) onUnlock();
+        }}
+        error={error}
+      />
+    );
+  }
   return (
     <PinForm
       title="Screen locked"

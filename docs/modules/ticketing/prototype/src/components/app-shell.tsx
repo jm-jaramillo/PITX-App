@@ -12,6 +12,7 @@ import { companyIdForOperator, loadLive, loadOperatorLogos } from "@/lib/live";
 import { asset } from "@/lib/paths";
 import { SAMPLE_OPERATORS } from "@/lib/operator-routes";
 import { moduleHomeUrl, onPortalSite, portalUrl, portalUser, type PortalUser } from "@/lib/portal";
+import { ASK_FOR_PASSWORDS } from "@/lib/sign-in";
 import { BoardSlicer } from "@/components/board-slicer";
 import { PassengerAccess } from "@/components/passenger-account";
 import { accountName, forgetGuestData, useAccounts } from "@/lib/accounts";
@@ -327,7 +328,7 @@ function SignIn() {
   function submit(event: FormEvent) {
     event.preventDefault();
     signIn({
-      name: name.trim(),
+      name: role === "Teller" || ASK_FOR_PASSWORDS ? name.trim() : role,
       role,
       counterId: needsCounter ? counterId : undefined,
       companyId: needsCompany ? companyId : undefined,
@@ -346,7 +347,9 @@ function SignIn() {
         {!staff ? (
           <div className="w-full max-w-2xl space-y-4">
             <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
-              Demo sign-in: accounts and their password (as a salted hash) are saved in this browser only. No SMS code yet. The real sign-in will be the PITX App&apos;s.
+              {ASK_FOR_PASSWORDS
+                ? "Demo sign-in: accounts and their password (as a salted hash) are saved in this browser only. No SMS code yet. The real sign-in will be the PITX App's."
+                : "Demo sign-in: no password for now. Accounts are saved in this browser only."}
             </p>
             <PassengerAccess
               onReady={(a) => signIn({ name: accountName(a), role: "Passenger", passengerId: a.id })}
@@ -362,9 +365,9 @@ function SignIn() {
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
           <h1 className="text-2xl font-semibold">Staff sign in</h1>
           <p className="rounded bg-brand-tint px-3 py-2 text-xs text-brand">
-            Demo sign-in: no password yet, so this doesn&apos;t protect anything.
+            Demo sign-in: pick a role. No name or password for now.
           </p>
-          {role !== "Teller" && (
+          {role !== "Teller" && ASK_FOR_PASSWORDS && (
             <label>
               Name
               <input required value={name} onChange={(e) => setName(e.target.value)} />

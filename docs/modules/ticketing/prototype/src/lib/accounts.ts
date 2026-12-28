@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { ASK_FOR_PASSWORDS } from "./sign-in";
 
 // Passenger accounts (entry 119). A passenger creates an account once, then signs in to book.
 // Their name, mobile, email and emergency contact fill in every booking from then on.
@@ -160,11 +161,30 @@ export function passwordProblem(password: string, confirm: string): string | nul
 
 export async function createAccount(input: AccountInput, password: string, confirm: string): Promise<{ account?: PassengerAccount; error?: string }> {
   const a = clean(input);
-  const error = problem(a) ?? passwordProblem(password, confirm);
+  const error = problem(a) ?? (ASK_FOR_PASSWORDS ? passwordProblem(password, confirm) : null);
   if (error) return { error };
-  const account: PassengerAccount = { ...a, ...(await newHash(password)), id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+  const account: PassengerAccount = { ...a, ...(ASK_FOR_PASSWORDS ? await newHash(password) : {}), id: crypto.randomUUID(), createdAt: new Date().toISOString() };
   write([...read(), account]);
   return { account };
+}
+
+/** Made-up account for trying the passenger pages while no password is asked (entry 124). */
+export function openSampleAccount(): PassengerAccount {
+  const id = "sample-passenger";
+  const existing = accountById(id);
+  if (existing) return existing;
+  const account: PassengerAccount = {
+    id,
+    first: "Sample",
+    middle: "",
+    last: "Passenger",
+    mobile: "9170000001",
+    email: "",
+    emergency: { name: "Sample Contact", relationship: "Relative", mobile: "9170000002" },
+    createdAt: new Date().toISOString(),
+  };
+  write([...read(), account]);
+  return account;
 }
 
 const WRONG = "Mobile, email or password is incorrect.";

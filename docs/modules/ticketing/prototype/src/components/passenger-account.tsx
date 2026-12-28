@@ -1,14 +1,18 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ASK_FOR_PASSWORDS } from "@/lib/sign-in";
 import {
+  accountName,
   changePassword,
   createAccount,
+  openSampleAccount,
   RELATIONSHIPS,
   setFirstPassword,
   showMobile,
   signInAccount,
   updateAccount,
+  useAccounts,
   type AccountInput,
   type PassengerAccount,
 } from "@/lib/accounts";
@@ -185,7 +189,7 @@ export function PassengerAccountForm({
         </p>
       </fieldset>
 
-      {!account && (
+      {!account && ASK_FOR_PASSWORDS && (
         <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
           <legend className="rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-white">Password</legend>
           <PasswordInput label="Password" autoComplete="new-password" value={password} onChange={setPassword} hint={PASSWORD_HINT} />
@@ -293,6 +297,26 @@ export function PassengerSignInForm({ onSignedIn }: { onSignedIn: (account: Pass
   );
 }
 
+/** No username or password for now (entry 124): tap an account saved in this browser, or the sample one. */
+function PassengerPick({ onSignedIn }: { onSignedIn: (account: PassengerAccount) => void }) {
+  const accounts = useAccounts();
+  const button = "w-full rounded bg-accent px-3 py-2.5 font-semibold text-white hover:bg-accent-dark";
+  return (
+    <div className="space-y-2">
+      {accounts.map((a) => (
+        <button key={a.id} type="button" className={button} onClick={() => onSignedIn(a)}>
+          Continue as {accountName(a)}
+        </button>
+      ))}
+      {accounts.length === 0 && (
+        <button type="button" className={button} onClick={() => onSignedIn(openSampleAccount())}>
+          Continue as Sample Passenger
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Change password on My Account (entry 121): the current password first. */
 export function ChangePasswordForm({ account, onDone }: { account: PassengerAccount; onDone: (changed: boolean) => void }) {
   const [current, setCurrent] = useState("");
@@ -356,9 +380,9 @@ export function PassengerAccess({ onReady, onGuest }: { onReady: (account: Passe
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold">Sign in to book</h2>
-        <p className="text-sm text-slate-600">Use your mobile number or email and your password.</p>
+        <p className="text-sm text-slate-600">{ASK_FOR_PASSWORDS ? "Use your mobile number or email and your password." : "Pick an account to continue. No password needed for now."}</p>
       </div>
-      <PassengerSignInForm onSignedIn={onReady} />
+      {ASK_FOR_PASSWORDS ? <PassengerSignInForm onSignedIn={onReady} /> : <PassengerPick onSignedIn={onReady} />}
       <div className="flex items-center gap-3 text-xs text-slate-400" aria-hidden>
         <span className="h-px flex-1 bg-slate-200" />
         or

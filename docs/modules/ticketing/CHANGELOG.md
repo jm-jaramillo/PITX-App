@@ -46,6 +46,25 @@ sections 2 and 3).
 
 ---
 
+## 124 · No username, password or PIN inside Ticketing for now (28 Dec)
+
+Asked: "remove the password username in ticketing for now. but retain the screen (ie passenger, teller, etc). don't touch the pitx.admin and other operator in the main password"
+
+| Screen | Before | Now |
+|---|---|---|
+| Passenger sign-in | Mobile or email, and password | Tap a saved account, or Sample Passenger if none is saved. Create account and Continue as guest stay |
+| Create account | Asked for a password | No password section |
+| My Account | Change password button | Hidden |
+| Teller, Start your shift | ID no. and PIN | Tap your name |
+| Teller, Screen locked (10 idle minutes) | PIN | Tap Continue |
+| Teller Access (Operator Admin) | PIN when adding staff, Reset PIN | Both hidden |
+| Staff sign in (local copy only) | Name | Role only |
+
+- **Not changed:** the PITX App main login (`docs/login.html`), so pitx.admin and the operator accounts still sign in with their password before Ticketing opens. The approval password on refunds and reprints is also unchanged.
+- **Effect:** anyone past the main login can open any passenger account saved in that browser, or sell under any teller's name. Shift and sales records no longer prove who sold. Turn this back on before real sales.
+- **To turn back on:** set `ASK_FOR_PASSWORDS` to `true` in `prototype/src/lib/sign-in.ts` and rebuild. Saved passwords and PINs still work. Accounts made meanwhile set a password at their next sign-in; staff added meanwhile need Reset PIN.
+- Checked on the local copy with demo data: all roles, create account, guest, start shift, unlock, and adding staff. Typecheck, lint and build pass.
+
 ## 123 · Phone layout for staff screens (23 Dec)
 Under 640 px only. Passenger screens (entry 122), tablets and desktops keep their layout.
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PageTitle } from "@/components/page-title";
 import { AccountSummary, ChangePasswordForm, PassengerAccountForm } from "@/components/passenger-account";
 import { useAccounts } from "@/lib/accounts";
+import { ASK_FOR_PASSWORDS } from "@/lib/sign-in";
 import { useDb } from "@/lib/store";
 
 // My Account (entry 119): the passenger's details and emergency contact. Changes here fill in
@@ -58,16 +59,18 @@ export default function AccountPage() {
             >
               Edit details
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSaved("");
-                setChangingPassword(true);
-              }}
-              className="rounded border border-slate-300 bg-white px-5 py-2.5 font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Change password
-            </button>
+            {ASK_FOR_PASSWORDS && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSaved("");
+                  setChangingPassword(true);
+                }}
+                className="rounded border border-slate-300 bg-white px-5 py-2.5 font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Change password
+              </button>
+            )}
           </div>
         </>
       )}

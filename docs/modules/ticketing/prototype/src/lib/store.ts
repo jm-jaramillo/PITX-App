@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { withPitxBooths } from "./booths";
+import { ASK_FOR_PASSWORDS } from "./sign-in";
 import { isOldDemoTicket } from "./demo-sales";
 import { todayManila } from "./format";
 import { routeGroupOf, type RouteGroup } from "./places";
@@ -747,7 +748,7 @@ export function tellerBlock(data: Db, what: "sell" | "refund" | "reprint" | "mov
   if (session?.role !== "Teller") return null;
   if (tellerAccessOf(data, session.companyId, session.name)?.closed) return "PITX has closed this teller profile.";
   // Every sale, refund and reprint is by a person on shift (entry 99).
-  if (!openShift(data)) return "Start your shift first: enter your ID no. and PIN.";
+  if (!openShift(data)) return ASK_FOR_PASSWORDS ? "Start your shift first: enter your ID no. and PIN." : "Start your shift first: pick your name.";
   const access = tellerAccessOf(data, session.companyId, session.name);
   if (!access) {
     // Once the operator keeps a list, a name not on it can't work the counter (entry 71).
@@ -2019,12 +2020,12 @@ export function saveStaff(input: { companyId: string; idNo: string; name: string
   if (!idNo) return "Enter the ID no.";
   if (!name) return "Enter the name.";
   const existing = companyStaff(current, input.companyId).find((p) => p.idNo === idNo);
-  if (!existing && !/^\d{4}$/.test(input.pin ?? "")) return "Set a 4-digit PIN.";
+  if (ASK_FOR_PASSWORDS && !existing && !/^\d{4}$/.test(input.pin ?? "")) return "Set a 4-digit PIN.";
   const at = new Date().toISOString();
   const by = current.session?.name;
   const person: TellerStaff = existing
     ? { ...existing, name, updatedBy: by, updatedAt: at }
-    : { id: crypto.randomUUID(), companyId: input.companyId, idNo, name, pinHash: pinHash(input.pin!), active: true, failedTries: 0, updatedBy: by, updatedAt: at };
+    : { id: crypto.randomUUID(), companyId: input.companyId, idNo, name, pinHash: input.pin ? pinHash(input.pin) : "", active: true, failedTries: 0, updatedBy: by, updatedAt: at };
   commit({
     ...current,
     staff: [...(current.staff ?? []).filter((p) => p.id !== person.id), person],
@@ -2067,6 +2068,7 @@ function checkPin(current: Db, companyId: string, idNo: string, pin: string): { 
   const person = companyStaff(current, companyId).find((p) => p.idNo === idNo.trim().toUpperCase());
   if (!person) return { error: "No staff with that ID no. Ask your Operator Admin.", next: current };
   if (!person.active) return { error: "Your Operator Admin has turned you off.", next: current };
+  if (!ASK_FOR_PASSWORDS) return { person, next: current }; // Entry 124
   if (person.failedTries >= PIN_TRIES) return { error: "Locked after 5 wrong PINs. Ask your Operator Admin to reset it.", next: current };
   if (person.pinHash === pinHash(pin)) {
     if (!person.failedTries) return { person, next: current };

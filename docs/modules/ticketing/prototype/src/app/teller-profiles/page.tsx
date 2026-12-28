@@ -53,7 +53,7 @@ export default function TellerProfilesPage() {
 
   return (
     <div className="space-y-4">
-      <PageTitle sub="Each booth has a set number of counters (PCs). Give each counter to a bus company. The operator adds its staff, who sign in at the counter with their ID no. and PIN.">
+      <PageTitle sub="Each booth has a set number of counters (PCs). Give each counter to a bus company. The operator adds its staff, who start a shift at the counter.">
         Ticket Booth Monitoring
       </PageTitle>
 

@@ -15,6 +15,7 @@ import {
   useDb,
   tellerShort,
 } from "@/lib/store";
+import { ASK_FOR_PASSWORDS } from "@/lib/sign-in";
 import { dateTimeManila, peso, todayManila } from "@/lib/format";
 import type { TellerAccess } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
@@ -71,7 +72,7 @@ export default function TellerAccessPage() {
 
   return (
     <div className="space-y-4">
-      <PageTitle sub="Your teller profiles (set up by PITX, one per booth account), the staff who sell on them with their ID no. and PIN, and who was on shift today.">
+      <PageTitle sub={`Your teller profiles (set up by PITX, one per booth account), the staff who sell on them${ASK_FOR_PASSWORDS ? " with their ID no. and PIN" : ""}, and who was on shift today.`}>
         Teller Access
       </PageTitle>
 
@@ -146,7 +147,11 @@ export default function TellerAccessPage() {
       <section className={card}>
         <div className={head}>
           <h2 className="font-semibold">Staff</h2>
-          <p className="text-xs text-slate-500">Each person starts a shift with their ID no. and 4-digit PIN. Five wrong PINs lock them: reset the PIN to unlock.</p>
+          <p className="text-xs text-slate-500">
+            {ASK_FOR_PASSWORDS
+              ? "Each person starts a shift with their ID no. and 4-digit PIN. Five wrong PINs lock them: reset the PIN to unlock."
+              : "Each person starts a shift by tapping their name. No PIN for now."}
+          </p>
         </div>
         <form onSubmit={addStaff} className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
           <label className="min-w-32">
@@ -157,16 +162,18 @@ export default function TellerAccessPage() {
             Name
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </label>
-          <label className="w-28">
-            PIN
-            <input
-              value={form.pin}
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "").slice(0, 4) })}
-            />
-          </label>
+          {ASK_FOR_PASSWORDS && (
+            <label className="w-28">
+              PIN
+              <input
+                value={form.pin}
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+              />
+            </label>
+          )}
           <button className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">Add staff</button>
         </form>
         <table className="w-full text-sm">
@@ -175,13 +182,13 @@ export default function TellerAccessPage() {
               <th className="px-3 py-2">ID no.</th>
               <th className="px-3 py-2">Name</th>
               <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2">PIN</th>
+              {ASK_FOR_PASSWORDS && <th className="px-3 py-2">PIN</th>}
               <th className="px-3 py-2 text-center">On</th>
             </tr>
           </thead>
           <tbody>
             {staff.map((p) => {
-              const lockedOut = p.failedTries >= 5;
+              const lockedOut = ASK_FOR_PASSWORDS && p.failedTries >= 5;
               const now = (db.shifts ?? []).find((x) => !x.endedAt && x.companyId === companyId && x.idNo === p.idNo);
               return (
                 <tr key={p.id} className={`border-t border-slate-100 ${p.active ? "" : "bg-slate-50 text-slate-500"}`}>
@@ -198,7 +205,7 @@ export default function TellerAccessPage() {
                       "Off shift"
                     )}
                   </td>
-                  <td className="px-3 py-2">
+                  {ASK_FOR_PASSWORDS && (<td className="px-3 py-2">
                     <button
                       type="button"
                       className={`rounded border px-2.5 py-1 text-xs font-semibold ${lockedOut ? "border-red-300 text-red-700" : "border-slate-300"}`}
@@ -209,7 +216,7 @@ export default function TellerAccessPage() {
                     >
                       {lockedOut ? "Reset PIN to unlock" : "Reset PIN"}
                     </button>
-                  </td>
+                  </td>)}
                   <td className="px-3 py-2 text-center">
                     <Switch on={p.active} label={`${p.name} on`} onChange={(v) => setError(setStaffActive(p.id, v))} />
                   </td>
@@ -218,7 +225,7 @@ export default function TellerAccessPage() {
             })}
             {staff.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={ASK_FOR_PASSWORDS ? 5 : 4} className="px-3 py-6 text-center text-slate-500">
                   No staff yet. Add the people who sell for you above.
                 </td>
               </tr>
